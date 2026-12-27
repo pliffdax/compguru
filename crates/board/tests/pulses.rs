@@ -1,7 +1,7 @@
 //! False pulses that come only from the delays, and the way to be rid of them.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
-    run,
+    library, run,
 };
 
 /// `s = (a ⊕ b) ⊕ c`, where c has a shorter way than a and b. Then s and the
@@ -89,5 +89,58 @@ fn elements_that_answer_at_once_give_no_false_pulses() {
         for name in ["s", "late", "clean"] {
             assert_eq!(changes(&board, name), [(0.0, low), (20.0, high)], "{name}");
         }
+    }
+}
+
+/// One register clears, and two of its outputs fall together: one takes the
+/// reset of the next register away, the other is its clock. AFDK lets the reset
+/// win, whichever of the two outputs stands first.
+#[test]
+fn a_reset_that_leaves_with_the_clock_still_holds() {
+    let kit = library::by_key("register8").unwrap();
+    let shape = &kit.element.shape;
+    let leg = |label: &str| shape.left.iter().position(|l| l.label == label).unwrap();
+    let left = |label: &str| i32::from(shape.left[leg(label)].row);
+    let right = |label: &str| {
+        let leg = shape.right.iter().find(|l| l.label == label);
+        i32::from(leg.unwrap().row)
+    };
+    let name = |name: &str, x, y| Name {
+        name: name.into(),
+        at: [x, y],
+        ..Default::default()
+    };
+    let end = shape.size[0] + 1;
+    for (reset, clock) in [("Q1", "Q2"), ("Q2", "Q1")] {
+        let register = |x, inverted| Item {
+            part: "register8".into(),
+            at: [x, 0],
+            inverted,
+            ..Default::default()
+        };
+        let board = Board {
+            elements: vec![
+                register(0, vec![]),
+                register(30, vec![leg("R") + 1, leg("W") + 1]),
+            ],
+            names: vec![
+                name("clear", -1, left("R")),
+                name("r", end, right(reset)),
+                name("w", end, right(clock)),
+                name("r", 29, left("R")),
+                name("w", 29, left("W")),
+                name("f", 30 + end, right("Q1")),
+            ],
+            presses: vec![Press {
+                at: 0.0,
+                signal: "clear".into(),
+                value: false,
+            }],
+            time: 20.0,
+            ..Default::default()
+        };
+        let run = run::run(&board, &|| false).unwrap();
+        let value = |n: &str| run.signals.iter().find(|s| s.name == n).unwrap().value;
+        assert_eq!([value("r"), value("w"), value("f")], ['0'; 3], "{reset}");
     }
 }
