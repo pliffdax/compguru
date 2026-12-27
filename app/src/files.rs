@@ -51,6 +51,30 @@ fn remember(app: &AppHandle, store: &Store, id: u32) {
     let _ = std::fs::write(list, serde_json::to_vec(&all).unwrap_or_default());
 }
 
+/// Shows the page with the files of every release in the browser of the person.
+/// The address is not for the page to choose.
+#[tauri::command]
+pub async fn downloads() -> Result<()> {
+    const PAGE: &str = "https://github.com/pliffdax/compguru/releases";
+    let (program, before): (_, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else if cfg!(windows) {
+        ("rundll32", &["url.dll,FileProtocolHandler"])
+    } else {
+        ("xdg-open", &[])
+    };
+    let mut child = std::process::Command::new(program)
+        .args(before)
+        .arg(PAGE)
+        // An AppImage brings libraries that are not for other programs.
+        .env_remove("LD_LIBRARY_PATH")
+        .spawn()
+        .map_err(fault)?;
+    // It may stay as long as the browser does.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn recent(app: AppHandle) -> Vec<Recent> {
     let there = |r: &Recent| r.path.exists();
