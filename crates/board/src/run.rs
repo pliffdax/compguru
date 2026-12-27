@@ -130,23 +130,21 @@ impl<'a> Ready<'a> {
 
     /// What is wrong with the drawing itself.
     fn problems(&self, sim: &Sim) -> Vec<Problem> {
-        let missing = self.board.elements.iter().zip(&self.numbers).enumerate();
-        let mut all: Vec<Problem> = missing
+        let items = || self.board.elements.iter().zip(&self.numbers).enumerate();
+        let unknown = |code, i, name| Problem {
+            code,
+            element: Some(i),
+            name,
+            time: None,
+        };
+        let mut all: Vec<Problem> = items()
             .filter(|(_, (_, n))| n.is_none())
-            .map(|(i, (item, _))| {
-                let own = self.board.library.iter().find(|o| o.key == item.part);
-                let name = own.map_or(&item.part, |o| match o.name.as_str() {
-                    "" => &o.shape.title,
-                    _ => &o.name,
-                });
-                Problem {
-                    code: "unknown_element",
-                    element: Some(i),
-                    name: name.clone(),
-                    time: None,
-                }
-            })
+            .map(|(i, (item, _))| unknown("unknown_element", i, self.board.called(&item.part)))
             .collect();
+        for (i, (item, _)) in items() {
+            let names = self.kit.missing(&item.part).iter();
+            all.extend(names.map(|name| unknown("unknown_inside", i, name.clone())));
+        }
         if all.is_empty() && !sim.missing.is_empty() {
             all.push(Problem {
                 code: "unknown_inside",

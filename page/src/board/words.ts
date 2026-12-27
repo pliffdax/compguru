@@ -218,10 +218,14 @@ const troubles: Record<string, (p: Trouble) => Words> = {
     `“${name}” is not known here, so it does not work. Open its .AFL library.`,
     `«${name}» тут невідомий, тому не працює. Відкрийте його бібліотеку .AFL.`,
   ],
-  unknown_inside: () => [
-    "One of the elements has unknown parts inside. Open its .AFL library.",
-    "В одному з елементів є невідомі частини. Відкрийте його бібліотеку .AFL.",
-  ],
+  unknown_inside: ({ name }) => {
+    const what = name && ` (“${name}”)`;
+    const inside = name && ` («${name}»)`;
+    return [
+      `One of the elements has unknown parts inside${what}. Open its .AFL library.`,
+      `В одному з елементів є невідомі частини${inside}. Відкрийте його бібліотеку .AFL.`,
+    ];
+  },
   clash: ({ name, time }) => {
     const at = time ? ` (t = ${time})` : "";
     return [

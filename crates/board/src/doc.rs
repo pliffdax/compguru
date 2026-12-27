@@ -6,7 +6,10 @@ use crate::{
 use compguru_afdk::file::{Bits, Element, Model, Params, Part, Set, Shape};
 use compguru_net::Diagnostic;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -127,8 +130,34 @@ pub enum Body {
 }
 
 impl Own {
-    pub fn part(&self) -> Part {
-        self.part.unwrap_or_else(|| library::part(&self.key))
+    /// All that makes it this element and no other one. Its key does not: every
+    /// drawing gives keys of its own.
+    fn content(&self) -> String {
+        let all = (&self.name, &self.shape, &self.body);
+        serde_json::to_string(&all).expect("numbers, texts and lists")
+    }
+
+    /// The model, unless it is drawn or nobody knows it.
+    fn model(&self) -> Option<(Model, Params)> {
+        match &self.body {
+            Body::Shape => {
+                let model = model::understand(&self.shape)?;
+                let params = model::params(&model);
+                Some((model, params))
+            }
+            Body::Model(m) => Some((**m).clone()),
+            Body::Board(_) => None,
+        }
+    }
+
+    fn element(&self, part: Part, (model, params): (Model, Params)) -> Element {
+        Element {
+            id: part[1],
+            shape: self.shape.clone(),
+            model,
+            params,
+            ..Default::default()
+        }
     }
 }
 
@@ -143,6 +172,16 @@ pub const TIME: f64 = 1_000_000.0;
 const SPREAD: f64 = 90.0;
 
 impl Board {
+    /// The name of an element for a person.
+    pub(crate) fn called(&self, key: &str) -> String {
+        let own = self.library.iter().find(|o| o.key == key);
+        let name = own.map_or(key, |o| match o.name.as_str() {
+            "" => &o.shape.title,
+            _ => &o.name,
+        });
+        name.into()
+    }
+
     pub fn validate(&self) -> Result<(), Diagnostic> {
         self.check(DEPTH)
     }
@@ -201,68 +240,168 @@ impl Board {
 }
 
 /// Every element that a circuit needs, those inside of others included.
+///
+/// A key says something only in its own drawing: the first element that a
+/// person makes is `own-1` in each of them. What the elements are is kept by
+/// their numbers, which are the same everywhere.
 #[derive(Debug)]
 pub struct Kit {
+    /// The keys of one drawing.
     keys: HashMap<String, Part>,
+    all: Rc<All>,
+}
+
+#[derive(Debug, Default)]
+struct All {
     parts: HashMap<Part, Element>,
+    /// The drawings inside of elements.
+    inside: HashMap<Part, Inside>,
+    /// The numbers given to elements that have none from AFDK.
+    given: HashMap<String, Part>,
+    taken: HashSet<Part>,
+}
+
+#[derive(Debug)]
+struct Inside {
+    keys: HashMap<String, Part>,
+    missing: Vec<String>,
 }
 
 /// Circuits inside of circuits.
 const DEPTH: usize = 8;
 
+impl All {
+    /// Elements with numbers are those of a library of AFDK, which a person may
+    /// open after an element that has them inside.
+    fn numbered(&mut self, board: &Board, depth: usize) {
+        for own in &board.library {
+            if let Body::Board(inner) = &own.body
+                && depth > 0
+            {
+                self.numbered(inner, depth - 1);
+            }
+            let Some(part) = own.part else { continue };
+            self.taken.insert(part);
+            if !self.parts.contains_key(&part)
+                && let Some(model) = own.model()
+            {
+                self.parts.insert(part, own.element(part, model));
+            }
+        }
+    }
+
+    /// The same numbers for the same content. They have 32 bits, so another
+    /// content may fall on them, and then it takes the next ones.
+    fn number(&mut self, content: String) -> Part {
+        if let Some(&part) = self.given.get(&content) {
+            return part;
+        }
+        let mut part = library::part(&content);
+        while !self.taken.insert(part) {
+            part[1] = part[1].wrapping_add(1);
+        }
+        self.given.insert(content, part);
+        part
+    }
+}
+
 impl Kit {
     pub fn new(board: &Board) -> Self {
+        let mut all = All::default();
+        all.numbered(board, DEPTH);
         let mut kit = Self {
             keys: HashMap::new(),
-            parts: HashMap::new(),
+            all: Rc::new(all),
         };
         kit.add(board, DEPTH);
         kit
     }
 
+    fn all(&mut self) -> &mut All {
+        Rc::get_mut(&mut self.all).expect("nobody else has it until it is full")
+    }
+
+    /// The keys of the drawing, and the elements behind them.
     fn add(&mut self, board: &Board, depth: usize) {
         for own in &board.library {
-            let part = own.part();
-            self.keys.insert(own.key.clone(), part);
-            if self.parts.contains_key(&part) {
+            let part = match own.part {
+                Some(part) => part,
+                None => self.all().number(own.content()),
+            };
+            self.keys.entry(own.key.clone()).or_insert(part);
+            if self.all.parts.contains_key(&part) {
                 continue;
             }
-            let (model, params) = match &own.body {
-                Body::Shape => {
-                    let Some(model) = model::understand(&own.shape) else {
-                        continue;
-                    };
-                    let params = model::params(&model);
-                    (model, params)
-                }
-                Body::Model(m) => (**m).clone(),
+            let model = match &own.body {
+                Body::Board(_) if depth == 0 => continue,
                 Body::Board(inner) => {
-                    if depth == 0 {
-                        continue;
-                    }
+                    let outside = std::mem::take(&mut self.keys);
                     self.add(inner, depth - 1);
-                    (sheet::element(inner, self, &own.shape), Params::Net(1.0))
+                    let model = sheet::element(inner, self, &own.shape);
+                    let missing = self.absent(inner);
+                    let keys = std::mem::replace(&mut self.keys, outside);
+                    self.all().inside.insert(part, Inside { keys, missing });
+                    (model, Params::Net(1.0))
                 }
+                _ => match own.model() {
+                    Some(model) => model,
+                    None => continue,
+                },
             };
-            let element = Element {
-                id: part[1],
-                shape: own.shape.clone(),
-                model,
-                params,
-                ..Default::default()
-            };
-            self.parts.insert(part, element);
+            self.all().parts.insert(part, own.element(part, model));
         }
         for item in &board.elements {
             if self.keys.contains_key(&item.part) {
                 continue;
             }
-            if let Some(element) = library::make(&item.part) {
-                let part = library::part(&item.part);
-                self.keys.insert(item.part.clone(), part);
-                self.parts.insert(part, element);
+            let Some(element) = library::make(&item.part) else {
+                continue;
+            };
+            let part = match library::by_key(&item.part) {
+                Some(standard) => standard.part(),
+                None => self.all().number(item.part.clone()),
+            };
+            self.keys.insert(item.part.clone(), part);
+            let element = Element {
+                id: part[1],
+                ..element
+            };
+            self.all().parts.insert(part, element);
+        }
+    }
+
+    /// The elements of a drawing that nobody knows, those inside of others
+    /// included.
+    fn absent(&self, board: &Board) -> Vec<String> {
+        let mut all: Vec<String> = vec![];
+        for item in &board.elements {
+            let names = match self.get(&item.part) {
+                Some(_) => self.missing(&item.part),
+                None => &[board.called(&item.part)],
+            };
+            for name in names {
+                if !all.contains(name) {
+                    all.push(name.clone());
+                }
             }
         }
+        all
+    }
+
+    /// The names of the elements that an element should have inside and that
+    /// nobody knows.
+    pub fn missing(&self, key: &str) -> &[String] {
+        let inside = self.part(key).and_then(|part| self.all.inside.get(&part));
+        inside.map_or(&[], |i| &i.missing)
+    }
+
+    /// The same elements by the keys of the drawing inside of one of them.
+    pub fn inside(&self, key: &str) -> Option<Self> {
+        let inside = self.all.inside.get(&self.part(key)?)?;
+        Some(Self {
+            keys: inside.keys.clone(),
+            all: self.all.clone(),
+        })
     }
 
     pub fn part(&self, key: &str) -> Option<Part> {
@@ -271,7 +410,8 @@ impl Kit {
 
     pub fn find(&self, part: Part) -> Option<&Element> {
         let standard = || library::by_part(part).filter(|_| part[0] == STANDARD);
-        self.parts
+        self.all
+            .parts
             .get(&part)
             .or_else(|| standard().map(|s| &s.element))
     }

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { groups, known, keyOf } from "../src/board/families";
 import { find } from "../src/board/find";
-import type { Name, Press, Wire } from "../src/board/sheet";
+import type { Item, Name, Point, Press, Wire } from "../src/board/sheet";
 import { ask, circuits, example, line, opened, stored } from "./circuits";
 
 const cell = 13;
@@ -958,6 +958,85 @@ test("a drawing becomes an element of another one", async ({ page }) => {
   });
   await expect.poll(() => circuits(page)).toBe(3);
   await expect(page.locator(".sheet [data-element]")).toHaveCount(4);
+});
+
+test("a pasted element stays itself where its key means another", async ({
+  page,
+}) => {
+  /** A drawing with an element of its own, which has one gate inside. */
+  const drawing = async (gate: string, name: string) => {
+    const at = (name: string, x: number, y: number): Name => ({
+      name,
+      at: [x, y],
+    });
+    const elements: Item[] = [{ part: gate, at: [10, 10] }];
+    const names = [at("a", 9, 11), at("b", 9, 12), at("y", 16, 11)];
+    const legs = ["a", "b", "y"];
+    const own = await ask(page, "board_element", { board: { elements, names }, key: "own-1", name, legs }); // prettier-ignore
+    const right = 11 + own.shape.size[0];
+    return {
+      elements: [{ part: "own-1", at: [10, 10] as Point }],
+      names: [at("y", right, 11)],
+      library: [own],
+    };
+  };
+  // With 1 at both inputs AND gives 1 and XOR gives 0.
+  await opened(
+    page,
+    await drawing("and2", "AND"),
+    await drawing("parity2", "XOR"),
+  );
+  const tasks = page.locator(".tabs button");
+  const titles = page.locator(".sheet .title");
+  await tasks.nth(0).click();
+  await expect(titles).toHaveText(["AND"]);
+  await click(page, 12, 11);
+  await expect(page.locator(".sheet .part[data-chosen]")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+c");
+  await tasks.nth(1).click();
+  await expect(titles).toHaveText(["XOR"]);
+  await expect(digit(page, "y")).toHaveText("0");
+  await page.locator(".sheet svg.drawn").focus();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(titles).toHaveText(["XOR", "AND"]);
+  await expect(digit(page, "y2")).toHaveText("1");
+  await expect(digit(page, "y")).toHaveText("0");
+  // The second copy is the same element.
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(titles).toHaveText(["XOR", "AND", "AND"]);
+  await expect(digit(page, "y3")).toHaveText("1");
+  await expect
+    .poll(async () => {
+      const { elements, library } = await stored(page);
+      const keys = library.map((o: { key: string }) => o.key);
+      return [elements.map((e: { part: string }) => e.part), keys];
+    })
+    .toEqual([
+      ["own-1", "own-2", "own-2"],
+      ["own-1", "own-2"],
+    ]);
+});
+
+test("the same element made twice is one", async ({ page }) => {
+  await menu(page, "Зробити копію");
+  await expect.poll(() => circuits(page)).toBe(2);
+  const make = async (name: string) => {
+    await page.getByRole("button", { name: "Зі схеми…" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Його назва").fill(name);
+    await dialog.getByRole("button", { name: "Додати елемент" }).click();
+    await page.keyboard.press("Escape");
+  };
+  const names = async () =>
+    (await stored(page)).library?.map((o: Named) => o.name);
+  await make("MUX");
+  await expect.poll(names).toEqual(["MUX"]);
+  // What is read again has its fields in another order.
+  await page.reload();
+  await expect(page.locator(".sheet [data-element]")).toHaveCount(4);
+  await make("MUX");
+  await make("M2");
+  await expect.poll(names).toEqual(["MUX", "M2"]);
 });
 
 test("a memory and a clock have their own settings", async ({ page }) => {

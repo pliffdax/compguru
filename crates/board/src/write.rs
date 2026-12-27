@@ -38,13 +38,15 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
     let mut parts = vec![];
     for (i, item) in board.elements.iter().enumerate() {
         match kit.part(&item.part) {
-            None => unknown.push(item.part.as_str()),
+            None => unknown.push(item.part.clone()),
             Some(part) if part[0] == library::OURS => parts.push(i),
             Some(_) => {}
         }
+        unknown.extend_from_slice(kit.missing(&item.part));
     }
     if !unknown.is_empty() {
-        unknown.dedup();
+        let mut seen = HashSet::new();
+        unknown.retain(|name| seen.insert(name.clone()));
         return fail("board_unknown_element", unknown.join(", "));
     }
     let (mut drawn, split, kept) = match whole {
@@ -109,16 +111,17 @@ fn apart(board: &Board, kit: &Kit) -> Result<(Board, Vec<usize>, Vec<usize>)> {
 }
 
 /// The drawing inside of an element of the person, made of standard elements.
-fn inside(board: &Board, item: &crate::doc::Item) -> Result<Option<Board>> {
+fn inside(board: &Board, kit: &Kit, item: &crate::doc::Item) -> Result<Option<Board>> {
     let own = board.library.iter().find(|o| o.key == item.part);
-    let Some(Body::Board(inner)) = own.map(|o| &o.body) else {
+    let (Some(Body::Board(inner)), Some(kit)) = (own.map(|o| &o.body), kit.inside(&item.part))
+    else {
         return Ok(None);
     };
     // An inverter at a leg is not in the drawing.
     if !item.inverted.is_empty() {
         return Ok(None);
     }
-    let (mut piece, _, kept) = apart(inner, &Kit::new(inner))?;
+    let (mut piece, _, kept) = apart(inner, &kit)?;
     if !kept.is_empty() {
         return Ok(None);
     }
@@ -218,7 +221,7 @@ impl<'a> Names<'a> {
                 name
             }));
         }
-        if let Some(mut piece) = inside(board, item)? {
+        if let Some(mut piece) = inside(board, kit, item)? {
             let labels = e.shape.left.iter().chain(&e.shape.right);
             let outer = labels.zip(&names);
             let outer = outer.filter_map(|(l, name)| Some((l.label.clone(), name.clone()?)));
@@ -301,7 +304,6 @@ fn under(board: &mut Board, mut piece: Board) {
             Some(_) => {
                 let free = |key: &String| board.library.iter().all(|o| o.key != *key);
                 let mut keys = (2..).map(|n| format!("{key}_{n}"));
-                own.part = Some(own.part());
                 own.key = keys.find(free).expect("numbers do not end");
                 for e in piece.elements.iter_mut().filter(|e| e.part == key) {
                     e.part.clone_from(&own.key);
@@ -474,25 +476,33 @@ fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<String, Element>) -> Res
     for item in &board.elements {
         let own = board.library.iter().find(|o| o.key == item.part);
         let name = match own {
-            Some(o) if !o.name.is_empty() => o.name.clone(),
-            _ => item.part.clone(),
+            Some(o) if !o.name.is_empty() => &o.name,
+            _ => &item.part,
         };
         let (Some(part), Some(e)) = (kit.part(&item.part), kit.get(&item.part)) else {
             continue;
         };
-        if part[0] != library::OURS || all.contains_key(&name) {
+        if part[0] != library::OURS || all.values().any(|e| e.id == part[1]) {
             continue;
         }
         let mut e = e.clone();
-        e.id = part[1];
-        if let Some(Body::Board(inner)) = own.map(|o| &o.body) {
-            let kit = Kit::new(inner);
-            (e.symbols, e.wires) = drawing(inner, &kit);
-            collect(inner, &kit, all)?;
+        let mut inner = None;
+        if let Some(Body::Board(drawn)) = own.map(|o| &o.body)
+            && let Some(kit) = kit.inside(&item.part)
+        {
+            (e.symbols, e.wires) = drawing(drawn, &kit);
+            inner = Some((drawn, kit));
         } else if matches!(e.model, Model::Net { .. }) {
             draw(kit, &mut e)?;
         }
-        all.insert(name, e);
+        // Another element may have the same name, for one inside of this one.
+        let more = (2..).map(|n| format!("{name}_{n}"));
+        let mut names = std::iter::once(name.clone()).chain(more);
+        let free = names.find(|name| !all.contains_key(name));
+        all.insert(free.expect("numbers do not end"), e);
+        if let Some((drawn, kit)) = inner {
+            collect(drawn, &kit, all)?;
+        }
     }
     Ok(())
 }

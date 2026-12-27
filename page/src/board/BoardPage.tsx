@@ -15,6 +15,7 @@ import { AfdkDialog, forAfdk } from "./Afdk";
 import { api } from "./api";
 import {
   add,
+  adopt,
   again,
   below,
   fresh,
@@ -210,18 +211,7 @@ export function BoardPage({
     store({ ...then, time: board.time, presses: board.presses });
   };
   const own = (more: Own[]): string[] => {
-    const library = [...board.library];
-    const keys = more.map((o) => {
-      const same = library.find(
-        (l) => l.key === o.key && JSON.stringify(l) === JSON.stringify(o),
-      );
-      if (same) return same.key;
-      const used = new Set(library.map((l) => l.key));
-      let key = o.key;
-      for (let n = 1; used.has(key) || key === "own"; n++) key = `own-${n}`;
-      library.push({ ...o, key });
-      return key;
-    });
+    const { library, keys } = adopt(board.library, more);
     if (library.length > board.library.length) change({ ...board, library });
     say(more.length === 1 ? texts.addedOne : texts.added);
     return keys;

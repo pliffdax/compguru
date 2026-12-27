@@ -5,9 +5,9 @@ use compguru_board::{
     afp,
     doc::{Board, Body, Item, Kit, Name, Own, Press, Products},
     library::{self, STANDARD},
-    run, sheet, write,
+    own, run, sheet, write,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 struct Random(u64);
 
@@ -522,4 +522,257 @@ fn an_output_feeds_only_so_many_inputs() {
     assert_eq!(found(&board), []);
     board.load = 3;
     assert_eq!(found(&board), [("overload", Some(0), "n".to_string())]);
+}
+
+/// Both elements are called `own-1`, as the page calls the first one of each
+/// drawing.
+fn same_keys() -> Own {
+    let mut adder = own_adder().remove(0);
+    adder.key = "own-1".into();
+    let full = drawn(&mut adder);
+    full.library[0].key = "own-1".into();
+    for item in &mut full.elements {
+        if item.part == "half" {
+            item.part = "own-1".into();
+        }
+    }
+    adder
+}
+
+fn drawn(own: &mut Own) -> &mut Board {
+    let Body::Board(board) = &mut own.body else {
+        panic!("{} is not drawn", own.key)
+    };
+    board
+}
+
+/// The same adder with OR in its half adders where the first one has AND.
+fn other_inside() -> Own {
+    let mut adder = same_keys();
+    let half = drawn(&mut drawn(&mut adder).library[0]);
+    half.elements[1].part = "or2".into();
+    adder
+}
+
+fn keyed(own: Own, key: &str) -> Own {
+    Own {
+        key: key.into(),
+        ..own
+    }
+}
+
+const SUM: [&str; 8] = [
+    "00000", "00101", "01001", "01110", "10001", "10110", "11010", "11111",
+];
+const WITH_OR: [&str; 8] = [
+    "00000", "00111", "01011", "01110", "10011", "10110", "11010", "11111",
+];
+
+#[test]
+fn an_element_holds_another_of_its_own_key() {
+    let (board, ..) = alone(part("own-1"), vec![same_keys()]);
+    let table = run::table(&board, &|| false).unwrap();
+    assert_eq!(table.problems, []);
+    assert_eq!(table.rows, SUM);
+}
+
+#[test]
+fn two_elements_hold_different_ones_of_one_key() {
+    let library = vec![keyed(same_keys(), "own-3"), keyed(other_inside(), "own-2")];
+    for library in [library.clone(), library.into_iter().rev().collect()] {
+        for (key, want) in [("own-3", SUM), ("own-2", WITH_OR)] {
+            let (board, ..) = alone(part(key), library.clone());
+            let table = run::table(&board, &|| false).unwrap();
+            assert_eq!(table.problems, []);
+            assert_eq!(table.rows, want, "{key}");
+        }
+    }
+}
+
+#[test]
+fn equal_elements_are_one_part_and_different_ones_never() {
+    let library = vec![
+        keyed(same_keys(), "a"),
+        keyed(same_keys(), "b"),
+        keyed(other_inside(), "c"),
+    ];
+    let board = Board {
+        library,
+        ..Default::default()
+    };
+    let kit = Kit::new(&board);
+    assert_eq!(kit.part("a"), kit.part("b"));
+    assert_ne!(kit.part("a"), kit.part("c"));
+
+    // The numbers have 32 bits, and among so many elements some fall on one.
+    let mut random = Random(88172645463325252);
+    let mut board = Board::default();
+    for i in 0..200_000 {
+        board.library.push(Own {
+            key: format!("own-{i}"),
+            name: random.next().to_string(),
+            ..Default::default()
+        });
+    }
+    let kit = Kit::new(&board);
+    let parts = board.library.iter().map(|o| kit.part(&o.key).unwrap());
+    let parts: HashSet<_> = parts.collect();
+    assert_eq!(parts.len(), board.library.len());
+}
+
+/// What a person sees of the elements that are not there.
+fn missing(board: &Board) -> Vec<(&'static str, Option<usize>, String)> {
+    let all = run::run(board, &|| false).unwrap().problems;
+    assert_eq!(run::table(board, &|| false).unwrap().problems, all);
+    all.into_iter()
+        .map(|p| (p.code, p.element, p.name))
+        .collect()
+}
+
+/// It is not itself that is inside: nobody has brought that one.
+#[test]
+fn an_element_that_names_itself_misses_a_part() {
+    let mut adder = same_keys();
+    drawn(&mut adder).library.clear();
+    let (board, ..) = alone(part("own-1"), vec![adder]);
+    assert_eq!(
+        missing(&board),
+        [("unknown_inside", Some(0), "own-1".to_string())]
+    );
+}
+
+#[test]
+fn a_missing_element_is_reported_at_any_depth() {
+    // On the sheet itself.
+    let (mut board, ..) = alone(part("own-1"), vec![same_keys()]);
+    board.elements.push(part("gone"));
+    let on_sheet = ("unknown_element", Some(1), "gone".to_string());
+    assert_eq!(missing(&board), [on_sheet]);
+
+    // Inside of an element, and inside of one that is inside of it.
+    let mut one = same_keys();
+    drawn(&mut one).elements[2].part = "gone".into();
+    let mut two = same_keys();
+    drawn(&mut drawn(&mut two).library[0]).elements[1].part = "gone".into();
+    for adder in [one, two] {
+        let mut board = alone(part("own-1"), vec![adder]).0;
+        board.elements.insert(0, part("and2"));
+        let inside = ("unknown_inside", Some(1), "gone".to_string());
+        assert_eq!(missing(&board), [inside]);
+        for whole in [false, true] {
+            let e = write(&board, 46000.0, whole).unwrap_err();
+            assert_eq!((e.code, &*e.field), ("board_unknown_element", "gone"));
+        }
+    }
+}
+
+/// A project of AFDK with one element that its library does not have.
+fn foreign(key: &str) -> Board {
+    let (board, ..) = alone(part(key), vec![]);
+    let project = write(&board, 46000.0, true).unwrap().file;
+    let board = afp::read(&project).unwrap();
+    assert_eq!(board.library[0].key, "own1");
+    assert!(board.library[0].part.is_some());
+    board
+}
+
+#[test]
+fn two_projects_of_afdk_call_their_elements_alike() {
+    let legs = ["i1", "i2", "i3", "i4", "i5", "o1"].map(String::from);
+    let inner = own::element(&foreign("or5"), "own-1", "F", &legs);
+    let mut board = foreign("and5");
+    board.library.push(inner);
+    let row = |key: &str, input: &str| {
+        let (mut board, inputs, outputs) = alone(part(key), board.library.clone());
+        word(&values(&mut board, &inputs, input), &outputs)
+    };
+    assert_eq!(row("own1", "01111"), "0");
+    assert_eq!(row("own-1", "01111"), "1");
+    assert_eq!(row("own-1", "00000"), "0");
+}
+
+/// The adder comes back from AFDK, where nobody knows what it does without
+/// its library.
+#[test]
+fn a_library_opened_later_reaches_the_inside_of_an_element() {
+    let mut adder = same_keys();
+    adder.shape.title = "F".into();
+    drawn(&mut adder).library[0].shape.title = "H".into();
+    let (board, ..) = alone(part("own-1"), vec![adder]);
+    let files = write(&board, 46000.0, true).unwrap();
+    let project = afp::read(&files.file).unwrap();
+    let legs = ["i1", "i2", "i3", "o1", "o2"].map(String::from);
+    let mut outer = own::element(&project, "own-1", "E", &legs);
+    let title = "F".to_string();
+    // The signals of a project whose element is unknown have no direction.
+    outer.shape = board.library[0].shape.clone();
+    for (leg, name) in outer.shape.left.iter_mut().zip(&legs) {
+        leg.label.clone_from(name);
+    }
+    for (leg, name) in outer.shape.right.iter_mut().zip(&legs[3..]) {
+        leg.label.clone_from(name);
+    }
+    let (mut board, ..) = alone(part("own-1"), vec![outer]);
+    assert_eq!(missing(&board), [("unknown_inside", Some(0), title)]);
+    let library = afp::library(&files.library.unwrap()).unwrap();
+    board.library.extend(library);
+    assert_eq!(missing(&board), []);
+    assert_eq!(run::table(&board, &|| false).unwrap().rows, SUM);
+}
+
+/// Every part that the project or the library names is in the library, once.
+#[test]
+fn a_library_for_afdk_has_each_element_once() {
+    let mut adders = [same_keys(), other_inside()];
+    for adder in &mut adders {
+        adder.shape.title = "F".into();
+        drawn(adder).library[0].shape.title = "H".into();
+    }
+    let [first, second] = adders;
+    let library = vec![keyed(first, "own-3"), keyed(second, "own-2")];
+    let (mut board, ..) = alone(part("own-3"), library);
+    let low = Item {
+        at: [10, 30],
+        ..part("own-2")
+    };
+    let (other, ..) = alone(low.clone(), board.library.clone());
+    board.elements.push(low);
+    board.names.extend(other.names.into_iter().map(|n| Name {
+        name: n.name.replace('i', "j").replace('o', "p"),
+        ..n
+    }));
+    let files = write(&board, 46000.0, true).unwrap();
+    let file = files.library.unwrap();
+    let mut all = vec![];
+    elements(&file.item, &mut all);
+    let names: HashSet<_> = all.iter().map(|e| e.0).collect();
+    let ids: HashSet<_> = all.iter().map(|e| e.1.id).collect();
+    // Two full adders, two half adders and the parity gate of both.
+    assert_eq!([all.len(), names.len(), ids.len()], [5; 3]);
+    elements(&files.file.item, &mut all);
+    for (name, e) in &all {
+        let Model::Net { elements, .. } = &e.model else {
+            continue;
+        };
+        let placed: Vec<_> = elements.iter().map(|p| p.part).collect();
+        let drawn: Vec<_> = e.symbols.iter().map(|s| s.part).collect();
+        assert_eq!(placed, drawn, "{name}");
+        let known = |p: &[i32; 2]| p[0] == STANDARD || ids.contains(&p[1]);
+        assert!(placed.iter().all(known), "{name}");
+    }
+
+    // Both files opened again are the same circuit.
+    let mut back = afp::read(&files.file).unwrap();
+    back.library.extend(afp::library(&file).unwrap());
+    for (table, want) in [
+        (["i1", "i2", "i3", "o1", "o2"], SUM),
+        (["j1", "j2", "j3", "p1", "p2"], WITH_OR),
+    ] {
+        for board in [&mut board, &mut back] {
+            let mut one = board.clone();
+            one.names.retain(|n| table.contains(&n.name.as_str()));
+            one.table = table.map(String::from).into();
+            assert_eq!(run::table(&one, &|| false).unwrap().rows, want);
+        }
+    }
 }

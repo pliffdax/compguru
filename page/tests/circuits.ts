@@ -54,21 +54,21 @@ export const stored = async (page: Page) => {
   const { circuits, open } = await work(page);
   return circuits.find((c: { id: string }) => c.id === open).board;
 };
-/** Opens a circuit that was not drawn in the page. */
-export const opened = async (page: Page, board: Partial<Board>) => {
+/** Opens circuits that were not drawn in the page. */
+export const opened = async (page: Page, ...boards: Partial<Board>[]) => {
   // The page has written its own beginning by then.
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.evaluate(
-    (board) =>
+    (boards) =>
       localStorage.setItem(
         "compguru.work",
         JSON.stringify({
-          circuits: [{ id: "one", name: "", board }],
-          open: "one",
+          circuits: boards.map((board, i) => ({ id: `${i}`, name: "", board })),
+          open: "0",
           views: { diagram: true, table: false, pulses: true },
         }),
       ),
-    { ...empty, ...board },
+    boards.map((b) => ({ ...empty, ...b })),
   );
   await page.reload();
   await expect(page.locator(".sheet [data-element]").first()).toBeVisible();

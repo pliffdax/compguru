@@ -16,6 +16,7 @@ import {
   type Choice,
   type Item,
   type Name,
+  type Own,
   type Parts,
   type Point,
   type Wave,
@@ -481,13 +482,51 @@ export const take = (board: Board, parts: Parts, what: Choice): Board => {
   };
 };
 
+/** All that an element is. Its key says something only in its own drawing. */
+const content = (own: Own) =>
+  JSON.stringify({ ...own, key: "" }, (_, value: unknown) =>
+    // A stored drawing has the same fields in another order.
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : value,
+  );
+
+/**
+ * The elements of a drawing with some more, and the keys that these get there.
+ * One that is there already is not added again, and one with a key that means
+ * another element gets a free key.
+ */
+export function adopt(
+  library: Own[],
+  more: Own[],
+): { library: Own[]; keys: string[] } {
+  const all = [...library];
+  const known = new Map(all.map((o) => [content(o), o.key]));
+  const used = new Set(all.map((o) => o.key));
+  const keys = more.map((o) => {
+    const is = content(o);
+    const same = known.get(is);
+    if (same) return same;
+    let key = o.key;
+    for (let n = 1; used.has(key) || key === "own"; n++) key = `own-${n}`;
+    all.push({ ...o, key });
+    known.set(is, key);
+    used.add(key);
+    return key;
+  });
+  return { library: all, keys };
+}
+
 /** Puts a copy into a drawing. The copy becomes the chosen part. */
 export function put(
   board: Board,
   piece: Board,
   by: Point,
 ): { board: Board; chosen: Choice } {
-  const known = new Set(board.library.map((o) => o.key));
+  const { library, keys } = adopt(board.library, piece.library);
+  const now = new Map(piece.library.map((o, i) => [o.key, keys[i]]));
   const numbers = (first: number, all: unknown[]) =>
     all.map((_, i) => first + i);
   const named = piece.names.map((n) => n.name);
@@ -496,7 +535,11 @@ export function put(
       ...board,
       elements: [
         ...board.elements,
-        ...piece.elements.map((e) => ({ ...e, at: plus(e.at, by) })),
+        ...piece.elements.map((e) => ({
+          ...e,
+          part: now.get(e.part) ?? e.part,
+          at: plus(e.at, by),
+        })),
       ],
       wires: [
         ...board.wires,
@@ -508,10 +551,7 @@ export function put(
       ],
       table: shownWith(board, board.table, named),
       diagram: shownWith(board, board.diagram, named),
-      library: [
-        ...board.library,
-        ...piece.library.filter((o) => !known.has(o.key)),
-      ],
+      library,
     },
     chosen: choice({
       elements: numbers(board.elements.length, piece.elements),
@@ -730,7 +770,11 @@ const covered = (board: Board, parts: Parts, name: Name) =>
 
 /** How far down a copy goes to stand clear of the drawing. */
 export function below(board: Board, parts: Parts, piece: Board): Point {
-  const own = outline(piece, parts);
+  // Its elements may have keys that mean others in this drawing.
+  const its = new Map(parts);
+  for (const { key, shape } of piece.library)
+    its.set(key, { shape, setting: {} });
+  const own = outline(piece, its);
   if (!own) return [0, 0];
   const [x0, y0, x1, y1] = own;
   let dy = 0;

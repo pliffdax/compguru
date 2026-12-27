@@ -12,8 +12,6 @@ publish.workspace = true
 compguru-afdk.workspace = true
 compguru-net.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
 
 [lints]
