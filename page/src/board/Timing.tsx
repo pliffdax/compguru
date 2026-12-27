@@ -1,4 +1,12 @@
-import { useRef, useState, type PointerEvent, type RefObject } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { flushSync } from "react-dom";
 import { useSpeech } from "../lib/language";
 import { Name } from "../lib/Sign";
 import { neat, type Signal } from "./run";
@@ -13,9 +21,12 @@ const high = 5;
 /** Space after the last moment, so that there is where to click. */
 const after = 1.12;
 
+/** Gives the drawing for a picture. */
+export type Take = () => SVGSVGElement | null;
+
 /** Signals over time. Those of the inputs are drawn by the person. */
 export function Timing({
-  svg,
+  picture,
   signals,
   presses,
   time,
@@ -25,7 +36,7 @@ export function Timing({
   onPress,
   onPresses,
 }: {
-  svg: RefObject<SVGSVGElement | null>;
+  picture: RefObject<Take | null>;
   signals: Signal[];
   presses: Press[];
   /** The moment that the drawing shows. */
@@ -44,6 +55,11 @@ export function Timing({
   const [edge, setEdge] = useState<{ press: Press; at: number } | null>(null);
   const [cursor, setCursor] = useState(false);
   const watch = useRef<ResizeObserver | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const all = useRef<SVGSVGElement>(null);
+  /** What is in sight, while a picture of it is taken. */
+  const [part, setPart] = useState<[from: number, to: number] | null>(null);
+  const sight = useRef<SVGSVGElement>(null);
   const left = 20 + Math.max(24, ...signals.map((s) => s.name.length * 7.6));
   const range = Math.max(20, end * after);
   const unit = ((wide - left - 16) / range) * zoom;
@@ -57,6 +73,20 @@ export function Timing({
   const ticks = Array.from({ length: Math.floor(range / step) + 1 }, (_, i) =>
     neat(i * step),
   );
+  // The picture has what the person sees: an enlarged diagram gives the part in
+  // sight, with the names beside it.
+  useImperativeHandle(picture, () => () => {
+    if (!box.current) return null;
+    const { scrollLeft, clientWidth } = box.current;
+    const from = Math.max(0, (scrollLeft - left) / unit);
+    const to = Math.min(end, (scrollLeft + clientWidth - left) / unit);
+    if (to <= from || (from === 0 && to === end)) return all.current;
+    flushSync(() => setPart([from, to]));
+    // It is copied at once, before the window is drawn again.
+    queueMicrotask(() => flushSync(() => setPart(null)));
+    return sight.current;
+  });
+  const lines = { left, row, low, height };
   const place = (e: PointerEvent<SVGSVGElement>) => {
     const at = e.currentTarget.getBoundingClientRect();
     return [e.clientX - at.x, e.clientY - at.y];
@@ -129,6 +159,7 @@ export function Timing({
       role="group"
       aria-label={t(texts.diagram)}
       ref={(node) => {
+        box.current = node;
         watch.current?.disconnect();
         if (!node) return;
         watch.current = new ResizeObserver(([e]) =>
@@ -142,7 +173,7 @@ export function Timing({
       }}
     >
       <svg
-        ref={svg}
+        ref={all}
         className="wave"
         width={width}
         height={height}
@@ -157,24 +188,10 @@ export function Timing({
           setCursor(false);
         }}
       >
-        {ticks.map((at) => (
-          <g key={at}>
-            {/* Nothing to compare yet, and the hint stands in this place. */}
-            {end > 0 && (
-              <path className="guide" d={`M${x(at)} ${top - 4}V${height}`} />
-            )}
-            <text className="time" x={x(at)} y={12}>
-              {at}
-            </text>
-          </g>
-        ))}
-        {signals.map((s, i) => (
-          <g
-            key={s.name}
-            transform={`translate(0 ${top + i * row})`}
-            data-row={s.name}
-          >
-            {s.input && (
+        <Lines
+          {...{ ...lines, signals, ticks, x, end }}
+          under={(s) =>
+            s.input && (
               <rect
                 data-screen
                 className="live"
@@ -184,38 +201,35 @@ export function Timing({
               >
                 <title>{t(texts.diagramHint)}</title>
               </rect>
-            )}
-            <Name className="name" x={left - 10} y={row / 2 + 4}>
-              {s.name}
-            </Name>
-            {s.digits ? (
-              <Word signal={s} {...{ x, end, low }} />
-            ) : (
-              <path className="signal" d={drawing(s, x, end, low)} />
-            )}
-            {(s.digits ? [] : free(s, end)).map(([a, b]) => (
-              <path
-                key={a}
-                className="signal free"
-                strokeDasharray="3 3"
-                d={`M${x(a)} ${(high + low) / 2}H${x(b)}`}
-              />
-            ))}
-            {edge?.press.signal === s.name && (
+            )
+          }
+          over={(s) =>
+            edge?.press.signal === s.name && (
               <path
                 data-screen
                 className="edge"
                 d={`M${x(edge.at)} 0V${row}`}
               />
-            )}
-          </g>
-        ))}
+            )
+          }
+        />
         <path
           data-screen
           className="now"
           d={`M${x(time)} ${top - 6}V${height}`}
         />
       </svg>
+      {part && (
+        <svg ref={sight} className="wave" width={wide} height={height}>
+          <Lines
+            {...lines}
+            signals={signals.map((s) => within(s, part))}
+            ticks={ticks.filter((at) => at >= part[0] && at <= part[1])}
+            x={(at) => left + (at - part[0]) * unit}
+            end={part[1]}
+          />
+        </svg>
+      )}
       {end === 0 && (
         <p className="initial" style={{ paddingInlineStart: left }}>
           {t(texts.initial)}
@@ -223,6 +237,81 @@ export function Timing({
       )}
     </div>
   );
+}
+
+/** The scale, and under it each signal with its name. */
+function Lines({
+  signals,
+  ticks,
+  x,
+  end,
+  left,
+  row,
+  low,
+  height,
+  under,
+  over,
+}: {
+  signals: Signal[];
+  ticks: number[];
+  x: (at: number) => number;
+  end: number;
+  left: number;
+  row: number;
+  low: number;
+  height: number;
+  under?: (signal: Signal) => ReactNode;
+  over?: (signal: Signal) => ReactNode;
+}) {
+  return (
+    <>
+      {ticks.map((at) => (
+        <g key={at}>
+          {/* Nothing to compare yet, and the hint stands in this place. */}
+          {end > 0 && (
+            <path className="guide" d={`M${x(at)} ${top - 4}V${height}`} />
+          )}
+          <text className="time" x={x(at)} y={12}>
+            {at}
+          </text>
+        </g>
+      ))}
+      {signals.map((s, i) => (
+        <g
+          key={s.name}
+          transform={`translate(0 ${top + i * row})`}
+          data-row={s.name}
+        >
+          {under?.(s)}
+          <Name className="name" x={left - 10} y={row / 2 + 4}>
+            {s.name}
+          </Name>
+          {s.digits ? (
+            <Word signal={s} {...{ x, end, low }} />
+          ) : (
+            <path className="signal" d={drawing(s, x, end, low)} />
+          )}
+          {(s.digits ? [] : free(s, end)).map(([a, b]) => (
+            <path
+              key={a}
+              className="signal free"
+              strokeDasharray="3 3"
+              d={`M${x(a)} ${(high + low) / 2}H${x(b)}`}
+            />
+          ))}
+          {over?.(s)}
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** The signal in a part of the time. It begins with the value it has there. */
+function within(signal: Signal, [from, to]: [number, number]): Signal {
+  const changes = signal.changes
+    .filter(([at], i, all) => at <= to && (all[i + 1]?.[0] ?? to) > from)
+    .map(([at, value]): Signal["changes"][number] => [Math.max(at, from), value]); // prettier-ignore
+  return { ...signal, changes };
 }
 
 /** Several signals as one: each number stands in a box as long as it lasts. */

@@ -16,4 +16,5 @@
 - Examples on the start screen: an adder, a counter, an automaton, a false signal and its filter.
 - An element is put again and again until Esc. A name is written where the signal stands.
 - The diagram and the table are pulled to the size you want.
+- A picture of the timing diagram, whole or only the part in sight.
 - Ukrainian and English, a light and a dark theme.

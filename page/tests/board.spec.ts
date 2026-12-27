@@ -975,6 +975,58 @@ test("time goes on, and the diagram shows the wrong pulse", async ({
   await expect(moment(page)).toHaveValue("0");
 });
 
+test("a picture of an enlarged diagram has the part in sight", async ({
+  page,
+}) => {
+  await live(page, "a").click();
+  for (let i = 0; i < 4; i++)
+    await page.getByRole("button", { name: "Крок +10" }).click();
+  await expect(moment(page)).toHaveValue("40");
+  // What is drawn into the picture, before it becomes points.
+  await page.evaluate(() => {
+    const write = XMLSerializer.prototype.serializeToString;
+    XMLSerializer.prototype.serializeToString = function (node) {
+      const svg = write.call(this, node);
+      Object.assign(window, { svg });
+      return svg;
+    };
+  });
+  const picture = async () => {
+    const saved = page.waitForEvent("download");
+    await menu(page, "Зберегти діаграму як PNG…");
+    expect((await saved).suggestedFilename()).toMatch(/\.png$/);
+    return page.evaluate(() => {
+      const { svg } = window as unknown as { svg: string };
+      const all = new DOMParser().parseFromString(svg, "image/svg+xml");
+      const texts = [...all.querySelectorAll("text")].map((n) => n.textContent);
+      return {
+        wide: Number(all.documentElement.getAttribute("width")),
+        times: texts.filter((n) => /^\d/.test(n)).map(Number),
+        names: texts.filter((n) => !/^\d/.test(n)),
+      };
+    });
+  };
+  const whole = await picture();
+  expect(whole.times).toContain(0);
+  expect(Math.max(...whole.times)).toBeGreaterThanOrEqual(40);
+
+  const timing = page.locator(".timing");
+  await timing.dispatchEvent("wheel", { ctrlKey: true, deltaY: -145 });
+  await expect
+    .poll(() => timing.evaluate((n) => n.scrollWidth / n.clientWidth))
+    .toBeGreaterThan(4);
+  await timing.evaluate((n) => (n.scrollLeft = n.scrollWidth * 0.4));
+  const part = await picture();
+  expect(part.names).toEqual(whole.names);
+  expect(Math.min(...part.times)).toBeGreaterThan(10);
+  expect(Math.max(...part.times)).toBeLessThan(35);
+  expect(part.wide).toBeLessThan(
+    (await timing.evaluate((n) => n.clientWidth)) + 200,
+  );
+  // Nothing of it stays in the window.
+  await expect(timing.locator("svg")).toHaveCount(1);
+});
+
 test("the circuit runs by itself with a generator", async ({ page }) => {
   await wipe(page);
   await place(page, "Генератор", 8, 8);
