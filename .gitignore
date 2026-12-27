@@ -1,0 +1,7 @@
+/target/
+node_modules/
+/page/dist/
+/app/gen/
+/out/
+.DS_Store
+.env*
