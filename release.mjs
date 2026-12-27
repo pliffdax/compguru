@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 
 const root = import.meta.dirname;
 const out = join(root, "out");
@@ -155,7 +155,7 @@ run(
 
 const program = join(target, system.program);
 const inside = readFileSync(program);
-for (const path of [homedir(), root, cargo]) {
+for (const path of [homedir(), root, cargo].map((p) => p + sep)) {
   for (const spelt of [path, path.replaceAll("\\", "/")]) {
     if (inside.includes(spelt)) throw `the program holds the path ${spelt}`;
   }
