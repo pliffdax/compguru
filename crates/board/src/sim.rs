@@ -362,6 +362,8 @@ impl<'a> Flat<'_, 'a> {
                     flags: [0, 1, 2, 3, 4, 5].map(|i| flags[i] != 0),
                     width,
                     value: ones(width),
+                    // What is 1 from the start has not become 1.
+                    ready: true,
                     ..Default::default()
                 };
                 (Kind::Register(counter), pins, time(d))
@@ -734,10 +736,14 @@ impl Sim {
         all
     }
 
-    /// The words that a memory on the sheet holds now.
-    pub fn words(&self, element: usize) -> Option<&[u64]> {
+    /// The words that a memory on the sheet holds now, and which of them it
+    /// gives.
+    pub fn memory(&self, element: usize) -> Option<(&[u64], Option<usize>)> {
         match &self.leaves[self.direct[element]?].kind {
-            Kind::Memory(m) => Some(&m.words),
+            Kind::Memory(m) => {
+                let on = m.selected && (m.rom || m.reading);
+                Some((&m.words, on.then_some(m.address)))
+            }
             _ => None,
         }
     }
@@ -1136,10 +1142,11 @@ impl Counter {
             clocks.push((port, operation));
             port += 2;
         }
+        let mut latches = vec![];
         for (there, latch) in [(reset, 3), (set, 4)] {
             if there {
                 if is(port) {
-                    plans.push((latch, on(port).into(), delays[2]));
+                    latches.push((latch, on(port).into(), delays[2]));
                 }
                 port += 1;
             }
@@ -1161,6 +1168,8 @@ impl Counter {
             }
         }
         self.ready = ready;
+        // After the clock: a reset that leaves at the same moment still holds.
+        plans.extend(latches);
     }
 }
 

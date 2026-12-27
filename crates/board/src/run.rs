@@ -57,8 +57,21 @@ pub struct Run {
     /// When something changes next.
     pub next: Option<f64>,
     pub problems: Vec<Problem>,
-    /// Memories on the sheet and what they hold now.
-    pub memories: Vec<(usize, Vec<u32>)>,
+    pub memories: Vec<Memory>,
+}
+
+/// A memory on the sheet at the moment that is shown.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Memory {
+    pub element: usize,
+    pub words: Vec<u32>,
+    /// The word at its outputs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reads: Option<usize>,
+    /// The signals at its legs on the right from the top. An empty name is a
+    /// leg without one.
+    pub names: Vec<String>,
 }
 
 /// Where one more tact ends.
@@ -311,6 +324,12 @@ fn started(ready: &Ready<'_>, stop: Stop<'_>) -> Result<Sim, Stopped> {
         }
     };
     let mut sim = ready.start();
+    // It comes to rest with ones at every input first, as in AFDK. A register
+    // whose reset and clock come from the first press would take the data of
+    // no circuit otherwise.
+    if !begin(&mut sim, stop)? {
+        sim = ready.start();
+    }
     press(&mut sim, true);
     if !begin(&mut sim, stop)? {
         // A circuit that swings by itself does it from the very start.
@@ -360,9 +379,16 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
         let leg = |l: &Option<usize>| l.map_or(' ', |l| letter(sim.state(l)));
         legs.iter().map(leg).collect()
     };
-    let words = |i: usize| {
-        let words = sim.words(i)?.iter().map(|&w| w as u32).collect();
-        Some((i, words))
+    let memory = |i: usize| {
+        let (words, reads) = sim.memory(i)?;
+        let left = kit.get(&board.elements[i].part)?.shape.left.len();
+        let name = |l: &Option<usize>| l.map_or(String::new(), |l| ready.name(l));
+        Some(Memory {
+            element: i,
+            words: words.iter().map(|&w| w as u32).collect(),
+            reads,
+            names: ready.lines.legs[i].iter().skip(left).map(name).collect(),
+        })
     };
     Ok(Run {
         time: round(sim.time),
@@ -377,7 +403,7 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
         quiet: sim.quiet(),
         next: sim.next().map(round),
         problems,
-        memories: (0..board.elements.len()).filter_map(words).collect(),
+        memories: (0..board.elements.len()).filter_map(memory).collect(),
     })
 }
 

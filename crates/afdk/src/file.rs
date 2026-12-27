@@ -621,7 +621,8 @@ pub struct Views {
     /// Rows of the timing diagram: a pin from 1, or 0 for an empty one.
     pub diagram: Vec<[u8; 2]>,
     pub columns: Vec<Column>,
-    /// The values now, and then the rows of the truth table.
+    /// Values that the program does not look at, and then the rows of the truth
+    /// table.
     pub rows: Vec<Vec<i32>>,
 }
 

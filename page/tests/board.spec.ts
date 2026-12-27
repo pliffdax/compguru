@@ -1120,15 +1120,40 @@ test("a circuit as an element comes with the keyboard as well", async ({
 test("a memory and a clock have their own settings", async ({ page }) => {
   await wipe(page);
   await place(page, "ПЗП", 14, 9);
-  const words = page.getByLabel("Вміст");
-  // Nothing is written into the field while a person types there.
-  await words.pressSequentially("1010\n0110\n2");
-  await expect(words).toHaveValue("1010\n0110\n2");
-  await expect(page.locator(".about .hint.bad")).toHaveText("Перевірте рядок 3."); // prettier-ignore
-  await words.fill("1010\n0110");
-  await expect
-    .poll(async () => (await stored(page)).elements[0].words)
-    .toEqual([10, 6]);
+  const words = page.getByRole("grid", { name: "Вміст" });
+  const kept = () => stored(page).then((b) => b.elements[0]?.words);
+  await expect(words.getByRole("row")).toHaveCount(17);
+  // Bits go one after another into the next word, as in a text.
+  await words.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("10100110");
+  await expect.poll(kept).toEqual([10, 6]);
+  // Column 0 takes the word as a number, and a click turns a bit.
+  await page.keyboard.press("Home");
+  await page.keyboard.type("c");
+  await expect.poll(kept).toEqual([10, 6, 12]);
+  const row = words.getByRole("row", { name: /^2 / });
+  await row.getByRole("gridcell").nth(1).click();
+  await expect.poll(kept).toEqual([10, 6, 4]);
+  // The keys of the sheet do not reach the element behind it.
+  await page.keyboard.press("Delete");
+  await expect.poll(kept).toEqual([10, 6]);
+  // Words out of a report, as text or out of the cells of a table.
+  const paste = (text: string) =>
+    words.evaluate((grid, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      grid.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })); // prettier-ignore
+    }, text);
+  await words.getByRole("row", { name: /^0 / }).getByRole("gridcell").first().click(); // prettier-ignore
+  await paste("1\t0\t1\t0\n0\t1\t1\t0\n");
+  await expect.poll(kept).toEqual([10, 6]);
+  await paste("F\n3");
+  await expect.poll(kept).toEqual([15, 3]);
+  await paste("words\n3");
+  await paste("1010\n0110");
+  await expect.poll(kept).toEqual([10, 6]);
   await page.locator(".placing").getByLabel("слів", { exact: true }).fill("64"); // prettier-ignore
   await expect
     .poll(async () => (await stored(page)).elements[0])
@@ -1428,4 +1453,32 @@ test("a window does not ask for its first button", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await stored(page)).diagram).toEqual(["b", "c", "f"]); // prettier-ignore
+});
+
+test("a memory shows the word it gives and where the bits go", async ({
+  page,
+}) => {
+  await wipe(page);
+  await place(page, "ПЗП", 14, 9);
+  await expect.poll(async () => (await stored(page)).elements).toHaveLength(1);
+  const { at } = (await stored(page)).elements[0];
+  const words = page.getByRole("grid", { name: "Вміст" });
+  // Its highest output gets a name on the sheet.
+  await pick(page, "Вхід або вихід");
+  await click(page, at[0] + 9, at[1] + 1);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await click(page, at[0] + 4, at[1] + 2);
+  await expect(words.getByRole("columnheader").nth(2)).toHaveText("y1D4");
+  // Every heading stands over its column.
+  const left = async (role: "columnheader" | "gridcell", n: number) =>
+    (await words.getByRole(role).nth(n).boundingBox())?.x;
+  for (const k of [1, 2, 5])
+    expect(await left("columnheader", k)).toBe(await left("gridcell", k - 1));
+  // Free legs are 1: the memory is off, and no word is at its outputs.
+  await expect(words.locator("[data-reads]")).toHaveCount(0);
+  const bar = page.locator(".placing");
+  await bar.getByRole("button", { name: "інверсія" }).click();
+  await bar.getByRole("button", { name: "CS", exact: true }).click();
+  await expect(words.locator("[data-reads]")).toHaveAttribute("aria-rowindex", "16"); // prettier-ignore
 });

@@ -104,7 +104,7 @@ fn a_memory_of_a_library_keeps_its_words_and_its_delays() {
         .push(json!({"at": 20.0, "signal": "i1", "value": true}));
     board["time"] = json!(60.0);
     let run = call("board", &json!({"board": board}));
-    assert_eq!(run["memories"], json!([[0, [5, 2, 7, 1]]]));
+    assert_eq!(run["memories"][0]["words"], json!([5, 2, 7, 1]));
     let signals = run["signals"].as_array().unwrap();
     let last = signals.iter().find(|s| s["name"] == "o1").unwrap();
     // The address and then the output each take 7.
@@ -296,4 +296,46 @@ fn an_element_does_what_its_circle_says() {
         assert_eq!(back["elements"][0].get("inverted"), None, "{key}");
         assert_eq!([on(&back, false), on(&back, true)], [true, false], "{key}");
     }
+}
+
+/// AFDK starts with ones at every input, whatever its file says: there are
+/// zeros even where a person has never been. A memory that is switched on by
+/// the signal `1` would stay off.
+#[test]
+fn a_project_starts_with_ones_at_its_inputs() {
+    let shape = serde_json::to_value(library::make("and2").unwrap().shape).unwrap();
+    let sent = call(
+        "board_export",
+        &json!({"board": alone("and2", &shape, vec![])}),
+    );
+    let mut file = opened(&sent["project"]);
+    file.views.as_mut().unwrap().rows[0].fill(0);
+    let board = &import(&file)["board"];
+    assert_eq!(board.get("presses"), None);
+}
+
+/// Nothing chosen means every signal here and none in AFDK, whose table and
+/// diagram would open empty.
+#[test]
+fn a_receiver_sees_every_signal_at_once() {
+    let shape = serde_json::to_value(library::make("and2").unwrap().shape).unwrap();
+    let mut board = alone("and2", &shape, vec![]);
+    let views = |board: &Value| {
+        let sent = call("board_export", &json!({"board": board}));
+        opened(&sent["project"]).views.unwrap()
+    };
+    let sent = views(&board);
+    let names: Vec<_> = sent.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["i1", "i2", "o1"]);
+    assert!(sent.columns.iter().all(|c| (c.listed, c.checked) == (1, 1)));
+    let lines: Vec<_> = sent.diagram.iter().map(|l| i32::from(l[0])).collect();
+    assert_eq!(
+        lines,
+        sent.columns.iter().map(|c| c.pin).collect::<Vec<_>>()
+    );
+    // What a person has chosen stays so.
+    board["diagram"] = json!(["o1", "", "i2"]);
+    let pin = |name: &str| sent.columns.iter().find(|c| c.name == name).unwrap().pin;
+    let lines = views(&board).diagram.into_iter().map(|l| i32::from(l[0]));
+    assert_eq!(lines.collect::<Vec<_>>(), [pin("o1"), 0, pin("i2")]);
 }

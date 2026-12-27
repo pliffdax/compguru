@@ -181,11 +181,8 @@ pub fn read(file: &File) -> Result<Board> {
         }
     };
     board.diagram = views.diagram.iter().map(pin).collect();
-    // The first row holds the values of the moment when it was saved.
-    if let Some(now) = views.rows.first() {
-        let input = |c: &Column| pins.iter().any(|p| p.name == c.name && p.kind == 2);
-        board.presses = pressed(views, now, &input);
-    }
+    // The first row holds values as well, zeros where a person has never been.
+    // AFDK does not look at them and starts with ones at every input.
     Ok(board)
 }
 

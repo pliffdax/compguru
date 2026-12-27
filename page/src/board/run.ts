@@ -26,7 +26,16 @@ export interface Run {
   legs: string[];
   quiet: boolean;
   problems: Trouble[];
-  memories: [element: number, words: number[]][];
+  memories: Memory[];
+}
+/** A memory on the sheet at the moment that is shown. */
+export interface Memory {
+  element: number;
+  words: number[];
+  /** The address of the word at its outputs. */
+  reads?: number;
+  /** The signals at its legs on the right from the top. */
+  names: string[];
 }
 /** Where one more tact has ended. */
 export interface Tact {

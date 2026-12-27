@@ -1,5 +1,16 @@
 # Changes
 
+## 0.0.2 (28 December 2026)
+
+- The contents of a memory are a table: the address, the number, and the bits under the names of
+  the signals they go to. The word that is read now is underlined. Words can be pasted from a report.
+- A circuit out of AFDK starts with ones at its inputs, as it does there. Before, a memory switched
+  on by such an input stayed off.
+- AFDK shows every signal of our circuit in its table and diagram at once.
+- Registers work as in AFDK in three more cases: they start with ones, a reset that leaves at the
+  moment of the clock still holds, and an input pressed at t = 0 finds a circuit at rest. Eleven
+  microprogram units were run in both programs, and every leg was equal.
+
 ## 0.0.1 (27 December 2026)
 
 - Projects with several circuits in one `.cg` file.
