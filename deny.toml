@@ -1,0 +1,52 @@
+# What may be shipped with CompGuru. `cargo deny check` runs inside ./check.
+
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+unsound = "all"
+yanked = "deny"
+ignore = [
+  # Linux only: a program of the same person can cut CompGuru off from D-Bus, and a second start
+  # then opens a second program. Mended in zbus 6.9, which tauri-plugin-single-instance 2.5.5 does
+  # not take yet. Goes away with the next plugin; look again before a release for Linux.
+  { id = "RUSTSEC-2026-0724", reason = "no plugin with zbus 6.9 yet" },
+]
+
+[licenses]
+unused-allowed-license = "allow"
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "CC0-1.0",
+  "Unlicense",
+]
+# MPL-2.0 asks to say where the source of these files is. Each crate is let in by name, so that
+# another one raises a question.
+exceptions = [
+  { allow = ["MPL-2.0"], crate = "cssparser" },
+  { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+  { allow = ["MPL-2.0"], crate = "dtoa-short" },
+  { allow = ["MPL-2.0"], crate = "selectors" },
+  { allow = ["MPL-2.0"], crate = "option-ext" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

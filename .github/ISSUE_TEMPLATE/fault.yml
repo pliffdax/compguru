@@ -1,0 +1,42 @@
+name: A fault / Помилка
+description: Something works wrong. Щось працює не так.
+labels: [fault]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Ukrainian. Пишіть українською або англійською.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen? / Що сталося і як мало бути?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it / Кроки, щоб це побачити
+      placeholder: |
+        1. Open the attached circuit
+        2. Set b to 1
+        3. Press Run
+    validations:
+      required: true
+  - type: textarea
+    id: circuit
+    attributes:
+      label: The circuit / Схема
+      description: >-
+        Add .zip to the name of the .cg file and drag it in here: GitHub does not take .cg. If no
+        circuit is needed, say so. Допишіть .zip до назви файлу .cg і перетягніть його сюди, бо
+        GitHub не приймає .cg. Якщо схема не потрібна, так і напишіть.
+      placeholder: Drag the .zip here / Перетягніть .zip сюди
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and system / Версія та система
+      placeholder: 0.0.1, Windows 11
+    validations:
+      required: true

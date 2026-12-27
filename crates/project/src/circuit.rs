@@ -1,0 +1,408 @@
+//! One circuit, and the text that keeps it.
+use crate::{
+    new_id,
+    standard::{Sizes, key_of, name_of},
+};
+use compguru_afdk::file::{Leg as ShapeLeg, Shape};
+use compguru_board::doc::{Board, Body, Item, Name, Own, Press, Products};
+use compguru_net::{Diagnostic, Result, fail};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// Before the ID of a circuit of the same project, in the key of an element.
+pub const HERE: &str = "here/";
+/// AFDK numbers the legs of an element with one byte.
+pub const MOST_LEGS: usize = 255;
+const STANDARD: &str = "std/";
+const AFDK: &str = "afdk/";
+
+/// A named end of a circuit, which is a leg when the circuit is an element.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leg {
+    pub id: String,
+    /// The signal of that name.
+    pub name: String,
+}
+
+/// What the inputs do in time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InputSet {
+    pub name: String,
+    pub presses: Vec<Press>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Circuit {
+    pub name: String,
+    /// The legs in their order. Nothing means that nobody has used it yet.
+    pub legs: Vec<Leg>,
+    /// The drawing with the presses of the current set. Its library has the
+    /// looks of the circuits that it uses, and elements of AFDK's libraries.
+    pub board: Board,
+    /// All sets of inputs. The current one is in `board` as well.
+    pub sets: Vec<InputSet>,
+    pub current: usize,
+}
+
+/// An element as the file has it.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Placed {
+    id: String,
+    #[serde(rename = "use")]
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inputs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outputs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    words: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    digits: Option<u32>,
+    at: [i32; 2],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    inverted: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    delays: Vec<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    waves: Vec<[f64; 3]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    contents: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    products: Option<Products>,
+}
+
+/// How a circuit of the project looked when the lines around it were drawn. A
+/// leg that has moved or gone since then does not take a line to another one.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Look {
+    #[serde(rename = "use")]
+    key: String,
+    title: String,
+    size: [i32; 2],
+    column: i32,
+    left: Vec<Seen>,
+    right: Vec<Seen>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seen {
+    id: String,
+    name: String,
+    row: u8,
+}
+
+impl Look {
+    fn new(own: &Own) -> Self {
+        let mut ids = own.legs.iter().cloned();
+        let mut side = |legs: &[ShapeLeg]| -> Vec<Seen> {
+            let one = |l: &ShapeLeg| Seen {
+                id: ids.next().unwrap_or_default(),
+                name: l.label.clone(),
+                row: l.row,
+            };
+            legs.iter().map(one).collect()
+        };
+        Self {
+            key: own.key.clone(),
+            title: own.shape.title.clone(),
+            size: own.shape.size,
+            column: own.shape.column,
+            left: side(&own.shape.left),
+            right: side(&own.shape.right),
+        }
+    }
+
+    fn own(self) -> Result<Own> {
+        let all = self.left.iter().chain(&self.right);
+        let fits = |n: i32| (1..=1000).contains(&n);
+        if !self.key.starts_with(HERE)
+            || !self.size.into_iter().all(fits)
+            || !fits(self.column)
+            || self.left.len() + self.right.len() > MOST_LEGS
+        {
+            return fail("project_damaged", "looks");
+        }
+        let legs = all.map(|l| l.id.clone()).collect();
+        let side = |legs: Vec<Seen>| -> Vec<ShapeLeg> {
+            let one = |l: Seen| ShapeLeg {
+                label: l.name,
+                row: l.row,
+                ..Default::default()
+            };
+            legs.into_iter().map(one).collect()
+        };
+        Ok(Own {
+            key: self.key,
+            name: self.title.clone(),
+            shape: Shape {
+                left: side(self.left),
+                right: side(self.right),
+                fields: 2,
+                column: self.column,
+                size: self.size,
+                title: self.title,
+                at: [1, 1],
+                ..Default::default()
+            },
+            legs,
+            ..Default::default()
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Text {
+    name: String,
+    #[serde(default)]
+    legs: Vec<Leg>,
+    #[serde(default)]
+    elements: Vec<Placed>,
+    #[serde(default)]
+    wires: Vec<[i32; 4]>,
+    #[serde(default)]
+    names: Vec<Name>,
+    #[serde(default)]
+    looks: Vec<Look>,
+    #[serde(default)]
+    afdk: Vec<Own>,
+    #[serde(default)]
+    inputs: Vec<InputSet>,
+    #[serde(default)]
+    current: usize,
+    #[serde(default)]
+    table: Vec<String>,
+    #[serde(default)]
+    diagram: Vec<String>,
+    #[serde(default)]
+    spread: f64,
+    #[serde(default)]
+    chance: u32,
+    #[serde(default)]
+    load: usize,
+}
+
+pub(crate) fn json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("numbers, texts and lists")
+}
+
+impl Placed {
+    fn new(item: &Item) -> Self {
+        let (kind, sizes) = match name_of(&item.part) {
+            Some((name, sizes)) => (format!("{STANDARD}{name}"), sizes),
+            None if item.part.starts_with(HERE) => (item.part.clone(), Sizes::default()),
+            None => (format!("{AFDK}{}", item.part), Sizes::default()),
+        };
+        let item = item.clone();
+        Self {
+            id: item.id,
+            kind,
+            inputs: sizes.inputs,
+            outputs: sizes.outputs,
+            groups: sizes.groups,
+            words: sizes.words,
+            digits: sizes.digits,
+            at: item.at,
+            inverted: item.inverted,
+            delays: item.delays,
+            waves: item.waves,
+            contents: item.words,
+            products: item.products,
+        }
+    }
+
+    fn item(self) -> Result<Item> {
+        let sizes = Sizes {
+            inputs: self.inputs,
+            outputs: self.outputs,
+            groups: self.groups,
+            words: self.words,
+            digits: self.digits,
+        };
+        let key = if let Some(name) = self.kind.strip_prefix(STANDARD) {
+            key_of(name, sizes)
+        } else if sizes != Sizes::default() {
+            None
+        } else if let Some(key) = self.kind.strip_prefix(AFDK) {
+            Some(key.to_owned())
+        } else {
+            Some(self.kind.clone()).filter(|k| k.starts_with(HERE))
+        };
+        let Some(part) = key else {
+            return fail("project_element", json(&(&self.kind, sizes)));
+        };
+        Ok(Item {
+            id: self.id,
+            part,
+            at: self.at,
+            inverted: self.inverted,
+            delays: self.delays,
+            waves: self.waves,
+            words: self.contents,
+            products: self.products,
+        })
+    }
+}
+
+impl Circuit {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            sets: vec![InputSet::default()],
+            ..Default::default()
+        }
+    }
+
+    /// Takes a changed drawing. Elements that are new get an ID, and a leg
+    /// whose signal has another name in the same place goes along.
+    pub fn change(&mut self, mut board: Board) {
+        let mut known = HashSet::new();
+        for item in &mut board.elements {
+            while item.id.is_empty() || !known.insert(item.id.clone()) {
+                item.id = new_id();
+            }
+        }
+        for leg in &mut self.legs {
+            if board.names.iter().any(|n| n.name == leg.name) {
+                continue;
+            }
+            let places = self.board.names.iter().filter(|n| n.name == leg.name);
+            let now = places
+                .filter_map(|old| board.names.iter().find(|n| n.at == old.at))
+                .next();
+            if let Some(now) = now {
+                leg.name.clone_from(&now.name);
+            }
+        }
+        // Only what the drawing uses stays in it.
+        let used: HashSet<&str> = board.elements.iter().map(|e| e.part.as_str()).collect();
+        board
+            .library
+            .retain(|o| !o.key.starts_with(HERE) || used.contains(o.key.as_str()));
+        for own in &mut board.library {
+            // What is inside comes from the project, always anew.
+            if own.key.starts_with(HERE) {
+                own.body = Body::Shape;
+            }
+        }
+        board.time = 0.0;
+        if let Some(set) = self.sets.get_mut(self.current) {
+            set.presses.clone_from(&board.presses);
+        }
+        self.board = board;
+    }
+
+    /// The text of the file: one element, wire or name on a line.
+    pub fn write(&self) -> String {
+        let mut out = String::from("{\n");
+        let one = |name: &str, value: String| format!("  {}: {value}", json(&name));
+        let list = |name: &str, lines: Vec<String>| {
+            let lines = lines.join(",\n    ");
+            one(name, format!("[\n    {lines}\n  ]"))
+        };
+        let mut fields = vec![one("name", json(&self.name))];
+        let mut add = |name: &str, lines: Vec<String>| {
+            if !lines.is_empty() {
+                fields.push(list(name, lines));
+            }
+        };
+        let b = &self.board;
+        add("legs", self.legs.iter().map(json).collect());
+        add(
+            "elements",
+            b.elements.iter().map(|e| json(&Placed::new(e))).collect(),
+        );
+        add("wires", b.wires.iter().map(json).collect());
+        add("names", b.names.iter().map(json).collect());
+        let (looks, afdk): (Vec<&Own>, Vec<&Own>) =
+            b.library.iter().partition(|o| o.key.starts_with(HERE));
+        add("looks", looks.iter().map(|o| json(&Look::new(o))).collect());
+        add("afdk", afdk.iter().map(json).collect());
+        if self.sets.len() > 1 || !b.presses.is_empty() {
+            add("inputs", self.sets.iter().map(json).collect());
+        }
+        if self.current > 0 {
+            fields.push(one("current", self.current.to_string()));
+        }
+        for (name, all) in [("table", &b.table), ("diagram", &b.diagram)] {
+            if !all.is_empty() {
+                fields.push(one(name, json(all)));
+            }
+        }
+        if b.spread != 0.0 {
+            fields.push(one("spread", json(&b.spread)));
+        }
+        if b.chance != 0 {
+            fields.push(one("chance", json(&b.chance)));
+        }
+        if b.load != 0 {
+            fields.push(one("load", json(&b.load)));
+        }
+        out += &fields.join(",\n");
+        out += "\n}\n";
+        out
+    }
+
+    pub fn read(text: &str) -> Result<Self> {
+        let damaged = |e: serde_json::Error| Diagnostic::new("project_damaged", e.to_string());
+        let text: Text = serde_json::from_str(text).map_err(damaged)?;
+        let elements: Result<Vec<Item>> = text.elements.into_iter().map(Placed::item).collect();
+        let looks: Result<Vec<Own>> = text.looks.into_iter().map(Look::own).collect();
+        let mut library = looks?;
+        if text.afdk.iter().any(|o| o.key.starts_with(HERE)) {
+            return fail("project_damaged", "afdk");
+        }
+        library.extend(text.afdk);
+        let mut sets = text.inputs;
+        if sets.is_empty() {
+            sets.push(InputSet::default());
+        }
+        let Some(now) = sets.get(text.current) else {
+            return fail("project_damaged", "current");
+        };
+        let board = Board {
+            elements: elements?,
+            wires: text.wires,
+            names: text.names,
+            library,
+            table: text.table,
+            diagram: text.diagram,
+            presses: now.presses.clone(),
+            time: 0.0,
+            spread: text.spread,
+            chance: text.chance,
+            load: text.load,
+        };
+        board.validate()?;
+        let mut ids = HashSet::new();
+        let legs = text.legs.iter().map(|l| &l.id);
+        if !legs
+            .chain(board.elements.iter().map(|e| &e.id))
+            .all(|id| identifier(id) && ids.insert(id))
+        {
+            return fail("project_damaged", "id");
+        }
+        Ok(Self {
+            name: text.name,
+            legs: text.legs,
+            board,
+            sets,
+            current: text.current,
+        })
+    }
+}
+
+/// Short, and safe in the name of a file.
+pub(crate) fn identifier(id: &str) -> bool {
+    (1..=32).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}

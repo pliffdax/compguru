@@ -1,0 +1,36 @@
+name: An element / Елемент
+description: An element that is missing or behaves unlike the real one. Елемента бракує або він працює не так.
+labels: [element]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Which element? / Який елемент?
+      placeholder: A counter with a chosen modulus
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What does it do? / Що він робить?
+      description: >-
+        Legs, a truth table or a table of states, delays if they matter. Виводи, таблиця
+        істинності або станів, затримки, якщо вони важливі.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where is this written? / Звідки це відомо?
+      description: >-
+        A link to a data sheet or a standard. No files or pictures of other programs, please.
+        Посилання на документацію чи стандарт. Без файлів і картинок інших програм, будь ласка.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? / Як ви робите це зараз?
+      description: >-
+        If you have built it from other elements, attach the circuit as a .zip. Якщо ви склали
+        його з інших елементів, додайте схему як .zip.

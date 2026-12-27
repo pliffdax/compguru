@@ -1,0 +1,255 @@
+//! Projects that are open: who owns them, and what is never lost.
+use compguru_board::doc::{Board, Item, Name, Press};
+use compguru_editor::Store;
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("compguru-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn name(name: &str, x: i32, y: i32) -> Name {
+    Name {
+        name: name.into(),
+        at: [x, y],
+        ..Default::default()
+    }
+}
+
+fn gate(part: &str) -> Board {
+    Board {
+        elements: vec![Item {
+            part: part.into(),
+            at: [10, 10],
+            ..Default::default()
+        }],
+        names: vec![name("a", 9, 11), name("b", 9, 12), name("y", 16, 11)],
+        ..Default::default()
+    }
+}
+
+fn code<T: std::fmt::Debug>(done: Result<T, compguru_net::Diagnostic>) -> &'static str {
+    done.unwrap_err().code
+}
+
+/// A store with one project and its only circuit.
+fn one() -> (Store, u32, String) {
+    let store = Store::default();
+    let id = store.create("Adder", "Half").unwrap();
+    let circuit = store.overview(id).unwrap().main;
+    (store, id, circuit)
+}
+
+#[test]
+fn undo_belongs_to_the_circuit_and_an_old_change_is_refused() {
+    let (store, id, circuit) = one();
+    let first = store.change(id, &circuit, 0, gate("and2")).unwrap();
+    assert_eq!((first.revision, first.undo, first.redo), (1, true, false));
+    assert!(!first.board.elements[0].id.is_empty());
+    // Another window has not seen the first change yet.
+    assert_eq!(
+        code(store.change(id, &circuit, 0, gate("or2"))),
+        "circuit_changed"
+    );
+    let mut next = first.board.clone();
+    next.elements[0].part = "or2".into();
+    let second = store.change(id, &circuit, 1, next).unwrap();
+    let back = store.back(id, &circuit, true).unwrap();
+    assert_eq!(back.board, first.board);
+    assert_eq!((back.revision, back.undo, back.redo), (3, true, true));
+    let again = store.back(id, &circuit, false).unwrap();
+    assert_eq!(again.board, second.board);
+    // Nothing is left to go forward to, and nothing happens.
+    assert_eq!(store.back(id, &circuit, false).unwrap(), again);
+}
+
+#[test]
+fn what_the_inputs_do_is_not_undone_but_follows_a_name() {
+    let (store, id, circuit) = one();
+    let view = store.change(id, &circuit, 0, gate("and2")).unwrap();
+    let mut board = view.board.clone();
+    board.names[0].name = "load".into();
+    let view = store.change(id, &circuit, view.revision, board).unwrap();
+    let mut board = view.board.clone();
+    board.presses.push(Press {
+        at: 5.0,
+        signal: "load".into(),
+        value: false,
+    });
+    store.change(id, &circuit, view.revision, board).unwrap();
+    let back = store.back(id, &circuit, true).unwrap().board;
+    assert_eq!(back.names[0].name, "a");
+    assert_eq!(back.presses[0].signal, "a");
+    let again = store.back(id, &circuit, false).unwrap().board;
+    assert_eq!(again.presses[0].signal, "load");
+}
+
+#[test]
+fn a_changed_circuit_reaches_those_that_use_it() {
+    let (store, id, half) = one();
+    store.change(id, &half, 0, gate("and2")).unwrap();
+    let full = store.add(id, "Full", None).unwrap();
+    let own = store.element(id, &half).unwrap();
+    assert_eq!(own.legs.len(), 3);
+    let board = Board {
+        elements: vec![Item {
+            part: own.key.clone(),
+            at: [10, 10],
+            ..Default::default()
+        }],
+        library: vec![own],
+        ..Default::default()
+    };
+    let view = store.change(id, &full, 0, board).unwrap();
+    assert!(view.fresh.is_empty());
+    // One more leg on top of the others.
+    let now = store.view(id, &half).unwrap();
+    let mut board = now.board;
+    board.names.push(name("z", 0, 0));
+    store.change(id, &half, now.revision, board).unwrap();
+    let names = ["z", "a", "b", "y"].map(String::from);
+    store.legs(id, &half, &names).unwrap();
+    let view = store.view(id, &full).unwrap();
+    assert_eq!(view.fresh[0].legs.len(), 4);
+    assert_eq!(view.fresh[0].legs[1..], view.board.library[0].legs[..]);
+
+    let list = store.overview(id).unwrap().circuits;
+    assert_eq!(list[0].users, ["Full"]);
+    assert_eq!(list[0].around, [half.clone(), full.clone()]);
+    let refused = store.remove(id, &half).unwrap_err();
+    assert_eq!((refused.code, &*refused.field), ("circuit_used", "Full"));
+    store.remove(id, &full).unwrap();
+    assert_eq!(code(store.remove(id, &half)), "circuit_last");
+}
+
+#[test]
+fn a_file_is_one_project_and_a_copy_of_it_is_another() {
+    let folder = Folder::new("files");
+    let (store, id, circuit) = one();
+    store.change(id, &circuit, 0, gate("and2")).unwrap();
+    assert!(store.overview(id).unwrap().unsaved);
+    assert_eq!(code(store.save(id, None, false)), "project_unnamed");
+    let path = folder.0.join("adder.cg");
+    store.save(id, Some(&path), false).unwrap();
+    assert!(!store.overview(id).unwrap().unsaved);
+    assert_eq!(store.open(&path).unwrap(), id);
+    let copy = folder.0.join("copy.cg");
+    std::fs::copy(&path, &copy).unwrap();
+    let other = store.open(&copy).unwrap();
+    assert_ne!(other, id);
+    assert_eq!(code(store.save(id, Some(&copy), false)), "project_taken");
+    // Nothing but the two files is left behind.
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
+
+    let view = store.view(id, &circuit).unwrap();
+    let mut board = view.board;
+    board.elements[0].part = "or2".into();
+    store.change(id, &circuit, view.revision, board).unwrap();
+    assert_eq!(code(store.close(id, false)), "project_unsaved");
+    // Somebody else has written the file meanwhile.
+    std::fs::write(&path, b"something else").unwrap();
+    assert_eq!(code(store.save(id, None, false)), "project_changed");
+    store.save(id, None, true).unwrap();
+    store.close(id, false).unwrap();
+    let again = store.open(&path).unwrap();
+    let main = store.overview(again).unwrap().main;
+    assert_eq!(
+        store.view(again, &main).unwrap().board.elements[0].part,
+        "or2"
+    );
+}
+
+#[test]
+fn unsaved_work_comes_back_after_the_program_has_ended() {
+    let folder = Folder::new("copies");
+    let copies = folder.0.join("copies");
+    let path = folder.0.join("saved.cg");
+    {
+        let store = Store::new(Some(copies.clone()));
+        let named = store.create("Named", "One").unwrap();
+        store.save(named, Some(&path), false).unwrap();
+        for id in [named, store.create("New", "One").unwrap()] {
+            let circuit = store.overview(id).unwrap().main;
+            store.change(id, &circuit, 0, gate("and2")).unwrap();
+        }
+        // This one is as it is in its file, so it needs no copy.
+        let calm = store.create("Calm", "One").unwrap();
+        store
+            .save(calm, Some(&folder.0.join("calm.cg")), false)
+            .unwrap();
+        store.copy();
+        // The program ends here without a word.
+    }
+    let store = Store::new(Some(copies.clone()));
+    let mut all = store.list();
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    let names: Vec<_> = all
+        .iter()
+        .map(|p| (&*p.name, p.unsaved, p.path.is_some()))
+        .collect();
+    assert_eq!(names, [("Named", true, true), ("New", true, false)]);
+    for p in &all {
+        assert_eq!(store.view(p.id, &p.main).unwrap().board.elements.len(), 1);
+    }
+    for p in &all {
+        store.close(p.id, true).unwrap();
+    }
+    assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 0);
+    assert!(Store::new(Some(copies)).list().is_empty());
+}
+
+/// A generator that changes for a very long time.
+#[test]
+fn a_long_run_holds_up_nobody() {
+    let (store, id, circuit) = one();
+    let store = Arc::new(store);
+    let mut board = gate("and2");
+    board.elements.push(Item {
+        part: "generator1".into(),
+        at: [30, 10],
+        waves: vec![[0.01, 0.01, 0.0]],
+        ..Default::default()
+    });
+    board.time = 1e6;
+    let body = serde_json::json!({"project": id, "board": board}).to_string();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let run = std::thread::spawn({
+        let (store, stop) = (store.clone(), stop.clone());
+        move || {
+            compguru_editor::ask(&store, "board", &body, &|| {
+                stop.load(std::sync::atomic::Ordering::Relaxed)
+            })
+        }
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!run.is_finished());
+    store.change(id, &circuit, 0, gate("or2")).unwrap();
+    assert!(!run.is_finished());
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(run.join().unwrap().unwrap_err().code, "stopped");
+}
+
+#[test]
+fn a_window_hears_of_a_change_in_another_one() {
+    let (store, id, circuit) = one();
+    let store = Arc::new(store);
+    let seen = store.wait(u64::MAX, Duration::ZERO);
+    let waiting = std::thread::spawn({
+        let store = store.clone();
+        move || store.wait(seen, Duration::from_secs(20))
+    });
+    store.change(id, &circuit, 0, gate("and2")).unwrap();
+    assert!(waiting.join().unwrap() > seen);
+}

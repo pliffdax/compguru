@@ -1,0 +1,11 @@
+/** The door of the editor: what a program around it uses. */
+export { BoardPage, Item, type Panel, type Views } from "./BoardPage";
+export { boardOf, empty, here, type Board, type Own } from "./sheet";
+export { api } from "./api";
+export { Icon } from "../lib/Icon";
+export { connect, Problem, program, type Host } from "../lib/host";
+export { Speaks, useSpeech } from "../lib/language";
+export { lowered } from "../lib/Symbol";
+export { useNow } from "../lib/now";
+export { explain, languages, type Language, type Words } from "../lib/words";
+export { base64 } from "../lib/base64";

@@ -1,0 +1,199 @@
+//! The commands of the editor: a name and a JSON body, answered with JSON.
+
+mod files;
+mod parts;
+mod store;
+
+use compguru_board::{
+    doc::{Board, Kit, Own},
+    library, own,
+    run::{self, Stopped},
+};
+use compguru_net::Diagnostic;
+pub use files::{Files, Import, files, import};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    collections::BTreeMap,
+    panic::{AssertUnwindSafe, catch_unwind},
+    time::Duration,
+};
+pub use store::{Listed, Overview, Store, View};
+
+pub type Result<T> = std::result::Result<T, Diagnostic>;
+
+#[derive(Deserialize)]
+struct Drawn {
+    /// The project whose circuits stand in the drawing.
+    #[serde(default)]
+    project: Option<u32>,
+    board: Board,
+    /// Goes on until nothing but generators changes the signals.
+    #[serde(default)]
+    settle: bool,
+}
+
+#[derive(Deserialize)]
+struct Parts {
+    keys: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Sent {
+    #[serde(default)]
+    project: Option<u32>,
+    board: Board,
+    /// Elements that AFDK does not have go to a library and not in pieces.
+    #[serde(default)]
+    whole: bool,
+}
+
+#[derive(Deserialize)]
+struct File {
+    data: String,
+}
+
+fn read<T: DeserializeOwned>(body: &str) -> Result<T> {
+    serde_json::from_str(body).map_err(|e| Diagnostic::new("invalid_request", e.to_string()))
+}
+
+fn text(value: &impl Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|_| Diagnostic::new("invalid_result", ""))
+}
+
+/// The project and the circuit that a command is about. What is left out is not
+/// needed for it.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct About {
+    project: u32,
+    circuit: Option<String>,
+    name: String,
+    /// The revision that the person has seen.
+    base: u64,
+    board: Option<Board>,
+    names: Vec<String>,
+    data: String,
+    version: u64,
+    force: bool,
+}
+
+impl About {
+    fn circuit(&self) -> Result<&str> {
+        let missing = || Diagnostic::new("invalid_request", "circuit");
+        self.circuit.as_deref().ok_or_else(missing)
+    }
+}
+
+/// A drawing that the page has sent, with all that its elements have inside.
+fn filled(store: &Store, project: Option<u32>, board: Board) -> Result<Board> {
+    board.validate()?;
+    match project {
+        Some(id) => store.filled(id, &board),
+        None => Ok(board),
+    }
+}
+
+/// How long a window waits for news before it asks again.
+const WAIT: Duration = Duration::from_secs(20);
+
+fn waited<T>(done: std::result::Result<T, Stopped>) -> Result<T> {
+    done.map_err(|Stopped| Diagnostic::new("stopped", ""))
+}
+
+/// Answers one command. `stop` is asked often: when it says yes, nobody waits
+/// for the answer any more. A fault of ours is an answer too, because the
+/// drawings of the person must outlive it.
+pub fn ask(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> Result<String> {
+    catch_unwind(AssertUnwindSafe(|| answer(store, command, body, stop)))
+        .unwrap_or_else(|_| Err(Diagnostic::new("fault", command)))
+}
+
+/// The same for a drawing that belongs to no project.
+pub fn call(command: &str, body: &str, stop: &dyn Fn() -> bool) -> Result<String> {
+    ask(&Store::default(), command, body, stop)
+}
+
+fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> Result<String> {
+    if let Some(command) = command.strip_prefix("board") {
+        return drawing(store, command, body, stop);
+    }
+    let a: About = read(body)?;
+    let id = a.project;
+    match command {
+        "projects" => text(&store.list()),
+        "project" => text(&store.overview(id)?),
+        "project_new" => text(&store.create(&a.name, &a.names.concat())?),
+        "project_take" => text(&store.take(&files::bytes(&a.data)?)?),
+        "project_bytes" => text(&files::text(&store.bytes(id)?)),
+        "project_rename" => text(&store.rename(id, None, &a.name)?),
+        "project_close" => text(&store.close(id, a.force)?),
+        "project_saved" => text(&store.saved(id)?),
+        "clip_put" => text(&store.copied(id, a.board.unwrap_or_default())?),
+        "clip_get" => text(&store.pasted(id)?),
+        "circuit" => text(&store.view(id, a.circuit()?)?),
+        "circuit_change" => {
+            let board = a.board.clone().unwrap_or_default();
+            text(&store.change(id, a.circuit()?, a.base, board)?)
+        }
+        "circuit_undo" => text(&store.back(id, a.circuit()?, true)?),
+        "circuit_redo" => text(&store.back(id, a.circuit()?, false)?),
+        "circuit_add" => text(&store.add(id, &a.name, a.board)?),
+        "circuit_rename" => text(&store.rename(id, Some(a.circuit()?), &a.name)?),
+        "circuit_remove" => text(&store.remove(id, a.circuit()?)?),
+        "circuit_legs" => text(&store.legs(id, a.circuit()?, &a.names)?),
+        "circuit_element" => text(&store.element(id, a.circuit()?)?),
+        "wait" => text(&store.wait(a.version, WAIT)),
+        _ => Err(Diagnostic::new("unknown_command", command)),
+    }
+}
+
+/// Commands about a drawing as it is on the sheet, saved or not.
+fn drawing(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> Result<String> {
+    let drawn = || -> Result<(Board, bool)> {
+        let Drawn {
+            project,
+            board,
+            settle,
+        } = read(body)?;
+        Ok((filled(store, project, board)?, settle))
+    };
+    match command {
+        "" => {
+            let (board, settle) = drawn()?;
+            let run = if settle { run::settle } else { run::run };
+            text(&waited(run(&board, stop))?)
+        }
+        "_table" => text(&waited(run::table(&drawn()?.0, stop))?),
+        "_signals" => text(&own::signals(&drawn()?.0)),
+        "_library" => {
+            let all = library::standard().iter().map(|s| parts::part(s.key));
+            text(&all.collect::<Vec<_>>())
+        }
+        "_parts" => {
+            let Parts { keys } = read(body)?;
+            let all = keys.iter().map(|k| (k, parts::part(k)));
+            text(&all.collect::<BTreeMap<_, _>>())
+        }
+        // Elements that the drawing brings along say little of themselves.
+        "_own" => {
+            let board = drawn()?.0;
+            let kit = Kit::new(&board);
+            let one = |o: &Own| Some((o.key.clone(), parts::setting(&kit.get(&o.key)?.model)));
+            let all = board.library.iter().filter_map(one);
+            text(&all.collect::<BTreeMap<_, _>>())
+        }
+        "_export" => {
+            let Sent {
+                project,
+                board,
+                whole,
+            } = read(body)?;
+            text(&files::export(&filled(store, project, board)?, whole)?)
+        }
+        "_import" => text(&files::decoded(&read::<File>(body)?.data)?),
+        _ => Err(Diagnostic::new(
+            "unknown_command",
+            format!("board{command}"),
+        )),
+    }
+}

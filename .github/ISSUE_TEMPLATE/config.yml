@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A question / Питання
+    url: https://github.com/pliffdax/compguru/discussions
+    about: How do I …? Як зробити …?
+  - name: A file that breaks in / Небезпечний файл
+    url: https://github.com/pliffdax/compguru/security/advisories/new
+    about: A circuit or library that reads files, runs code or reaches the network. Only the maintainer sees the report.

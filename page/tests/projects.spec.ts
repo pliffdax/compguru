@@ -1,0 +1,215 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Board } from "../src/board/sheet";
+import { ask, example, opened, shown, still } from "./circuits";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  await page.goto("./");
+});
+
+const half = (page: Page, i: number) => page.locator(".half").nth(i);
+const menu = async (page: Page, i: number, name: string) => {
+  await half(page, i).getByRole("button", { name: "Ще", exact: true }).click();
+  await page.locator(".board-menu:popover-open").getByRole("button", { name }).click(); // prettier-ignore
+};
+const digit = (page: Page, i: number, name: string) =>
+  half(page, i).locator(".sheet .signal").filter({ has: page.locator(`text=/^${name}\\u200b?$/`) }).locator(".digit text").first(); // prettier-ignore
+
+/** One gate with its legs named. */
+const gate = (part: string): Partial<Board> => ({
+  elements: [{ part, at: [10, 10] }],
+  names: [
+    { name: "a", at: [9, 11], shift: [-2, 0] },
+    { name: "b", at: [9, 12], shift: [-2, 0] },
+    { name: "y", at: [16, 11], shift: [2, 0] },
+  ],
+});
+/** The first circuit with a gate, and the second one with it as an element. */
+const nested = async (page: Page) => {
+  const { id, ids } = await opened(page, gate("and2"), {});
+  const own = await ask(page, "circuit_element", { project: id, circuit: ids[0] }); // prettier-ignore
+  const right = 11 + own.shape.size[0];
+  const board = {
+    elements: [{ part: own.key, at: [10, 10] }],
+    names: [
+      { name: "p", at: [9, 11], shift: [-2, 0] },
+      { name: "q", at: [9, 12], shift: [-2, 0] },
+      { name: "r", at: [right, 11], shift: [2, 0] },
+    ],
+    library: [own],
+  };
+  await ask(page, "circuit_change", { project: id, circuit: ids[1], base: 0, board }); // prettier-ignore
+  return { id, ids };
+};
+
+test("a new project begins on the start screen", async ({ page }) => {
+  const leg = page.getByRole("switch", { name: "b", exact: true });
+  await leg.click();
+  await expect(leg).toHaveAttribute("aria-checked", "true");
+  // Others may be there from the tests before.
+  await page.getByRole("button", { name: "Новий проєкт" }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Схема.1$/);
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  await expect(page.locator(".circuits li")).toHaveText(["Схема 1", "Схема 2"]);
+  await expect(page.locator(".tabs > span")).toHaveCount(2);
+  // What was open comes back.
+  await page.reload();
+  await expect(page.locator(".tabs > [data-open]")).toContainText("Схема 2");
+});
+
+test("two circuits stand side by side and run at once", async ({ page }) => {
+  await opened(page, example, gate("or2"));
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  await expect(page.locator(".tabs > span")).toHaveCount(2);
+  await menu(page, 0, "Відкрити поруч");
+  await expect(page.locator(".half")).toHaveCount(2);
+  await expect(half(page, 0).locator(".sheet .part")).toHaveCount(4);
+  await expect(half(page, 1).locator(".sheet .part")).toHaveCount(1);
+  for (const i of [0, 1])
+    await half(page, i).getByRole("button", { name: "Пуск" }).click();
+  const time = async (i: number) =>
+    Number(await half(page, i).getByLabel("Момент часу").inputValue());
+  await expect.poll(() => time(0)).toBeGreaterThan(8);
+  await expect.poll(() => time(1)).toBeGreaterThan(8);
+  for (const i of [0, 1])
+    await half(page, i).getByRole("button", { name: "Стоп" }).click();
+
+  // The keys go to the half that was touched last.
+  await half(page, 1).locator(".sheet .part .body").click();
+  await page.keyboard.press("Delete");
+  await expect(half(page, 1).locator(".sheet .part")).toHaveCount(0);
+  await expect(half(page, 0).locator(".sheet .part")).toHaveCount(4);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(half(page, 1).locator(".sheet .part")).toHaveCount(1);
+  // A copy goes from one circuit to the other.
+  await half(page, 1).locator(".sheet .part .body").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await half(page, 0).locator(".sheet .part .body").first().click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(half(page, 0).locator(".sheet .part")).toHaveCount(5);
+  // A half without tabs goes.
+  await half(page, 1)
+    .getByRole("button", { name: /закрити вкладку/ })
+    .click();
+  await expect(page.locator(".half")).toHaveCount(1);
+});
+
+test("a repaired element is repaired in the circuit beside it", async ({
+  page,
+}) => {
+  await nested(page);
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  await menu(page, 0, "Відкрити поруч");
+  await expect(digit(page, 1, "r")).toHaveText("1");
+  await half(page, 1).getByRole("switch", { name: "p", exact: true }).click();
+  await expect(digit(page, 1, "r")).toHaveText("0");
+  // AND becomes NAND.
+  await half(page, 0).locator(".sheet .part .body").click();
+  await half(page, 0).locator(".placing .chips button").last().click();
+  await expect(digit(page, 1, "r")).toHaveText("1");
+  await half(page, 0).getByRole("button", { name: "Скасувати" }).click();
+  await expect(digit(page, 1, "r")).toHaveText("0");
+});
+
+test("lines stay on their legs when the legs change", async ({ page }) => {
+  await nested(page);
+  await menu(page, 0, "Виводи…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "a: нижче" }).click();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  const labels = page.locator(".sheet .part .leg");
+  await expect(labels).toHaveText(["b", "a", "y"]);
+  // The name of a line has gone along with its leg.
+  const { project, halves } = await shown(page);
+  const names = async () => {
+    const circuit = halves[0].tabs.at(-1);
+    const { board, fresh } = await ask(page, "circuit", { project, circuit });
+    return [fresh.length, ...board.names.map((n: { name: string; at: number[] }) => `${n.name} ${n.at[1]}`)]; // prettier-ignore
+  };
+  await expect.poll(names).toEqual([0, "p 12", "q 11", "r 11"]);
+});
+
+test("a circuit is renamed, and one that is in use stays", async ({ page }) => {
+  await nested(page);
+  await menu(page, 0, "Перейменувати…");
+  await page.getByRole("textbox", { name: "Назва" }).fill("Вентиль");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".circuits li").first()).toHaveText("Вентиль");
+  page.on("dialog", (d) => void d.accept());
+  await menu(page, 0, "Видалити схему…");
+  await expect(half(page, 0).locator(".said")).toHaveText(
+    "Схема лишається, бо її містять: Схема 2",
+  );
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  await expect(page.locator(".sheet .title")).toHaveText("Вентиль");
+  await menu(page, 0, "Видалити схему…");
+  await expect(page.locator(".circuits li")).toHaveCount(1);
+  await expect(page.locator(".tabs > span")).toHaveCount(1);
+});
+
+test("two windows show one project", async ({ page, context }) => {
+  await opened(page, example);
+  const { project, halves } = await shown(page);
+  const other = await context.newPage();
+  await other.goto(`./?project=${project}&circuit=${halves[0].open}`);
+  await expect(other.locator(".sheet .part")).toHaveCount(4);
+  await still(other);
+  await other.locator(".sheet .part .body").first().click();
+  await other.keyboard.press("Delete");
+  await expect(page.locator(".sheet .part")).toHaveCount(3);
+  await page.getByRole("button", { name: "Скасувати" }).click();
+  await expect(other.locator(".sheet .part")).toHaveCount(4);
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  await expect(page.locator(".circuits li")).toHaveCount(2);
+});
+
+test("a project goes to a file and comes back", async ({ page }) => {
+  await nested(page);
+  const save = page.locator(".rail").getByRole("button", { name: "Зберегти", exact: true }); // prettier-ignore
+  await expect(save).toHaveAttribute("data-unsaved");
+  const saved = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe("Проба.cg");
+  await expect(save).not.toHaveAttribute("data-unsaved");
+  await page.locator("[popovertarget=project-menu]").click();
+  await page.getByRole("button", { name: "Закрити проєкт" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Відкрити…" }).click();
+  await (await chooser).setFiles(await file.path());
+  await expect(page.locator(".circuits li")).toHaveCount(2);
+  await expect(page.locator(".sheet .part")).toHaveCount(1);
+});
+
+test("the diagram and the table have windows of their own", async ({
+  page,
+  context,
+}) => {
+  await opened(page, example);
+  await page.getByRole("switch", { name: "b", exact: true }).click();
+  await page.getByRole("button", { name: "Крок +10" }).click();
+  await page.getByRole("switch", { name: "a", exact: true }).first().click();
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click();
+  const apart = async (name: string) => {
+    const opening = context.waitForEvent("page");
+    await page.getByRole("button", { name }).click();
+    return opening;
+  };
+  const table = await apart("Таблиця істинності: окремим вікном");
+  await expect(table.getByRole("grid").locator("tbody tr")).toHaveCount(8);
+  await expect(table.locator(".sheet, .below, .rail")).toHaveCount(0);
+  const diagram = await apart("Діаграма: окремим вікном");
+  await expect(diagram.locator(".timing [data-row]")).toHaveCount(4);
+  await expect(diagram.locator(".sheet, .board-truth, .rail")).toHaveCount(0);
+  // It shows what has been pressed, and goes on with the circuit.
+  const moment = page.getByLabel("Момент часу");
+  await expect(diagram.getByLabel("Момент часу")).toHaveValue(await moment.inputValue()); // prettier-ignore
+  const rows = () => table.locator("tbody tr").last().textContent();
+  expect(await rows()).toBe("1111");
+  await page.locator(".sheet .part .body").last().click();
+  await page.locator(".placing .chips button").last().click();
+  await expect.poll(rows).toBe("1110");
+});

@@ -1,0 +1,20 @@
+[package]
+name = "compguru-project"
+description = "Projects of several circuits and their files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compguru-afdk.workspace = true
+compguru-board.workspace = true
+compguru-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

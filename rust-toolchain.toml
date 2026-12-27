@@ -1,0 +1,4 @@
+# Not 1.92.0: at opt-level 2 and 3 it compiles a counter raised inside a closure wrongly.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

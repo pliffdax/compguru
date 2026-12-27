@@ -1,0 +1,13 @@
+[
+  { "name": "fault", "color": "B3261E", "description": "Something works wrong" },
+  { "name": "wish", "color": "8198EA", "description": "Something new" },
+  { "name": "element", "color": "D58A5A", "description": "An element is missing or behaves unlike the real one" },
+  { "name": "format", "color": "5B6474", "description": "Touches the file format" },
+  { "name": "simulation", "color": "5B6474", "description": "How a circuit runs" },
+  { "name": "page", "color": "5B6474", "description": "Drawing, windows, looks" },
+  { "name": "docs", "color": "5B6474", "description": "Instructions and documents" },
+  { "name": "needs a circuit", "color": "E8BE6A", "description": "Cannot be found without a circuit that shows it" },
+  { "name": "good first issue", "color": "6FA58B", "description": "Small and explained well enough to start with" },
+  { "name": "help wanted", "color": "6FA58B", "description": "The maintainer will not get to it soon" },
+  { "name": "not planned", "color": "D9D6CC", "description": "Closed with a reason" }
+]

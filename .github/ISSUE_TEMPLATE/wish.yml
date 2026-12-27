@@ -1,0 +1,15 @@
+name: A wish / Побажання
+description: Something the program should be able to do. Чого програмі бракує.
+labels: [wish]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do? / Що ви хочете зробити?
+      description: The task, not yet the button. Спершу задача, а не кнопка.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it look? / Як це могло б виглядати?

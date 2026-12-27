@@ -1,0 +1,166 @@
+import { useMemo, useState } from "react";
+import { Icon } from "../lib/Icon";
+import { useSpeech } from "../lib/language";
+import type { Tool } from "./Desk";
+import { known, titleOf, whole } from "./families";
+import { find } from "./find";
+import { usual } from "./Placing";
+import { here, type Board } from "./sheet";
+import { texts } from "./words";
+
+/** The elements as a person draws them, by their kinds. */
+export function Library({
+  board,
+  tool,
+  onTool,
+}: {
+  board: Board;
+  tool: Tool | null;
+  /** `byKeys` when it is taken with the keyboard. */
+  onTool: (tool: Tool, byKeys?: boolean) => void;
+}) {
+  const { t } = useSpeech();
+  const [wanted, setWanted] = useState("");
+  const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
+  const brought = board.library.filter(
+    (o) => !o.key.startsWith(here) && own(titleOf(o.key, board.library, t)),
+  );
+  const key = tool?.as === "part" ? tool.key : null;
+  const current = key ? known(key)?.family : undefined;
+  const pick = (next: string, byKeys = false) =>
+    onTool({ as: "part", key: next }, byKeys);
+  return (
+    <div className="library" role="group" aria-label={t(texts.elements)}>
+      <label className="find">
+        <Icon is="search" />
+        {/* It keeps its text by itself: a page drawn anew in the very moment
+            of typing would put the old one back. */}
+        <input
+          type="search"
+          defaultValue=""
+          placeholder={t(texts.search)}
+          aria-label={t(texts.search)}
+          onChange={(e) => setWanted(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.currentTarget.value = "";
+              setWanted("");
+            }
+            if (e.key !== "Enter" || !wanted.trim()) return;
+            const first = groups.at(0)?.families.at(0);
+            if (signal) onTool({ as: "name" }, true);
+            else if (first) pick(usual(first), true);
+            else if (brought.length) pick(brought[0].key, true);
+          }}
+        />
+      </label>
+      <div className="library-list">
+        {signal && (
+          <button
+            type="button"
+            className="naming"
+            aria-pressed={tool?.as === "name"}
+            onClick={(e) => onTool({ as: "name" }, e.detail === 0)}
+          >
+            <span aria-hidden>x</span>
+            {t(texts.signalName)}
+          </button>
+        )}
+        {groups.map((g) => (
+          <section key={g.id}>
+            <h2>{t(g.name)}</h2>
+            <div className="tiles">
+              {g.families.map((f) => (
+                <Tile
+                  key={f.id}
+                  sign={f.sign}
+                  not={f.not}
+                  legs={f.legs}
+                  name={t(f.name)}
+                  current={current === f}
+                  onPick={(byKeys) => pick(usual(f), byKeys)}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+        {!signal && !groups.length && !brought.length && (
+          <p className="hint">{t(texts.noElement)}</p>
+        )}
+        {brought.length > 0 && (
+          <section>
+            <h2>{t(texts.brought)}</h2>
+            <div className="tiles">
+              {brought.map((o) => (
+                <Tile
+                  key={o.key}
+                  sign={o.shape.title.slice(0, 3)}
+                  name={titleOf(o.key, board.library, t)}
+                  current={key === o.key}
+                  onPick={(byKeys) => pick(o.key, byKeys)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Tile({
+  sign,
+  not,
+  legs = [2, 1],
+  name,
+  current,
+  onPick,
+}: {
+  sign: string;
+  not?: boolean;
+  /** How many legs the picture has on each side. */
+  legs?: readonly [left: number, right: number];
+  name: string;
+  current: boolean;
+  onPick: (byKeys: boolean) => void;
+}) {
+  const rows = (n: number) =>
+    Array.from({ length: n }, (_, i) => (22 * (i + 1)) / (n + 1) + 1);
+  // Three letters as large as two would touch the frame.
+  const small = sign.length > 2;
+  return (
+    <button
+      type="button"
+      className="tile"
+      aria-label={whole(name)}
+      aria-pressed={current}
+      data-draggable
+      // A press takes the element, so that it can be dragged to the sheet.
+      onPointerDown={(e) => {
+        if (e.button === 0 && e.pointerType === "mouse") onPick(false);
+      }}
+      // The keyboard clicks without a number.
+      onClick={(e) => onPick(e.detail === 0)}
+    >
+      <svg width="46" height="24" viewBox="0 0 46 24" aria-hidden>
+        {rows(legs[0]).map((y) => (
+          <path key={y} d={`M4 ${y}H11`} />
+        ))}
+        {rows(legs[1]).map((y) => (
+          <path key={y} d={`M${not ? 39.5 : 35} ${y}H42`} />
+        ))}
+        <rect x="11" y="1" width="24" height="22" />
+        {not &&
+          rows(legs[1]).map((y) => <circle key={y} cx="37.4" cy={y} r="2.3" />)}
+        <text
+          x="23"
+          y={small ? 15.2 : 16}
+          style={small ? { fontSize: 9 } : undefined}
+        >
+          {sign}
+        </text>
+      </svg>
+      {name}
+    </button>
+  );
+}

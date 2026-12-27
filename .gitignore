@@ -1,0 +1,9 @@
+/target/
+node_modules/
+/page/dist/
+/app/gen/
+/out/
+.DS_Store
+.env*
+/page/test-results/
+/page/playwright-report/
