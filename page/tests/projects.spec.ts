@@ -44,6 +44,10 @@ const nested = async (page: Page) => {
   return { id, ids };
 };
 
+/** Unsaved ones of other tests may have the same name on the start screen. */
+const begin = (page: Page, name: string) =>
+  page.locator(".row-of").getByRole("button", { name, exact: true }).click();
+
 test("a new project begins on the start screen", async ({ page }) => {
   const leg = page.getByRole("switch", { name: "b", exact: true });
   await leg.click();
@@ -216,7 +220,7 @@ test("the diagram and the table have windows of their own", async ({
 
 test("an example goes tact by tact", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("button", { name: "Автомат", exact: true }).click();
+  await begin(page, "Автомат");
   await still(page);
   // It has not been changed by looking at it.
   await expect(page.locator(".save")).not.toHaveAttribute("data-unsaved");
@@ -244,4 +248,99 @@ test("an example goes tact by tact", async ({ page }) => {
   // The table takes its place, and a circuit without a clock has no tacts.
   await page.getByRole("button", { name: "Таблиця", exact: true }).click();
   await expect(tacts).toHaveCount(0);
+});
+
+test("several signals are shown as one number", async ({ page }) => {
+  await page.goto("./");
+  await begin(page, "Лічильник");
+  await still(page);
+  const tools = page.locator(".below-tools");
+  const dialog = page.getByRole("dialog");
+  await tools.getByRole("button", { name: "Сигнали…" }).click();
+  await dialog.getByRole("button", { name: "інші…" }).click();
+  const field = dialog.getByLabel("Кілька сигналів одним числом");
+  await field.fill("q[9..0]");
+  await field.press("Enter");
+  await expect(dialog).toContainText("Не всі ці сигнали є у схемі");
+  await field.fill("");
+  await dialog.getByRole("button", { name: "q[2..0]" }).click();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel("Момент часу").fill("400");
+  await page.keyboard.press("Enter");
+  const word = page.locator('.timing [data-row="q[2..0]"] .word');
+  await expect(word).toHaveText(["7", "0", "1", "2", "3", "4", "5"]);
+  await expect(page.locator('.timing [data-row="q0"]')).toHaveCount(0);
+
+  // A signal of it that gets another name goes on in it.
+  await page.locator(".sheet .name").filter({ hasText: "q" }).first().dblclick(); // prettier-ignore
+  await expect(page.getByLabel("Сигнал", { exact: true })).toBeFocused();
+  await page.keyboard.type("low");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.timing [data-row="q2, q1, low"]')).toHaveCount(1);
+});
+
+test("a table counts in numbers", async ({ page }) => {
+  await page.goto("./");
+  await begin(page, "Суматор");
+  await still(page);
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click();
+  const table = page.getByRole("grid");
+  await expect(table.locator("thead th")).toHaveText(["c0", "a[3..0]", "b[3..0]", "s[3..0]", "c4"]); // prettier-ignore
+  // 9 + 8 with a carry before them is 18.
+  const row = table.locator("tbody tr").nth(256 + 16 * 9 + 8);
+  await expect(row.locator("td")).toHaveText(["1", "9", "8", "2", "1"]);
+  await row.click();
+  await expect(page.locator(".sheet").getByRole("switch", { name: "a3" })).toHaveText(/^1/); // prettier-ignore
+  await expect(page.locator(".board-truth")).not.toContainText("має пам’ять");
+});
+
+test("a circuit has several sets of inputs", async ({ page }) => {
+  await page.goto("./");
+  await begin(page, "Помилковий сигнал");
+  await still(page);
+  const tools = page.locator(".below-tools");
+  const set = tools.locator(".set");
+  const input = page.locator(".sheet").getByRole("switch", { name: "b" });
+  await expect(input).toHaveText(/^1/);
+  // One set is no choice, so nothing is shown of it.
+  await expect(set).toHaveCount(0);
+  await menu(page, 0, "Ще один набір входів");
+  await expect(set).toHaveText("Набір 2");
+  await input.click();
+  await expect(input).toHaveText(/^0/);
+  await set.click();
+  await tools.getByRole("button", { name: "Перейменувати набір…" }).click();
+  await page.getByRole("dialog").getByLabel("Назва").fill("b = 0");
+  await page.keyboard.press("Enter");
+  await expect(set).toHaveText("b = 0");
+  await set.click();
+  await tools.getByRole("button", { name: "Набір 1" }).click();
+  await expect(set).toHaveText("Набір 1");
+  await expect(input).toHaveText(/^1/);
+  await expect(page.getByLabel("Момент часу")).toHaveValue("0");
+  await set.click();
+  await tools.getByRole("button", { name: "b = 0" }).click();
+  await expect(input).toHaveText(/^0/);
+  await set.click();
+  await tools.getByRole("button", { name: "Видалити набір" }).click();
+  await expect(set).toHaveCount(0);
+  await expect(input).toHaveText(/^1/);
+});
+
+test("without delays there is no false signal", async ({ page }) => {
+  await page.goto("./");
+  await begin(page, "Помилковий сигнал");
+  await still(page);
+  await page.getByLabel("Момент часу").fill("30");
+  await page.keyboard.press("Enter");
+  const f = page.locator('.timing [data-row="f"] .signal');
+  await expect(f).toHaveAttribute("d", /H.*H.*H/);
+  await menu(page, 0, "Моделювання…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Без затримок").check();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  await expect(f).toHaveAttribute("d", /^M[^V]*H[^HV]*$/);
+  await page.getByRole("button", { name: "без затримок" }).click();
+  await expect(dialog.getByLabel("Без затримок")).toBeChecked();
 });

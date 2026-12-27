@@ -497,6 +497,19 @@ impl Sim {
         }
     }
 
+    /// Elements answer at once. Each keeps a trace of its delay, so that they
+    /// still go one after another and a flip-flop keeps its two steps. All of
+    /// it is shorter than `TOGETHER`, which joins it into one moment.
+    pub fn instant(&mut self) {
+        const TRACE: f64 = 1e-5;
+        // No two of them are equal, or a latch would swing between them.
+        const GOLDEN: f64 = 0.618_033_988_749_895;
+        for (i, leaf) in self.leaves.iter_mut().enumerate() {
+            let own = 1.0 + 0.1 * (i as f64 * GOLDEN).fract();
+            leaf.delays.fill(TRACE * own);
+        }
+    }
+
     /// `lines` are those of the sheet. Lines that nothing drives are 1 until
     /// a person sets them, as in AFDK.
     pub fn new<'a>(

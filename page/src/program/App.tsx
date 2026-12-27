@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { explain, Icon, Item, Problem, Speaks, useNow, useSpeech, type Board, type Language, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { explain, Icon, Item, Problem, Speaks, useNow, useSpeech, type Language, type Panel, type Views, type Words } from "../board"; // prettier-ignore
 import { core, type Overview } from "./core";
 import { NameDialog } from "./Dialog";
 import { Looks } from "./Looks";
@@ -193,7 +193,7 @@ function Window({
     apart: (id, is, time) => {
       if (now) shell.window(now.id, id, { is, time }).catch(fail);
     },
-    add: (board?: Board, name?: string, words?: Words) => {
+    add: (board, name, words, sets) => {
       if (!now) return;
       const free = (n: number): string => {
         const name = `${t(texts.circuit)} ${n}`;
@@ -201,7 +201,8 @@ function Window({
       };
       core
         .add(now.id, name ?? free(now.circuits.length + 1), board)
-        .then((id) => {
+        .then(async (id) => {
+          if (sets) await core.putSets(now.id, id, sets);
           // The tab waits for the list, which names it.
           core.project(now.id).then((o) => {
             setOverview(o);

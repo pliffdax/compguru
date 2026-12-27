@@ -1,3 +1,4 @@
+import { wordOf } from "./bus";
 import { Field } from "./route";
 import {
   choice,
@@ -666,7 +667,11 @@ function shownWith(board: Board, shown: string[], names: string[]): string[] {
 function unlisted(board: Board, names: Name[]): Board {
   const left = new Set(names.map((n) => n.name));
   const kept = (shown: string[]) =>
-    shown.filter((s) => left.has(s) || board.names.every((n) => n.name !== s));
+    shown.filter((s) =>
+      board.names.some((n) => n.name === s)
+        ? left.has(s)
+        : (wordOf(s)?.every((n) => left.has(n)) ?? true),
+    );
   return {
     ...board,
     names,
@@ -701,7 +706,14 @@ export function rename(
     };
   }
   const old = board.names[[...now][0]].name;
-  const again = (all: string[]) => all.map((n) => (n === old ? name : n));
+  const again = (all: string[]) =>
+    all.map((n) => {
+      if (n === old) return name;
+      const parts = wordOf(n);
+      return parts?.includes(old)
+        ? parts.map((p) => (p === old ? name : p)).join(", ")
+        : n;
+    });
   const shift = (n: Name): Point | undefined =>
     n.shift?.[1] === 0 && n.shift[0]
       ? [Math.sign(n.shift[0]) * beside(name), 0]

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { join, wordOf } from "./bus";
 import { nets } from "./doc";
 import { id, type Board, type Point, type Press } from "./sheet";
 
@@ -9,6 +10,8 @@ export interface Signal {
   value: string;
   /** The value at the start, and then every change. */
   changes: [time: number, value: string][];
+  /** Several signals as one number, of so many digits. */
+  digits?: number;
 }
 export interface Trouble {
   code: string;
@@ -47,7 +50,12 @@ export interface TruthTable {
 export function pick(all: Signal[], wanted: string[]): Signal[] {
   if (!wanted.length) return all;
   const byName = new Map(all.map((s) => [s.name, s]));
-  return wanted.flatMap((n) => byName.get(n) ?? []);
+  return wanted.flatMap((n) => {
+    const one = byName.get(n);
+    if (one) return one;
+    const parts = wordOf(n)?.map((p) => byName.get(p));
+    return parts?.every((p) => p !== undefined) ? join(n, parts) : [];
+  });
 }
 
 export const most = 1e6;

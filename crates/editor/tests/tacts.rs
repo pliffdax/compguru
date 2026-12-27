@@ -84,6 +84,28 @@ fn an_automaton_gives_the_table_worked_out_by_hand() {
     }
 }
 
+/// The same table with a clock that would be far too fast for the delays.
+#[test]
+fn without_delays_no_clock_is_too_fast() {
+    let store = Store::default();
+    let (mut board, clock) = automaton(&store);
+    board["elements"][clock]["waves"] = json!([[1.0, 1.0, 0.0]]);
+    board["instant"] = json!(true);
+    let press = |at: f64, signal: &str, on: bool| json!({"at": at, "signal": signal, "value": on});
+    board["presses"] = json!([press(0.0, "r", false), press(0.5, "r", true)]);
+    let mut time = 0.0;
+    for (x, wanted) in [(1, "010"), (0, "100"), (1, "111"), (0, "100"), (0, "000")] {
+        let presses = board["presses"].as_array_mut().unwrap();
+        presses.push(press(time, "x", x == 1));
+        board["time"] = json!(time);
+        let (end, short) = tact(&store, &board, clock).unwrap();
+        assert!(!short, "{time}");
+        time = end;
+        board["time"] = json!(time);
+        assert_eq!(values(&store, &board, &["q1", "q0", "y"]), wanted);
+    }
+}
+
 #[test]
 fn what_cannot_be_a_tact_is_said() {
     let store = Store::default();

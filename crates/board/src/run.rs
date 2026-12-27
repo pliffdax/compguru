@@ -126,7 +126,9 @@ impl<'a> Ready<'a> {
             }));
         }
         let mut sim = Sim::new(&placed, self.lines.count, &|part| self.kit.find(part));
-        if self.board.spread > 0.0 {
+        if self.board.instant {
+            sim.instant();
+        } else if self.board.spread > 0.0 {
             sim.spread(self.board.spread, self.board.chance);
         }
         sim.watch(self.signals.iter().map(|s| s.1));
@@ -386,8 +388,9 @@ pub fn table(board: &Board, stop: Stop<'_>) -> Result<Table, Stopped> {
     let ready = Ready::new(board, &kit);
     let sim = ready.start();
     let mut problems = ready.problems(&sim);
-    let wanted = |name: &str| board.table.is_empty() || board.table.iter().any(|t| t == name);
-    let place = |name: &str| board.table.iter().position(|t| t == name);
+    let shown = board.singles(&board.table);
+    let wanted = |name: &str| shown.is_empty() || shown.iter().any(|t| t == name);
+    let place = |name: &str| shown.iter().position(|t| t == name);
     let mut columns: Vec<_> = ready
         .signals
         .iter()

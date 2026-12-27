@@ -225,10 +225,35 @@ fn a_person_hears_what_of_a_project_does_not_come() {
     let mut file = opened(&sent["project"]);
     assert_eq!(import(&file)["lost"], json!([]));
     let views = file.views.as_mut().unwrap();
-    views.columns[0].width = 2;
-    let row = views.rows[0].clone();
+    // Rows that the person has written are sets of inputs.
+    let mut row = views.rows[0].clone();
+    row[0] = 0;
     views.rows.extend([row.clone(), row]);
-    assert_eq!(import(&file)["lost"], json!(["words", "sets"]));
+    let came = import(&file);
+    assert_eq!(came["lost"], json!([]));
+    let set = json!([{"at": 0.0, "signal": "i1", "value": false}]);
+    assert_eq!(came["sets"], json!([set, set]));
+    // Every combination is no choice of anybody.
+    let views = file.views.as_mut().unwrap();
+    let row = views.rows[0].clone();
+    views.rows = vec![row; 5];
+    assert_eq!(import(&file)["sets"], json!([]));
+
+    // A word comes over if its name says which signals it joins.
+    let mut wide = file.views.as_ref().unwrap().columns[0].clone();
+    wide.width = 2;
+    for (name, lost) in [
+        ("i[2..1]", json!([])),
+        ("i1, i2", json!([])),
+        ("i[3..2]", json!(["words"])),
+    ] {
+        wide.name = name.into();
+        file.views.as_mut().unwrap().columns[0] = wide.clone();
+        let came = import(&file);
+        assert_eq!(came["lost"], lost, "{name}");
+        let table = came["board"]["table"].as_array().unwrap();
+        assert_eq!(table.contains(&json!(name)), lost == json!([]), "{name}");
+    }
 }
 
 /// AFDK draws a circle at CS of these two and switches them on by 1. Ours do

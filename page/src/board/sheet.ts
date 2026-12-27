@@ -83,6 +83,8 @@ export interface Board {
   spread: number;
   /** Which of the possible deviations are taken. */
   chance: number;
+  /** Elements answer at once, whatever their delays are. */
+  instant: boolean;
   /** How many inputs one output may feed. 0 is any number. */
   load: number;
 }
@@ -98,6 +100,7 @@ export const empty: Board = {
   time: 0,
   spread: 0,
   chance: 0,
+  instant: false,
   load: 0,
 };
 /**

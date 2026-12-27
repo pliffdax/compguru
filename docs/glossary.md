@@ -11,6 +11,8 @@
 | project | проєкт | circuits that belong together, and the libraries they use; one `.cg` file |
 | library | бібліотека | a project made to be used in others |
 | run | робота схеми | a circuit at work: its state, inputs and time |
+| word | слово | several signals shown as one number |
+| set of inputs | набір входів | what the inputs do in time; a circuit may have several |
 | tact | такт | one period of the chosen generator, and the work until all is settled |
 | set of inputs | набір входів | changes of the inputs in time, kept with the circuit |
 | time diagram | часова діаграма | signals drawn over time |

@@ -19,8 +19,8 @@ export function useCircuit(
   const [drawn, setDrawn] = useState<Board | null>(null);
   const latest = useRef<View | null>(null);
   const waiting = useRef<Board | null>(null);
-  /** Steps back and forward that wait for the changes before them. */
-  const steps = useRef<boolean[]>([]);
+  /** What waits for the changes before it: steps back, other inputs. */
+  const steps = useRef<(() => Promise<View>)[]>([]);
   const busy = useRef(false);
 
   const take = useCallback((next: View) => {
@@ -33,11 +33,11 @@ export function useCircuit(
     busy.current = true;
     while (latest.current) {
       const board = waiting.current;
-      const undo = board ? undefined : steps.current.shift();
-      if (!board && undo === undefined) break;
+      const act = board ? undefined : steps.current.shift();
+      if (!board && !act) break;
       try {
         if (!board) {
-          take(await core.step(project, circuit, undo === true));
+          if (act) take(await act());
           continue;
         }
         const next = await core.change(
@@ -67,12 +67,17 @@ export function useCircuit(
     },
     [send],
   );
-  const step = useCallback(
-    (undo: boolean) => {
-      steps.current.push(undo);
+  /** Something else that the core does to the circuit, in its turn. */
+  const act = useCallback(
+    (does: () => Promise<View>) => {
+      steps.current.push(does);
       void send();
     },
     [send],
+  );
+  const step = useCallback(
+    (undo: boolean) => act(() => core.step(project, circuit, undo)),
+    [act, project, circuit],
   );
 
   // Another window or another circuit may have changed something of it.
@@ -100,5 +105,5 @@ export function useCircuit(
       current = false;
     };
   }, [project, circuit, revision, others, take, onFail]);
-  return { view, board: drawn ?? view?.board ?? null, change, step };
+  return { view, board: drawn ?? view?.board ?? null, change, step, act };
 }
