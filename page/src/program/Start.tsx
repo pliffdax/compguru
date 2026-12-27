@@ -16,6 +16,7 @@ export function Start({
   onNew,
   onOpen,
   onEnter,
+  onExample,
 }: {
   shell: Shell;
   settings: Settings;
@@ -24,8 +25,21 @@ export function Start({
   onNew: () => void;
   onOpen: (path?: string) => void;
   onEnter: (project: number) => void;
+  onExample: (key: string) => void;
 }) {
   const { t } = useSpeech();
+  const [examples, setExamples] = useState<{ key: string; name: string }[]>([]);
+  const { language } = settings;
+  useEffect(() => {
+    let current = true;
+    core.examples(language).then(
+      (all) => current && setExamples(all),
+      () => null,
+    );
+    return () => {
+      current = false;
+    };
+  }, [language]);
   const [recent, setRecent] = useState<Recent[]>([]);
   /** Work that a program which ended by itself has left. */
   const [left, setLeft] = useState<Overview[]>([]);
@@ -90,6 +104,20 @@ export function Start({
               open: () => onOpen(p.path),
             }))}
           />
+        )}
+        {examples.length > 0 && (
+          <section>
+            <h2>{t(texts.examples)}</h2>
+            <ul className="row-of">
+              {examples.map(({ key, name }) => (
+                <li key={key}>
+                  <button type="button" onClick={() => onExample(key)}>
+                    {name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         <Looks settings={settings} onSettings={onSettings} />
       </div>

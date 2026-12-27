@@ -1,0 +1,36 @@
+{
+  "name": "With a filter",
+  "elements": [
+    {"id":"falsaaa6","use":"std/and","inputs":2,"at":[6,3]},
+    {"id":"falsaaa7","use":"std/not","at":[6,8]},
+    {"id":"falsaaa8","use":"std/and","inputs":2,"at":[16,8]},
+    {"id":"falsaaa9","use":"std/or","inputs":2,"at":[26,3]},
+    {"id":"falsaaba","use":"std/repeater","at":[38,7],"inverted":[2]},
+    {"id":"falsaabb","use":"std/or","inputs":2,"at":[48,3]}
+  ],
+  "wires": [
+    [12,4,25,4],
+    [11,9,15,9],
+    [22,9,23,9],
+    [23,5,23,9],
+    [23,5,25,5],
+    [32,4,35,4],
+    [35,4,47,4],
+    [35,4,35,8],
+    [35,8,37,8],
+    [43,8,45,8],
+    [45,8,45,5],
+    [45,5,47,5]
+  ],
+  "names": [
+    {"name":"a","at":[5,4],"shift":[-2,0]},
+    {"name":"b","at":[5,5],"shift":[-2,0]},
+    {"name":"a","at":[5,9],"shift":[-2,0]},
+    {"name":"c","at":[15,10],"shift":[-2,0]},
+    {"name":"f","at":[35,4],"shift":[0,-1]},
+    {"name":"g","at":[54,4],"shift":[2,0]}
+  ],
+  "inputs": [
+    {"name":"","presses":[{"at":0.0,"signal":"a","value":true},{"at":0.0,"signal":"b","value":true},{"at":0.0,"signal":"c","value":true},{"at":10.0,"signal":"a","value":false},{"at":20.0,"signal":"a","value":true}]}
+  ]
+}

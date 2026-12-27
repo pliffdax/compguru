@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "kind": "project",
+  "name": "Counter",
+  "main": "counaaaa",
+  "circuits": [
+    {"id":"counaaaa","file":"circuits/counter.json"}
+  ]
+}

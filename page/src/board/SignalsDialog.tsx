@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
+import { useModal } from "../lib/modal";
 import { Symbol } from "../lib/Symbol";
 import { texts } from "./words";
 
@@ -21,7 +22,7 @@ export function SignalsDialog({
 }) {
   const { t } = useSpeech();
   const heading = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModal();
   const [rows, setRows] = useState(() => {
     const known = shown.filter((n) => all.includes(n));
     const rest = all.filter((n) => !known.includes(n));
@@ -30,9 +31,6 @@ export function SignalsDialog({
       ...rest.map((name) => ({ name, on: !shown.length })),
     ];
   });
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const swap = (i: number, by: number) => {
     const next = [...rows];
     [next[i], next[i + by]] = [next[i + by], next[i]];

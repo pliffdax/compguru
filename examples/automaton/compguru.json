@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "kind": "project",
+  "name": "Automaton",
+  "main": "autoaaaa",
+  "circuits": [
+    {"id":"autoaaaa","file":"circuits/finds-101.json"}
+  ]
+}

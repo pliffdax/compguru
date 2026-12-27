@@ -352,9 +352,9 @@ function shiftWires(
 /** A clock is slower than the elements, which react in one step. */
 export const clock = (outputs: number) =>
   Array.from({ length: outputs }, (_, i): Wave => [
-    10,
-    10,
-    ((outputs - 1 - i) % 2) * 10,
+    20,
+    20,
+    ((outputs - 1 - i) % 2) * 20,
   ]);
 
 /** A new element. It is the chosen one then. */

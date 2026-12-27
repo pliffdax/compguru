@@ -1,0 +1,42 @@
+{
+  "name": "The full adder",
+  "legs": [
+    {"id":"addeaab3","name":"x"},
+    {"id":"addeaab4","name":"y"},
+    {"id":"addeaab5","name":"z"},
+    {"id":"addeaab6","name":"s"},
+    {"id":"addeaab7","name":"c"}
+  ],
+  "elements": [
+    {"id":"addeaab8","use":"here/addeaaaa","at":[10,4]},
+    {"id":"addeaab9","use":"here/addeaaaa","at":[32,4]},
+    {"id":"addeaa2a","use":"std/or","inputs":2,"at":[55,10]}
+  ],
+  "wires": [
+    [4,5,9,5],
+    [4,6,9,6],
+    [24,5,31,5],
+    [4,11,29,11],
+    [29,11,29,6],
+    [29,6,31,6],
+    [46,6,50,6],
+    [50,6,50,11],
+    [50,11,54,11],
+    [24,6,26,6],
+    [26,6,26,12],
+    [26,12,54,12]
+  ],
+  "names": [
+    {"name":"x","at":[4,5],"shift":[-2,0]},
+    {"name":"y","at":[4,6],"shift":[-2,0]},
+    {"name":"z","at":[4,11],"shift":[-2,0]},
+    {"name":"s","at":[46,5],"shift":[2,0]},
+    {"name":"c","at":[61,11],"shift":[2,0]}
+  ],
+  "looks": [
+    {"use":"here/addeaaaa","title":"A half adder","size":[13,3],"column":2,"left":[{"id":"addeaaa3","name":"a","row":1},{"id":"addeaaa4","name":"b","row":2}],"right":[{"id":"addeaaa5","name":"s","row":1},{"id":"addeaaa6","name":"p","row":2}]}
+  ],
+  "inputs": [
+    {"name":"","presses":[{"at":0.0,"signal":"x","value":false},{"at":0.0,"signal":"y","value":false},{"at":0.0,"signal":"z","value":false}]}
+  ]
+}

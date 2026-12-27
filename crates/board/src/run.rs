@@ -61,6 +61,15 @@ pub struct Run {
     pub memories: Vec<(usize, Vec<u32>)>,
 }
 
+/// Where one more tact ends.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Tact {
+    pub time: f64,
+    /// The circuit had no time to come to rest, or so little is left that new
+    /// inputs may not get through it before the generator changes again.
+    pub short: bool,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Table {
@@ -242,11 +251,56 @@ pub fn settle(board: &Board, stop: Stop<'_>) -> Result<Run, Stopped> {
     go(board, true, stop)
 }
 
-fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
+/// One tact from the moment `board.time` on: the generator goes to its other
+/// value and back, and then the circuit comes to rest. The inputs do what is
+/// drawn for them. Nothing if the element
+/// is no generator, or one that stands still.
+pub fn tact(board: &Board, generator: usize, stop: Stop<'_>) -> Result<Option<Tact>, Stopped> {
     let kit = Kit::new(board);
     let ready = Ready::new(board, &kit);
+    let mut sim = started(&ready, stop)?;
+    let bounds = bounds(EVENTS, stop);
+    let ended = |done: Result<(), Halt>| match done {
+        Err(Halt::Stopped) => Err(Stopped),
+        // The run itself says what is wrong.
+        _ => Ok(()),
+    };
+    ended(sim.run(board.time.max(0.0), &bounds))?;
+    let Some([_, back, next]) = sim.beats(generator) else {
+        return Ok(None);
+    };
+    ended(sim.run(back, &bounds))?;
+    // Not a moment of the next tact, whose change comes at the same time.
+    let last = back + (next - back) * 0.999;
+    let rested = match sim.calm(last, &bounds) {
+        Err(Halt::Stopped) => return Err(Stopped),
+        rested => rested == Ok(true),
+    };
+    // New inputs need about as long as the state did.
+    let late = sim.time - back > (next - back) / 2.0;
+    // A whole number a little later: the inputs change there, and what has
+    // come to rest is told from what they do.
+    let whole = sim.time.ceil() + 1.0;
+    let time = match rested {
+        true if whole < next => whole,
+        true => f64::midpoint(sim.time, next),
+        false => f64::midpoint(back, next),
+    };
+    Ok(Some(Tact {
+        time: round(time),
+        short: !rested || late,
+    }))
+}
+
+/// The circuit at the moment 0, with all that the person does to its inputs.
+fn started(ready: &Ready<'_>, stop: Stop<'_>) -> Result<Sim, Stopped> {
     let press = |sim: &mut Sim, first: bool| {
-        for p in board.presses.iter().filter(|p| (p.at <= 0.0) == first) {
+        for p in ready
+            .board
+            .presses
+            .iter()
+            .filter(|p| (p.at <= 0.0) == first)
+        {
             if let Some((_, line)) = ready.signals.iter().find(|s| s.0 == p.signal)
                 && !sim.driven(*line)
             {
@@ -263,6 +317,13 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
     }
     sim.start();
     press(&mut sim, false);
+    Ok(sim)
+}
+
+fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
+    let kit = Kit::new(board);
+    let ready = Ready::new(board, &kit);
+    let mut sim = started(&ready, stop)?;
     let mut problems = ready.problems(&sim);
     let until = board.time.max(0.0);
     let bounds = bounds(EVENTS, stop);

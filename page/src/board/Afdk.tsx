@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { api, type ForAfdk } from "./api";
 import { useSpeech } from "../lib/language";
+import { useModal } from "../lib/modal";
 import type { Words } from "../lib/words";
 import { titleOf } from "./families";
 import type { Board } from "./sheet";
@@ -34,10 +35,7 @@ export function AfdkDialog({
 }) {
   const { t } = useSpeech();
   const heading = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  const dialog = useModal();
   const lacking = new Set(
     board.elements
       .filter((e) => !standard?.has(e.part))
@@ -65,7 +63,7 @@ export function AfdkDialog({
     >
       <h1 id={heading}>{t(texts.lacking)}</h1>
       <p>{[...lacking].join(", ")}</p>
-      <button type="button" autoFocus onClick={() => save(false)}>
+      <button type="button" onClick={() => save(false)}>
         <strong>{t(texts.bySplit)}</strong>
         <small>{t(texts.bySplitHint)}</small>
       </button>

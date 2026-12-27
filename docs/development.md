@@ -29,7 +29,7 @@ On Windows: `.\run.ps1`, `.\check.ps1`.
 | `crates/` | everything that calculates |
 | `page/` | the window |
 | `app/` | the desktop program around them |
-| `examples/` | planned: projects; the tests run every one |
+| `examples/` | projects as folders; they are built into the program, and the tests run every one |
 | `brand/` | logo, icons, covers |
 
 A repair starts with a test that fails. A circuit out of an issue goes to `examples/faults/`, made

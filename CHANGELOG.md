@@ -9,6 +9,8 @@
 - The timing diagram and the truth table in windows of their own.
 - Unsaved work comes back after the program has ended by itself.
 - Long runs, with a stop.
+- Tact by tact: set the inputs, press Space, and a row with the new state appears.
+- Examples on the start screen: an adder, a counter, an automaton, a false signal and its filter.
 - An element is put again and again until Esc. A name is written where the signal stands.
 - The diagram and the table are pulled to the size you want.
 - Ukrainian and English, a light and a dark theme.

@@ -61,6 +61,7 @@ export const texts = {
   ],
   overwrite: ["Write over it", "Записати поверх"],
   recent: ["Recent", "Нещодавні"],
+  examples: ["Examples", "Приклади"],
   openNow: ["Not saved yet", "Ще не збережено"],
   pick: [
     "Open a circuit from the list on the left.",

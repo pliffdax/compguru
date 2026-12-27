@@ -100,12 +100,12 @@ test("an element is put, joined and named, and it works", async ({ page }) => {
   await pull(page, [a.at[0] + 6, a.at[1] + 1], [b.at[0] - 1, b.at[1] + 1]);
   await expect(page.locator(".sheet .line")).not.toHaveCount(0);
 
+  // One choice is enough for all the names.
+  await pick(page, "Вхід або вихід");
   for (const [i, name] of ["x1", "x2", "x3", "x4", "x5"].entries()) {
-    await pick(page, "Вхід або вихід");
     await click(page, a.at[0] - 1, a.at[1] + i + 1);
     await expect(page.getByLabel("Сигнал", { exact: true })).toHaveValue(name);
   }
-  await pick(page, "Вхід або вихід");
   await click(page, b.at[0] + 5, b.at[1] + 1);
   await expect(page.getByLabel("Сигнал", { exact: true })).toBeFocused();
   await page.keyboard.type("f");
@@ -996,7 +996,7 @@ test("the circuit runs by itself with a generator", async ({ page }) => {
   await page.getByRole("button", { name: "Стоп" }).click();
   const path = page.locator('.timing [data-row="y1"] .signal').first();
   expect((await path.getAttribute("d"))?.match(/H/g)?.length).toBeGreaterThan(
-    2,
+    1,
   );
   expect(Number(await moment(page).inputValue())).toBeGreaterThan(45);
 });
@@ -1016,12 +1016,11 @@ test("a circuit becomes an element of another one", async ({ page }) => {
     .toHaveLength(1);
   const { at } = now.elements[0];
   const [width] = now.library[0].shape.size;
+  await pick(page, "Вхід або вихід");
   for (let i = 1; i < 4; i++) {
-    await pick(page, "Вхід або вихід");
     await click(page, at[0] - 1, at[1] + i);
     await page.keyboard.press("Enter");
   }
-  await pick(page, "Вхід або вихід");
   await click(page, at[0] + width + 1, at[1] + 1);
   await page.keyboard.press("Enter");
   await expect(digit(page, "y1")).toHaveText("1");
@@ -1089,12 +1088,12 @@ test("a memory and a clock have their own settings", async ({ page }) => {
   const clock = async () => (await stored(page)).elements[0]?.waves;
   const outputs = page.locator(".placing").getByLabel("виходів", { exact: true }); // prettier-ignore
   await outputs.fill("3");
-  const usual = [0, 10, 0].map((phase) => [10, 10, phase]);
+  const usual = [0, 20, 0].map((phase) => [20, 20, phase]);
   await expect.poll(clock).toEqual(usual);
   await page.getByLabel("Вихід 1: тривалість 1", { exact: true }).fill("4");
   // A key and not `fill`: WebKit loses the second of two such texts in a row.
   await outputs.press("ArrowDown");
-  await expect.poll(clock).toEqual([[10, 4, 0], usual[1]]);
+  await expect.poll(clock).toEqual([[20, 4, 0], usual[1]]);
 });
 
 test("the list has every element of AFDK", async ({ page }) => {
@@ -1268,6 +1267,7 @@ test("the bin of a signal is never over its name", async ({ page }) => {
   const [{ at }] = (await stored(page)).elements;
   await pick(page, "Вхід або вихід");
   await click(page, at[0] + 6, at[1] + 1);
+  await expect(page.getByLabel("Сигнал", { exact: true })).toBeFocused();
   await page.keyboard.type("g");
   await page.keyboard.press("Enter");
   for (const name of ["a", "f", "g"]) {
@@ -1336,4 +1336,44 @@ test("the diagram and the table are pulled to another size", async ({
     await page.getByRole("separator", { name: edge }).dblclick();
     await expect.poll(size).toBe(before);
   }
+});
+
+test("the same element again frees the hand", async ({ page }) => {
+  const tile = page.locator(".library").getByRole("button", { name: "І", exact: true }); // prettier-ignore
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(600);
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "false");
+  const count = await page.locator(".sheet [data-element]").count();
+  await click(page, 8, 14);
+  await expect(page.locator(".sheet [data-element]")).toHaveCount(count);
+});
+
+test("two clicks on a leg invert it while names are given as well", async ({
+  page,
+}) => {
+  const [first] = (await stored(page)).elements;
+  const inverted = async () => (await stored(page)).elements[0].inverted ?? [];
+  const leg = await spot(page, first.at[0] - 0.5, first.at[1] + 1);
+  await page.mouse.move(leg.x, leg.y);
+  await expect(page.locator(".sheet > .hint")).toContainText("інверсію");
+  await pick(page, "Вхід або вихід");
+  await click(page, first.at[0] - 1, first.at[1] + 1);
+  await page.keyboard.press("Enter");
+  await page.mouse.dblclick(leg.x, leg.y);
+  await expect.poll(inverted).toEqual([1]);
+  await page.mouse.dblclick(leg.x, leg.y);
+  await expect.poll(inverted).toEqual([]);
+});
+
+test("a window does not ask for its first button", async ({ page }) => {
+  await page.locator(".below-tools").getByRole("button", { name: "Сигнали…" }).click(); // prettier-ignore
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeFocused();
+  await dialog.getByRole("checkbox").first().uncheck();
+  await dialog.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await stored(page)).diagram).toEqual(["b", "c", "f"]); // prettier-ignore
 });

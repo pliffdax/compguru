@@ -129,6 +129,10 @@ export const problems: Record<string, Words> = {
     "Circuits of another project cannot be pasted. Copy without them.",
     "Схеми іншого проєкту вставити не можна. Скопіюйте без них.",
   ],
+  generator_stands: [
+    "This generator stands still: both of its times have to be more than 0.",
+    "Цей генератор стоїть: обидва його часи мають бути більші за 0.",
+  ],
   fault: [
     "The program made a mistake here. The circuit is safe. Please report the fault.",
     "Тут програма помилилася. Схема ціла. Повідомте, будь ласка, про помилку.",

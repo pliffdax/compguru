@@ -196,6 +196,11 @@ pub fn read(bytes: &[u8]) -> Result<Project> {
     project(&files)
 }
 
+/// A project out of the names of its files and what is in them.
+pub fn read_files(files: impl IntoIterator<Item = (String, String)>) -> Result<Project> {
+    project(&files.into_iter().collect())
+}
+
 /// The same files side by side, which is how examples are kept.
 pub fn write_folder(project: &Project, folder: &Path) -> Result<()> {
     let failed = |e: std::io::Error| Diagnostic::new("file_write_failed", e.to_string());
