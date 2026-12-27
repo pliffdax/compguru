@@ -27,11 +27,9 @@ body:
     attributes:
       label: The circuit / Схема
       description: >-
-        In the program: Help, Report a fault. It saves a .zip; drag it in here. By hand: add
-        .zip to the name of the .cg file, GitHub does not take .cg. If no circuit is needed, say
-        so. У програмі: «Довідка» → «Повідомити про помилку»; збережеться .zip, перетягніть його
-        сюди. Без програми: допишіть .zip до назви файлу .cg, бо GitHub не приймає .cg. Якщо
-        схема не потрібна, так і напишіть.
+        Add .zip to the name of the .cg file and drag it in here: GitHub does not take .cg. If no
+        circuit is needed, say so. Допишіть .zip до назви файлу .cg і перетягніть його сюди, бо
+        GitHub не приймає .cg. Якщо схема не потрібна, так і напишіть.
       placeholder: Drag the .zip here / Перетягніть .zip сюди
     validations:
       required: true

@@ -9,25 +9,18 @@ Draw digital circuits and run them. Free, no account, no internet. [Україн
 
 ## Start
 
-Download the file for your system from [Releases](https://github.com/pliffdax/compguru/releases).
+There are no files to download yet: they come with 0.0.1. Until then the program starts from source.
 
-| | File | First start |
-| --- | --- | --- |
-| **macOS** | `CompGuru-macos.dmg` | Drag it to Applications and open it. macOS refuses: press **Done**, then System Settings → Privacy & Security → **Open Anyway** |
-| **Windows** | `CompGuru-windows.exe` | Run it. On the warning: **More info** → **Run anyway** |
-| **Linux** | `CompGuru-linux.AppImage` | `chmod +x CompGuru-linux.AppImage && ./CompGuru-linux.AppImage` |
-
-The warnings are there because the program is not signed yet.
-
-## From source
-
-You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22.
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22 and
+[a few things of your system](docs/development.md#once).
 
 ```sh
 git clone https://github.com/pliffdax/compguru
 cd compguru
 ./run            # Windows: .\run.ps1
 ```
+
+Tried on macOS so far. Windows and Linux are next.
 
 ## More
 

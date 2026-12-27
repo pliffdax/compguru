@@ -10,26 +10,18 @@
 
 ## Запуск
 
-Завантажте файл для своєї системи зі сторінки
-[Releases](https://github.com/pliffdax/compguru/releases).
+Готових файлів ще немає: вони з’являться разом із 0.0.1. Поки що програма запускається з коду.
 
-| | Файл | Перший запуск |
-| --- | --- | --- |
-| **macOS** | `CompGuru-macos.dmg` | Перетягніть у «Програми» й відкрийте. macOS не дозволить: натисніть **«Готово»**, далі «Системні параметри» → «Приватність і безпека» → **«Все одно відкрити»** |
-| **Windows** | `CompGuru-windows.exe` | Запустіть. На попередження: **«Докладніше»** (More info) → **«Усе одно запустити»** (Run anyway) |
-| **Linux** | `CompGuru-linux.AppImage` | `chmod +x CompGuru-linux.AppImage && ./CompGuru-linux.AppImage` |
-
-Система попереджає, бо програму ще не підписано.
-
-## З коду
-
-Потрібні [Rust](https://rustup.rs) і [Node.js](https://nodejs.org) 22.
+Потрібні [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22 і
+[дещо для вашої системи](docs/development.md#once).
 
 ```sh
 git clone https://github.com/pliffdax/compguru
 cd compguru
 ./run            # Windows: .\run.ps1
 ```
+
+Поки що перевірено на macOS. Далі Windows і Linux.
 
 ## Ще
 
