@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon, useSpeech, type Words } from "../board";
+import { useSpeech, type Words } from "../board";
 import type { Settings } from "./App";
 import { core, type Overview } from "./core";
 import { Looks } from "./Looks";
@@ -52,16 +52,14 @@ export function Start({
     <main className="begin">
       <div className="entry">
         <h1>CompGuru</h1>
-        <ul>
+        <ul className="ways">
           <li>
             <button type="button" onClick={onNew}>
-              <Icon is="plus" />
               {t(texts.newProject)}
             </button>
           </li>
           <li>
             <button type="button" onClick={() => onOpen()}>
-              <Icon is="doc" />
               {t(texts.open)}
             </button>
           </li>

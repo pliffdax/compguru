@@ -1,9 +1,9 @@
-import { useId } from "react";
-import { languages, useSpeech } from "../board";
+import { useId, type ReactNode } from "react";
+import { Icon, languages, useSpeech } from "../board";
 import type { Settings } from "./App";
 import { texts } from "./words";
 
-/** The theme and the language: few choices, all of them in sight. */
+/** The theme and the language in one quiet line. */
 export function Looks({
   settings,
   onSettings,
@@ -16,20 +16,21 @@ export function Looks({
   const row = <T extends string>(
     name: string,
     now: T,
-    all: readonly (readonly [T, string])[],
+    all: readonly (readonly [T, ReactNode, string?])[],
     choose: (value: T) => void,
   ) => (
-    <fieldset className="segments">
+    <fieldset className="choice">
       <legend className="unseen">{name}</legend>
-      {all.map(([value, words]) => (
-        <label key={value}>
+      {all.map(([value, shown, title]) => (
+        <label key={value} title={title}>
           <input
             type="radio"
             name={`${group}-${name}`}
+            aria-label={title}
             checked={value === now}
             onChange={() => choose(value)}
           />
-          <span>{words}</span>
+          <span>{shown}</span>
         </label>
       ))}
     </fieldset>
@@ -40,7 +41,7 @@ export function Looks({
         t(texts.theme),
         settings.theme,
         (["system", "light", "dark"] as const).map(
-          (id) => [id, t(texts[id])] as const,
+          (id) => [id, <Icon key={id} is={id} />, t(texts[id])] as const,
         ),
         (theme) => onSettings({ ...settings, theme }),
       )}

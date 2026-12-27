@@ -124,36 +124,39 @@ button:is(:disabled, [aria-disabled="true"]) {
   visibility: hidden;
 }
 /* One of a few short choices. */
-.segments {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--hover);
+/* A few choices side by side. The chosen one has a line in ink under it. */
+.choice {
+  display: flex;
 }
-.segments label {
+.choice label {
   position: relative;
   cursor: pointer;
 }
-.segments input {
+.choice input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
 }
-.segments span {
-  display: block;
-  padding: 2px 12px;
-  border-radius: 6px;
+.choice span {
+  display: grid;
+  place-items: center;
+  min-inline-size: 32px;
+  block-size: 32px;
+  padding-inline: 8px;
   color: var(--pale);
   font-size: 13.5px;
-  line-height: 24px;
 }
-.segments :checked + span {
-  background: var(--sheet);
-  box-shadow: 0 0 0 1px var(--edge);
+.choice label:hover span,
+.choice :checked + span {
   color: var(--graphite);
 }
-.segments :focus-visible + span {
+.choice :checked + span {
+  background: linear-gradient(var(--ink) 0 0) 50% 100% / calc(100% - 16px) 2px
+    no-repeat;
+}
+.choice :focus-visible + span {
+  border-radius: 6px;
   outline: 2px solid var(--ink);
 }
 .button {

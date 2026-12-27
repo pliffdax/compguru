@@ -19,6 +19,11 @@ const paths = {
   copy: "M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z",
   doc: "M4 2.5h5.5L12.5 5.5v8H4zM6.5 8.5h4M6.5 11h4",
   save: "M8 2.5v7.5M5 7l3 3l3-3M2.5 10.5v3h11v-3",
+  // The theme: of the computer, light, dark.
+  system: "M2.5 3h11v7.5h-11zM5.5 13.5h5",
+  light:
+    "M8 10.8a2.8 2.8 0 1 0 0-5.6a2.8 2.8 0 0 0 0 5.6zM8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.85.85M11.75 11.75l.85.85M3.4 12.6l.85-.85M11.75 4.25l.85-.85",
+  dark: "M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z",
   apart: "M7 3.5H3.5v9h9V9M9.5 2.5h4v4M13.5 2.5L8 8",
   // A circuit as an element.
   chip: "M5 3.5h6v9h-6zM2.5 6h2.5M2.5 10h2.5M11 6h2.5M11 10h2.5",
