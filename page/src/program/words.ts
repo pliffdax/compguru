@@ -33,10 +33,11 @@ export const texts = {
   window: ["Move to a new window", "Перенести в нове вікно"],
   remove: ["Delete the circuit…", "Видалити схему…"],
   removeSure: [
-    "The circuit goes for good, and undo does not bring it back.",
-    "Схему буде видалено назавжди, скасувати це не можна.",
+    "“%” goes for good, and undo does not bring it back.",
+    "Схему «%» буде видалено назавжди, скасувати це не можна.",
   ],
   delete: ["Delete", "Видалити"],
+  drop: ["Delete the circuit", "Видалити схему"],
   closeTab: ["Close the tab", "Закрити вкладку"],
   up: ["Up", "Вище"],
   down: ["Down", "Нижче"],

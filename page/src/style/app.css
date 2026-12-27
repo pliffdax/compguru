@@ -124,7 +124,8 @@
     transition: none;
   }
 }
-.put {
+.put,
+.drop {
   display: grid;
   place-items: center;
   inline-size: 32px;
@@ -132,9 +133,16 @@
   color: var(--pale);
   opacity: 0.55;
 }
-.put:hover:not(:disabled) {
+.put:hover:not(:disabled),
+.drop:hover {
   opacity: 1;
   color: var(--ink);
+}
+/* It comes with the pointer or the keys, so the list stays a list. */
+@media (hover: hover) {
+  .circuits li:not(:hover) .drop:not(:focus-visible) {
+    opacity: 0;
+  }
 }
 .put:disabled {
   opacity: 0.2;

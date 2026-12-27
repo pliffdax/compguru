@@ -27,9 +27,7 @@
     ],
     "fileAssociations": [
       {
-        "ext": [
-          "cg"
-        ],
+        "ext": ["cg"],
         "name": "CompGuru project",
         "description": "CompGuru project",
         "role": "Editor",
@@ -39,10 +37,7 @@
     "windows": {
       "nsis": {
         "installerIcon": "../brand/icons/compguru.ico",
-        "languages": [
-          "English",
-          "Ukrainian"
-        ]
+        "languages": ["English", "Ukrainian"]
       }
     }
   }

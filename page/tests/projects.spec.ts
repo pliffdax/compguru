@@ -152,6 +152,32 @@ test("a circuit is renamed, and one that is in use stays", async ({ page }) => {
   await menu(page, 0, "Видалити схему…");
   await expect(page.locator(".circuits li")).toHaveCount(1);
   await expect(page.locator(".tabs > span")).toHaveCount(1);
+  // The only one has to stay.
+  await expect(page.locator(".circuits .drop")).toHaveCount(0);
+});
+
+test("a circuit goes from the list, whichever is open", async ({ page }) => {
+  await opened(page, example);
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  const rows = page.locator(".circuits li");
+  await expect(rows).toHaveCount(2);
+  const said: string[] = [];
+  page.on("dialog", (d) => {
+    said.push(d.message());
+    void (said.length === 1 ? d.dismiss() : d.accept());
+  });
+  const last = await rows.last().getByRole("button").first().textContent();
+  await rows.first().getByRole("button").first().click();
+  await rows.last().hover();
+  const drop = rows.last().getByRole("button", { name: /^Видалити схему/ });
+  await expect(drop).toHaveCSS("opacity", "0.55");
+  await drop.click();
+  await expect.poll(() => said.length).toBe(1);
+  expect(said[0]).toContain(`«${last}»`);
+  await expect(rows).toHaveCount(2);
+  await drop.click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator(".sheet .part")).toHaveCount(4);
 });
 
 test("two windows show one project", async ({ page, context }) => {
