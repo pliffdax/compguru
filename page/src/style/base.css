@@ -1,0 +1,233 @@
+/* Warm paper and copper. What is 1 on the sheet is in copper ink, the drawing
+   itself is graphite. */
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#f7f6f2, #191c22);
+  --sheet: light-dark(#fffefb, #20242c);
+  --squares: light-dark(#eae7de, #2b303a);
+  --edge: light-dark(#d6d2c6, #434955);
+  --ink: light-dark(#a8562a, #e3a27a);
+  --graphite: light-dark(#303743, #f0eee8);
+  --pale: light-dark(#646872, #adb1ba);
+  --red: light-dark(#b01c3a, #ff8095);
+  --red-line: light-dark(#e0a0ac, #85505c);
+  --marker: light-dark(#ffe6a8, #5c4631);
+  --hover: light-dark(#ebe8df, #2c313b);
+  --pick: light-dark(#f8e8dc, #41332b);
+  /* What a sheet throws on the content that goes on under its edge. */
+  --behind: light-dark(rgb(48 55 67 / 0.16), rgb(0 0 0 / 0.45));
+
+  --control: 32px;
+  /* A mid grey reads in both themes. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --text: "Golos Text Variable", system-ui, sans-serif;
+  --digits: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  font: 15px/1.45 var(--text);
+  color: var(--graphite);
+  background: var(--desk);
+  accent-color: var(--ink);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+fieldset {
+  border: 0;
+  min-inline-size: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+button:is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+  opacity: 0.45;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+/* The font of the window has no slanted letters. */
+:is(var, svg tspan) {
+  font-style: normal;
+}
+::selection {
+  background: var(--marker);
+  color: var(--graphite);
+}
+
+.link {
+  color: var(--ink);
+  border-radius: 3px;
+}
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A quiet button next to a heading: a sign, a word or both. */
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 28px;
+  block-size: 28px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--pale);
+  white-space: nowrap;
+}
+.tool:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--graphite);
+}
+/* Two words in one place: the silent one keeps the width. */
+.either {
+  display: grid;
+}
+.either > * {
+  grid-area: 1 / 1;
+}
+.either > [aria-hidden="true"] {
+  visibility: hidden;
+}
+.button {
+  min-block-size: var(--control);
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--hover);
+}
+.button.main {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sheet);
+}
+.button.main:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--ink), var(--graphite) 18%);
+}
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+  color: var(--pale);
+}
+.icon:hover:not([aria-disabled="true"]) {
+  background: var(--hover);
+  color: var(--red);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.hint {
+  color: var(--pale);
+  font-size: 13px;
+  line-height: 1.35;
+}
+input:where([type="text"], [type="search"], [type="number"], :not([type])),
+select,
+textarea {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--sheet);
+  padding: 3px 8px;
+  max-inline-size: 100%;
+  color: var(--ink);
+}
+:is(input, select):where(
+  :not([type="checkbox"], [type="radio"], [type="range"])
+) {
+  block-size: var(--control);
+  padding-block: 0;
+}
+/* A choice is not written by hand, so it is not in ink. */
+select {
+  appearance: none;
+  padding-inline-end: 26px;
+  background: var(--sheet) var(--chevron) no-repeat right 9px center;
+  color: var(--graphite);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+:is(input, select, textarea):where(:hover:not(:disabled)) {
+  border-color: color-mix(in srgb, var(--edge), var(--pale) 40%);
+}
+/* The arrow keys still change a number. */
+input[type="number"] {
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input::placeholder {
+  color: var(--pale);
+  opacity: 1;
+}
+[aria-invalid] {
+  border-color: var(--red);
+}
+
+sub,
+sup {
+  font-size: 0.68em;
+  line-height: 0;
+  white-space: nowrap;
+}
+.unseen {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* No transition for colours: after a change of the theme WebKit leaves the
+     old light-dark() colour on the elements that have one. */
+  :is(.button, .icon, .tool):active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+}

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Everything a pull request must pass: ./check, or one part of it: rust, page, licences.
+set -eu
+cd "$(dirname "$0")"
+
+[ -d page/node_modules ] || (cd page && npm ci)
+
+rust() {
+    # The program takes the built page in.
+    [ -d page/dist ] || (cd page && npm run build)
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo test --workspace --locked
+    cargo run --locked --package compguru -- --check
+}
+
+page() {
+    cd page
+    npm run lint
+    npm run build
+    npm test
+    cd ..
+}
+
+licences() {
+    cargo deny --locked check
+}
+
+case "${1:-all}" in
+    rust | page | licences) "$1" ;;
+    # Not with &&: sh would go on after a failure inside of them.
+    all)
+        page
+        rust
+        licences
+        ;;
+    *) echo "usage: ./check [rust|page|licences]" >&2 && exit 64 ;;
+esac
+echo "check: ${1:-all} passed"

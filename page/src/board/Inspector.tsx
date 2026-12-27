@@ -1,0 +1,689 @@
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import { Icon } from "../lib/Icon";
+import { useSpeech } from "../lib/language";
+import { flip, namesAt, rename } from "./doc";
+import { keyOf, known, titleOf, whole } from "./families";
+import { resized } from "./parts";
+import { neat, type Run } from "./run";
+import {
+  circled,
+  count,
+  ends,
+  from,
+  legible,
+  nothing,
+  same,
+  type Board,
+  type Choice,
+  type Item,
+  type Parts,
+  type Setting,
+  type Shape,
+} from "./sheet";
+import { Stepper } from "./Stepper";
+import { delayNames, termsHint, texts } from "./words";
+
+/** So many legs still stand in the bar one beside another, after its sizes. */
+const few = (sizes: number) => (sizes > 1 ? 4 : 7);
+
+/**
+ * What can be changed in the chosen part of the drawing: one bar at the bottom,
+ * and a card for the long contents of a memory.
+ */
+export function Inspector({
+  board,
+  parts,
+  chosen,
+  run,
+  naming,
+  onChange,
+  onRemove,
+  onDone,
+}: {
+  board: Board;
+  parts: Parts;
+  chosen: Choice;
+  run: Run | null;
+  /** The next click names one more signal. */
+  naming: boolean;
+  onChange: (next: Board, chosen?: Choice) => void;
+  onRemove: () => void;
+  /** The name is typed. With `stop` the person wants no more of them. */
+  onDone: (stop: boolean) => void;
+}) {
+  const { t } = useSpeech();
+  const all = count(chosen);
+  if (!all) return null;
+  const drop = (
+    <button
+      type="button"
+      className="icon"
+      aria-label={t(texts.remove)}
+      title={t(texts.remove)}
+      onClick={onRemove}
+    >
+      <Icon is="bin" />
+    </button>
+  );
+  const { elements } = chosen;
+  const [i] = elements;
+  const [n] = chosen.names;
+  const [w] = chosen.wires;
+  const item = all === 1 && i !== undefined ? board.elements.at(i) : undefined;
+  // A line and the name on it are one signal.
+  const at =
+    elements.size || chosen.names.size > 1
+      ? undefined
+      : n !== undefined
+        ? board.names.at(n)?.at
+        : w !== undefined && board.wires[w]
+          ? from(board.wires[w])
+          : undefined;
+  if (at) {
+    const [is] = namesAt(board, parts, at);
+    return (
+      <Bar name={t(texts.chosen)}>
+        <SignalName
+          key={`${at}`}
+          value={is === undefined ? "" : board.names[is].name}
+          onChange={(to) => {
+            const next = rename(board, parts, at, to);
+            if (!to && n !== undefined) onChange(next, nothing);
+            else onChange(next);
+          }}
+          onDone={onDone}
+        />
+        {naming && <small>{t(texts.namingMore)}</small>}
+        {drop}
+      </Bar>
+    );
+  }
+  if (!item)
+    return (
+      <Bar name={t(texts.chosen)}>
+        <strong>
+          {t(elements.size ? texts.chosenElements : texts.chosenSignals)}:{" "}
+          {elements.size || chosen.names.size}
+        </strong>
+        {drop}
+      </Bar>
+    );
+  return (
+    <Element
+      key={i}
+      board={board}
+      parts={parts}
+      i={i}
+      item={item}
+      now={run?.memories.find((m) => m[0] === i)?.[1]}
+      onChange={onChange}
+    >
+      {drop}
+    </Element>
+  );
+}
+
+/** One line over the lower edge of the sheet. */
+export const Bar = ({
+  name,
+  over,
+  children,
+}: {
+  name: string;
+  /** What is open over the line. */
+  over?: ReactNode;
+  children: ReactNode;
+}) => (
+  <div className="placing" role="group" aria-label={name}>
+    {over && <div className="bar-row">{over}</div>}
+    <div className="bar-line">{children}</div>
+  </div>
+);
+
+/** Elements with a clock, with words or with terms have a card. */
+export const hasCard = ({ waves = 0, words, outputs }: Setting) =>
+  waves > 0 || words !== undefined || outputs !== undefined;
+/** The widest card with its margin. */
+export const cardRoom = 354;
+
+/**
+ * What does not fit into the bar. It stands at the right, unless it would
+ * cover the element that it speaks of or the names at its legs.
+ */
+function Card({
+  name,
+  beside,
+  children,
+}: {
+  name: string;
+  /** Numbers of these names. */
+  beside: number[];
+  children: ReactNode;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const names = useRef(beside);
+  useLayoutEffect(() => {
+    const own = card.current;
+    const desk = own?.parentElement;
+    if (!own || !desk) return;
+    const parts = [
+      desk.querySelector(".part[data-chosen]"),
+      ...names.current.map((n) =>
+        desk.querySelector(`[data-name="${n}"]`)?.closest(".signal"),
+      ),
+    ].flatMap((e) => (e ? [e.getBoundingClientRect()] : []));
+    const here = own.getBoundingClientRect();
+    const sheet = desk.getBoundingClientRect();
+    /** How much of them a card hides that begins there. */
+    const hidden = (x: number) =>
+      parts
+        .filter((p) => p.top < here.bottom && p.bottom > here.top)
+        .map((p) => Math.min(x + here.width, p.right) - Math.max(x, p.left))
+        .reduce((sum, n) => sum + Math.max(0, n), 0);
+    const right = hidden(sheet.right - 12 - here.width);
+    const left = hidden(sheet.left + 12);
+    own.toggleAttribute("data-left", left < right);
+  }, []);
+  // The bar below may have two rows, and the card scrolls sooner then.
+  useLayoutEffect(() => {
+    const own = card.current;
+    const bar = own?.parentElement?.querySelector(".placing");
+    if (!own || !bar) return;
+    const watch = new ResizeObserver(() => {
+      const room = bar.getBoundingClientRect().top - own.getBoundingClientRect().top; // prettier-ignore
+      own.style.maxBlockSize = `${Math.max(80, room - 8)}px`;
+    });
+    watch.observe(bar);
+    if (own.parentElement) watch.observe(own.parentElement);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <aside ref={card} className="about" aria-label={name}>
+      {children}
+    </aside>
+  );
+}
+
+function SignalName({
+  value,
+  onChange,
+  onDone,
+}: {
+  value: string;
+  onChange: (name: string) => void;
+  onDone: (stop: boolean) => void;
+}) {
+  const { t } = useSpeech();
+  const [typed, setTyped] = useState(value);
+  const [last, setLast] = useState(value);
+  if (last !== value) {
+    setLast(value);
+    setTyped(value);
+  }
+  const save = () => {
+    const to = typed.trim();
+    if (to !== value) onChange(to);
+  };
+  return (
+    <label className="bar-part">
+      {t(texts.name)}
+      <input
+        value={typed}
+        maxLength={40}
+        placeholder={t(texts.nameHint)}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== "Escape") return;
+          // The focus goes to the sheet then, and that saves the name.
+          const stop = e.key === "Escape";
+          if (stop) flushSync(() => setTyped(value));
+          e.preventDefault();
+          e.stopPropagation();
+          onDone(stop);
+        }}
+      />
+    </label>
+  );
+}
+
+/** What the drawing calls the legs. Nameless ones are counted on each side. */
+function legNames({ left, right, title }: Shape, output: string): string[] {
+  // `&` is the sign of a whole group of inputs.
+  const inputs = left.map(
+    (l, k) => legible(l.label).replace("&", "") || `${k + 1}`,
+  );
+  const states = title === "T" && right.length === 2 ? ["Q", "¬Q"] : [];
+  const word = output.toLowerCase();
+  return [
+    ...inputs,
+    ...right.map(
+      (l, k) =>
+        legible(l.label) ||
+        (states[k] ?? (right.length > 1 ? `${word} ${k + 1}` : word)),
+    ),
+  ];
+}
+
+function Element({
+  board,
+  parts,
+  i,
+  item,
+  now,
+  onChange,
+  children,
+}: {
+  board: Board;
+  parts: Parts;
+  i: number;
+  item: Item;
+  /** What a memory holds at the moment that is shown. */
+  now?: number[];
+  onChange: (next: Board) => void;
+  children: ReactNode;
+}) {
+  const { t } = useSpeech();
+  /** Which of the long rows is open over the bar. */
+  const [open, setOpen] = useState<"legs" | "delays" | null>(null);
+  const part = parts.get(item.part);
+  const family = known(item.part);
+  const { shape, setting } = part ?? {};
+  const put = (next: Partial<Item>) =>
+    onChange({
+      ...board,
+      elements: board.elements.map((e, k) => (k === i ? { ...e, ...next } : e)),
+    });
+  const legs = shape ? legNames(shape, t(texts.output)) : [];
+  const title = titleOf(item.part, board.library, t);
+  // A button looks like its leg: pressed, it has the circle of the drawing.
+  const chips = shape && (
+    <span className="chips">
+      {[...shape.left, ...shape.right].map((leg, k) => (
+        <button
+          key={k}
+          type="button"
+          data-side={k < shape.left.length ? "left" : "right"}
+          aria-label={legs[k]}
+          aria-pressed={circled(leg, k + 1, item.inverted)}
+          onClick={() => onChange(flip(board, i, k + 1))}
+        >
+          {legs[k].startsWith("¬") ? (
+            <span className="not">{legs[k].slice(1)}</span>
+          ) : (
+            legs[k]
+          )}
+        </button>
+      ))}
+    </span>
+  );
+  const long = legs.length > few(family?.sizes.length ?? 0);
+  const names = setting?.delays ?? [];
+  const delays = names.map((d, k) => (
+    <label key={d} className="bar-part">
+      {t(delayNames[d] ?? d)}
+      <Amount
+        name={t(delayNames[d] ?? d)}
+        value={item.delays?.[k] ?? 1}
+        onChange={(v) => {
+          const next = names.map((_, j) => (j === k ? v : (item.delays?.[j] ?? 1))); // prettier-ignore
+          put({ delays: next.every((x) => x === 1) ? undefined : next });
+        }}
+      />
+    </label>
+  ));
+  const waves = setting?.waves ?? 0;
+  const places = shape ? ends(shape, item.at) : [];
+  const beside = board.names.flatMap((n, k) =>
+    places.some((p) => same(p, n.at)) ? [k] : [],
+  );
+  const more = (which: "legs" | "delays", label: string) => (
+    <button
+      type="button"
+      className="bar-more"
+      aria-expanded={open === which}
+      onClick={() => setOpen(open === which ? null : which)}
+    >
+      {label}
+      <Icon is="opens" />
+    </button>
+  );
+  return (
+    <>
+      <Bar
+        name={title}
+        over={
+          (open === "legs" && long && chips) ||
+          (open === "delays" && delays.length > 1 && delays)
+        }
+      >
+        <strong>
+          {family && family.sizes.length ? whole(t(family.family.name)) : title}
+        </strong>
+        {family?.family.sizes.map((s, k) => (
+          <span key={k} className="bar-part">
+            {t(s.name)}
+            <Stepper
+              size={s}
+              name={t(s.name)}
+              value={family.sizes[k]}
+              onChange={(n) => {
+                const next = family.sizes.map((v, j) => (j === k ? n : v));
+                void resized(board, parts, i, keyOf(family.family, next)).then(
+                  onChange,
+                  () => null,
+                );
+              }}
+            />
+          </span>
+        ))}
+        {long
+          ? more("legs", t(texts.inverted))
+          : legs.length > 0 && (
+              <span
+                className="bar-part"
+                role="group"
+                aria-label={t(texts.inverted)}
+              >
+                {t(texts.inverted)}
+                {chips}
+              </span>
+            )}
+        {delays.length > 1 ? more("delays", t(texts.delays)) : delays}
+        {children}
+      </Bar>
+      {setting && hasCard(setting) && (
+        <Card key={item.part} name={title} beside={beside}>
+          {waves > 0 && (
+            <fieldset>
+              <legend>{t(texts.waves)}</legend>
+              <table>
+                <thead>
+                  <tr>
+                    {[texts.output, ...waveNames].map((n, j) => (
+                      <th key={j}>{t(n).toLowerCase()}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: waves }, (_, k) => (
+                    <tr key={k}>
+                      <th>{k + 1}</th>
+                      {waveNames.map((_, j) => (
+                        <td key={j}>
+                          <Wave
+                            {...{ item, outputs: waves, of: k, is: j }}
+                            onChange={put}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </fieldset>
+          )}
+          {setting.words !== undefined && (
+            <Words
+              words={item.words ?? []}
+              now={now}
+              most={setting.words}
+              width={setting.width ?? 1}
+              onChange={(words) => put({ words })}
+            />
+          )}
+          {setting.outputs !== undefined && (
+            <Terms
+              item={item}
+              inputs={setting.inputs ?? 1}
+              outputs={setting.outputs}
+              legs={legs}
+              onChange={put}
+            />
+          )}
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Amount({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const read = (s: string) => Number(s.replace(",", "."));
+  return (
+    <input
+      inputMode="decimal"
+      aria-label={name}
+      value={typed ?? String(neat(value))}
+      aria-invalid={typed !== null || undefined}
+      onChange={(e) => {
+        const n = read(e.target.value);
+        const good = e.target.value.trim() && n >= 0 && n <= 1e4;
+        // `2.` is on its way to `2.5`.
+        setTyped(good && String(n) === e.target.value ? null : e.target.value);
+        if (good) onChange(n);
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
+const waveNames = [texts.low, texts.high, texts.phase];
+
+/** One of the three numbers of one output of a clock. */
+function Wave({
+  item,
+  outputs,
+  of,
+  is,
+  onChange,
+}: {
+  item: Item;
+  outputs: number;
+  of: number;
+  /** Its place in `waveNames`. */
+  is: number;
+  onChange: (next: Partial<Item>) => void;
+}) {
+  const { t } = useSpeech();
+  const now = Array.from(
+    { length: outputs },
+    (_, k): [number, number, number] =>
+      item.waves?.[k] ?? [1, 1, (outputs - 1 - k) % 2],
+  );
+  return (
+    <Amount
+      name={`${t(texts.output)} ${of + 1}: ${t(waveNames[is])}`}
+      value={now[of][is]}
+      onChange={(v) =>
+        onChange({
+          waves: now.map((w, x) =>
+            x === of ? (w.map((y, z) => (z === is ? v : y)) as typeof w) : w,
+          ),
+        })
+      }
+    />
+  );
+}
+
+/** Text that a person writes line by line. Wrong lines are not taken over. */
+function Lines({
+  label,
+  hint,
+  value,
+  check,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  check: (line: string, at: number) => boolean;
+  /** Says how the element writes these lines down. */
+  onChange: (lines: string[]) => string;
+}) {
+  const { t } = useSpeech();
+  const [typed, setTyped] = useState(value);
+  const own = useRef(value);
+  useEffect(() => {
+    // Someone else has changed it: an undo or another base of numbers.
+    if (value !== own.current) setTyped(value);
+    own.current = value;
+  }, [value]);
+  const linesOf = (text: string) => text.split("\n").map((l) => l.trim());
+  const lines = linesOf(typed);
+  const wrong = lines.findIndex((l, i) => l && !check(l, i));
+  return (
+    <>
+      <textarea
+        aria-label={label}
+        rows={Math.min(9, Math.max(3, lines.length + 1))}
+        value={typed}
+        spellCheck={false}
+        aria-invalid={wrong >= 0 || undefined}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          const next = linesOf(e.target.value);
+          if (next.some((l, i) => l && !check(l, i))) return;
+          while (next.length && !next[next.length - 1]) next.pop();
+          own.current = onChange(next);
+        }}
+        // `11` stays as it is under the fingers, and then becomes `0011`.
+        onBlur={() => {
+          if (wrong < 0) setTyped(value);
+        }}
+      />
+      <p className={wrong >= 0 ? "hint bad" : "hint"}>
+        {wrong >= 0 ? `${t(texts.wrongLine)} ${wrong + 1}.` : hint}
+      </p>
+    </>
+  );
+}
+
+function Words({
+  words,
+  now,
+  most,
+  width,
+  onChange,
+}: {
+  words: number[];
+  now?: number[];
+  most: number;
+  width: number;
+  onChange: (words: number[]) => void;
+}) {
+  const { t } = useSpeech();
+  const group = useId();
+  const [base, setBase] = useState(width > 8 ? 16 : 2);
+  const digits = (bits: number) => (base === 2 ? bits : Math.ceil(bits / 4));
+  const show = (n: number, bits = width) =>
+    n.toString(base).toUpperCase().padStart(digits(bits), "0");
+  const text = (all: number[]) => all.map((w) => show(w)).join("\n");
+  const good = new RegExp(`^[${base === 2 ? "01" : "0-9a-fA-F"}]{1,${digits(width)}}$`); // prettier-ignore
+  const written = now?.some((w, i) => w !== (words[i] ?? 0));
+  return (
+    <fieldset>
+      <legend>
+        {t(texts.words)}, {most} × {width}
+      </legend>
+      <div className="about-row">
+        {([2, 16] as const).map((b) => (
+          <label key={b}>
+            <input
+              type="radio"
+              name={group}
+              checked={base === b}
+              onChange={() => setBase(b)}
+            />
+            {t(b === 2 ? texts.binary : texts.hex)}
+          </label>
+        ))}
+      </div>
+      <Lines
+        key={base}
+        label={t(texts.words)}
+        hint={t(texts.wordsHint)}
+        value={text(words)}
+        check={(l, i) =>
+          i < most && good.test(l) && parseInt(l, base) < 2 ** width
+        }
+        onChange={(lines) => {
+          const next = lines.map((l) => (l ? parseInt(l, base) : 0));
+          onChange(next);
+          return text(next);
+        }}
+      />
+      {written && (
+        <details>
+          <summary>{t(texts.wordsNow)}</summary>
+          <pre>
+            {now
+              ?.map((w, i) => `${show(i, Math.log2(most))}: ${show(w)}`)
+              .join("\n")}
+          </pre>
+        </details>
+      )}
+    </fieldset>
+  );
+}
+
+function Terms({
+  item,
+  inputs,
+  outputs,
+  legs,
+  onChange,
+}: {
+  item: Item;
+  inputs: number;
+  outputs: number;
+  /** Names of the legs: a character of a term stands for each of them. */
+  legs: string[];
+  onChange: (next: Partial<Item>) => void;
+}) {
+  const { t } = useSpeech();
+  const { rows, inverted } = item.products ?? { rows: [], inverted: "" };
+  const good = new RegExp(`^[01-]{${inputs}} [01i]{${outputs}}$`);
+  const clean = (l: string) => l.replace(/[‑–—−]/g, "-").replace(/\s+/, " ");
+  // Signs that keep the example in one line of the hint.
+  const line = `${"1‑0‑".repeat(inputs).slice(0, inputs)}\u00A0${"1".padEnd(outputs, "0")}`;
+  return (
+    <fieldset>
+      <legend>
+        {t(texts.products)}, {inputs} × {outputs}
+      </legend>
+      <p className="hint">
+        {legs.slice(0, inputs).join(" ")} | {legs.slice(-outputs).join(" ")}
+      </p>
+      <Lines
+        label={t(texts.products)}
+        hint={t(termsHint(line))}
+        value={rows.join("\n")}
+        check={(l) => good.test(clean(l))}
+        onChange={(lines) => {
+          const next = lines.filter(Boolean).map(clean);
+          onChange({ products: { rows: next, inverted } });
+          return next.join("\n");
+        }}
+      />
+    </fieldset>
+  );
+}

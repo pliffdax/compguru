@@ -1,0 +1,25 @@
+#!/bin/sh
+# The program, or with ./run browser only the page in a browser.
+set -eu
+cd "$(dirname "$0")"
+
+[ -d page/node_modules ] || (cd page && npm ci)
+
+program() {
+    (cd page && npm run build)
+    cargo run --release --locked --package compguru
+}
+
+browser() {
+    cargo build --release --locked --example serve
+    export COMPGURU_CORE="${COMPGURU_CORE:-34116}"
+    target/release/examples/serve "$COMPGURU_CORE" &
+    core=$!
+    trap 'kill $core 2>/dev/null' EXIT INT TERM
+    (cd page && npm run dev)
+}
+
+case "${1:-program}" in
+    program | browser) "${1:-program}" ;;
+    *) echo "usage: ./run [browser]" >&2 && exit 64 ;;
+esac

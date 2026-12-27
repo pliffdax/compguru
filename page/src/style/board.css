@@ -1,0 +1,1200 @@
+/* Parts that the panels and the windows share. */
+.icon-line {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.menu {
+  position: fixed;
+  inset: 54px auto auto 12px;
+  margin: 0;
+  padding: 6px;
+  inline-size: 252px;
+  max-block-size: 75dvh;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--sheet);
+  color: inherit;
+  box-shadow: 0 10px 30px rgb(20 30 40 / 0.2);
+}
+.menu ul + ul {
+  margin-block-start: 6px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--edge);
+}
+.menu button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 6px 10px;
+}
+dialog {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--sheet);
+  color: inherit;
+  padding: 0;
+  box-shadow: 0 24px 70px rgb(20 30 40 / 0.35);
+}
+dialog::backdrop {
+  background: rgb(20 30 36 / 0.35);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.ask form {
+  display: grid;
+  gap: 16px;
+  inline-size: min(400px, calc(100vw - 60px));
+  padding: 22px 24px;
+}
+.ask h1 {
+  font-size: 19px;
+}
+.menu button {
+  border-radius: 6px;
+}
+.menu button:hover:not(:disabled) {
+  background: var(--hover);
+}
+details {
+  position: relative;
+}
+summary {
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 28px;
+  border-radius: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+/* The sign stands in the margin. An open section shows it on demand. */
+summary::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -19px;
+  inline-size: 14px;
+  block-size: 14px;
+  background: var(--chevron) center no-repeat;
+  rotate: -90deg;
+}
+details[open] > summary::before {
+  rotate: 0deg;
+}
+/* A shadow at the edge says that there is more behind it. */
+.scroll {
+  position: relative;
+  max-inline-size: 100%;
+}
+.scroll::before,
+.scroll::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block: 1px;
+  inline-size: 14px;
+  pointer-events: none;
+  opacity: 0;
+}
+.scroll::before {
+  inset-inline-start: 1px;
+  background: linear-gradient(90deg, var(--behind), transparent);
+  border-radius: 7px 0 0 7px;
+}
+.scroll::after {
+  inset-inline-end: 1px;
+  background: linear-gradient(-90deg, var(--behind), transparent);
+  border-radius: 0 7px 7px 0;
+}
+.scroll[data-more~="start"]::before,
+.scroll[data-more~="end"]::after {
+  opacity: 1;
+}
+svg .over {
+  stroke: var(--graphite);
+  stroke-width: 1px;
+}
+/* The light copy under a name that stands on the lines of a drawing. */
+svg text.edge {
+  fill: var(--sheet);
+  stroke: var(--sheet);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.wave {
+  display: block;
+  font: 13px var(--text);
+}
+.wave text {
+  fill: var(--graphite);
+}
+.wave .time {
+  fill: var(--pale);
+  font-size: 11px;
+  text-anchor: middle;
+}
+.wave .name {
+  text-anchor: end;
+}
+.wave .guide {
+  stroke: var(--squares);
+}
+.wave .signal {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+/* The squared sheet fills the window, and the tools stay around it. Only what a person can change is marked with the marker. */
+.board-page {
+  display: grid;
+  grid-template:
+    "head head head" 48px
+    "library desk truth" minmax(160px, 1fr)
+    "library below truth" auto
+    / 212px minmax(0, 1fr) auto;
+  flex: 1;
+  min-block-size: 0;
+}
+.board-page button:disabled {
+  opacity: 0.35;
+}
+
+.board-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 16px 12px;
+  border-block-end: 1px solid var(--edge);
+}
+.board-head h1 {
+  margin-inline-end: 12px;
+  font-size: 16px;
+}
+.board-views {
+  display: flex;
+  gap: 4px;
+  margin-inline-end: 4px;
+}
+.board-views button {
+  block-size: 32px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--pale);
+  white-space: nowrap;
+}
+.board-views button:hover {
+  background: var(--hover);
+}
+.board-views [aria-expanded="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--graphite);
+}
+.board-head > button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 6px;
+  color: var(--pale);
+}
+.board-head > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--graphite);
+}
+.board-head [role="status"] {
+  flex: 1;
+  padding-inline: 12px;
+  text-align: end;
+  font-size: 14px;
+}
+.menu.board-menu {
+  inset: 44px 12px auto auto;
+  inline-size: 296px;
+}
+.board-menu label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.board-menu label:hover {
+  background: var(--hover);
+}
+.board-menu label:focus-within {
+  outline: 2px solid var(--ink);
+}
+
+/* Elements. */
+.library {
+  grid-area: library;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border-inline-end: 1px solid var(--edge);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-block-end: 1px solid var(--edge);
+  color: var(--pale);
+}
+.find > input[type="search"] {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--graphite);
+}
+.find:focus-within {
+  color: var(--ink);
+  box-shadow: 0 1px var(--ink);
+}
+.library-list {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 8px 8px 20px;
+  scrollbar-width: thin;
+}
+.library h2 {
+  margin-block: 20px 4px;
+  padding-inline: 8px;
+  color: var(--pale);
+  font-size: 13px;
+  font-weight: 400;
+}
+.naming {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  block-size: 36px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.naming > span {
+  inline-size: 22px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--marker) 70%, var(--sheet));
+  color: var(--ink);
+  text-align: center;
+  line-height: 20px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.tile {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 4px;
+  min-block-size: 56px;
+  padding: 8px 0 6px;
+  border-radius: 6px;
+  color: var(--graphite);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tile svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.2;
+}
+.tile text {
+  fill: currentcolor;
+  stroke: none;
+  font-size: 11px;
+  text-anchor: middle;
+}
+:is(.tile, .naming):hover {
+  background: var(--hover);
+}
+:is(.tile, .naming)[aria-pressed="true"] {
+  background: var(--pick);
+  color: var(--ink);
+}
+.library-list :is(.hint, section > .link) {
+  display: block;
+  padding: 4px 8px;
+}
+
+/* What is in the hand or chosen, in one line under the drawing. */
+.placing {
+  position: absolute;
+  inset: auto auto 12px 50%;
+  translate: -50%;
+  z-index: 1;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 24px);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: 0 4px 14px rgb(20 30 40 / 0.12);
+  /* With a part of a pixel here Chromium sets a text above the number beside. */
+  line-height: 20px;
+  white-space: nowrap;
+}
+.bar-line {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-block-size: 42px;
+  padding: 5px 48px 5px 16px;
+}
+.placing strong {
+  font-weight: 500;
+}
+.placing small {
+  padding-inline-end: 8px;
+  color: var(--pale);
+  font-size: 13px;
+}
+.bar-line > .icon {
+  position: absolute;
+  inset: auto 8px 7px auto;
+}
+.bar-line:not(:has(> .icon)) {
+  padding-inline-end: 12px;
+}
+.bar-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pale);
+}
+.bar-part > input:not([type]) {
+  inline-size: 40px;
+  block-size: 28px;
+  padding: 0 4px;
+  text-align: center;
+}
+.placing label > input[placeholder] {
+  inline-size: 136px;
+  padding-inline: 8px;
+  text-align: start;
+}
+.bar-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 28px;
+  padding-inline: 8px 4px;
+  border-radius: 6px;
+  color: var(--pale);
+}
+.bar-more:hover {
+  background: var(--hover);
+}
+.bar-more[aria-expanded="true"] {
+  color: var(--graphite);
+}
+.bar-more[aria-expanded="true"] .icon-line {
+  rotate: 180deg;
+}
+/* Legs and delays of a large element. They do not make the bar wider. */
+.bar-row {
+  contain: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  max-block-size: 160px;
+  overflow-y: auto;
+  padding: 7px 16px;
+  border-block-end: 1px solid var(--edge);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--hover);
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--pick);
+}
+.stepper > input:not([type]) {
+  inline-size: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stepper > input[aria-invalid] {
+  color: var(--red);
+}
+
+/* The sheet. */
+.desk {
+  grid-area: desk;
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--sheet);
+}
+.sheet {
+  position: absolute;
+  inset: 0;
+}
+.sheet > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  outline: none;
+}
+.sheet pattern path {
+  fill: none;
+  stroke: var(--squares);
+}
+.sheet > .hint {
+  position: absolute;
+  inset: auto auto 16px 50%;
+  translate: -50%;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 32px);
+  padding: 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--pale);
+  font-size: 14px;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.sheet > .hint:empty {
+  display: none;
+}
+/* An empty sheet says how to begin. */
+.start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  grid-template-columns: min(420px, calc(100% - 48px));
+  gap: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.start p {
+  color: var(--pale);
+  text-wrap: balance;
+}
+.sheet .zoom {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--pale);
+}
+.zoom button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 7px;
+}
+.zoom button:hover {
+  background: var(--hover);
+  color: var(--graphite);
+}
+.sheet > [data-tool] {
+  cursor: copy;
+}
+.sheet > [data-hover],
+.sheet > [data-drag="wire"] {
+  cursor: crosshair;
+}
+.sheet > [data-drag="move"],
+.sheet > [data-drag="pan"] {
+  cursor: grabbing;
+}
+
+.drawn {
+  font: 11px var(--text);
+  text-anchor: middle;
+}
+.drawn text {
+  fill: var(--graphite);
+}
+.drawn path {
+  fill: none;
+  stroke: var(--graphite);
+  stroke-width: 1.2;
+}
+.drawn .part {
+  outline: none;
+}
+.drawn .body {
+  fill: var(--sheet);
+  stroke: var(--graphite);
+  stroke-width: 1.4;
+}
+.drawn .part path {
+  stroke-width: 1;
+}
+.drawn .title {
+  font-size: 13px;
+}
+.drawn .leg {
+  font-size: 10px;
+}
+.drawn .group {
+  fill: var(--pale);
+  font-size: 9px;
+  text-anchor: start;
+}
+.drawn .part circle {
+  fill: var(--sheet);
+  stroke: var(--graphite);
+  stroke-width: 1.2;
+}
+.drawn :is(.line, .part .line) {
+  stroke-width: 1.4;
+  stroke-linecap: square;
+}
+.drawn .dot {
+  fill: var(--graphite);
+}
+.drawn .line[data-value="1"] {
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+.drawn .part .slash {
+  stroke-width: 1.4;
+}
+.drawn .dot[data-value="1"] {
+  fill: var(--ink);
+  r: 3.4px;
+}
+.drawn .signal .dot[data-value="1"] {
+  r: 2.4px;
+}
+.drawn .line[data-value="z"] {
+  stroke: var(--pale);
+  stroke-dasharray: 3 3;
+}
+.drawn .part:hover .body,
+.drawn .part:focus-visible .body {
+  stroke: var(--ink);
+}
+/* As thick as ever, so that it hides nothing of the circles at the legs. */
+.drawn .part[data-chosen] .body {
+  fill: var(--pick);
+  stroke: var(--ink);
+}
+.drawn .part[data-ghost] {
+  opacity: 0.6;
+}
+.drawn .part[data-ghost="taken"] :is(.body, path, circle) {
+  stroke: var(--red);
+}
+.drawn :is(.name, .edge) {
+  font-size: 12.5px;
+}
+.drawn .signal[data-chosen] :is(.name, .edge) {
+  font-weight: 600;
+}
+.drawn .signal[data-chosen] .name {
+  fill: var(--ink);
+}
+.drawn :is(.tag, .digit) {
+  outline: none;
+}
+.drawn .digit text {
+  font: 12px var(--digits);
+  fill: var(--ink);
+}
+.drawn .digit rect {
+  fill: none;
+}
+.drawn .digit.live {
+  cursor: pointer;
+}
+.drawn .digit.live rect {
+  fill: color-mix(in srgb, var(--marker) 70%, var(--sheet));
+}
+.drawn .digit.live:is(:hover, :focus-visible) rect {
+  fill: var(--marker);
+  stroke: var(--ink);
+}
+.drawn .over {
+  pointer-events: none;
+}
+.drawn .hover {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+/* Where the keyboard is, around the circle of a leg. */
+.drawn .cursor {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.drawn .loose {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.drawn .choice {
+  fill: color-mix(in srgb, var(--ink) 10%, transparent);
+  stroke: var(--ink);
+}
+
+/* The contents of the memory that is chosen. */
+.about {
+  position: absolute;
+  inset: 56px 12px auto auto;
+  display: grid;
+  gap: 12px;
+  min-inline-size: 300px;
+  max-block-size: calc(100% - 124px);
+  z-index: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: 0 4px 14px rgb(20 30 40 / 0.12);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.about[data-left] {
+  inset-inline: 12px auto;
+}
+.about .hint {
+  inline-size: 0;
+  min-inline-size: 100%;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.about table {
+  border-spacing: 0;
+}
+.about :is(th, td) {
+  padding: 0 0 4px;
+}
+.about th {
+  color: var(--pale);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: start;
+}
+/* The number of a row stands on one line with the fields of the row. */
+.about tbody th {
+  font-size: inherit;
+}
+.about :is(th, td) + :is(th, td) {
+  padding-inline-start: 12px;
+}
+.about td input {
+  inline-size: 80px;
+  block-size: 28px;
+  text-align: center;
+}
+.about .hint + .hint {
+  margin-block: 12px 4px;
+}
+.about-row {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+}
+.about-row + .about-row {
+  margin-block-start: 8px;
+}
+.about-row > label:has([type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.about-row [type="radio"] {
+  margin: 0;
+}
+.about :is(legend, summary) {
+  padding: 0;
+  color: var(--pale);
+  font-size: 12.5px;
+  margin-block-end: 3px;
+}
+/* Here the sign stands after the words, for the card has no margin for it. */
+.about summary::before {
+  position: static;
+  order: 1;
+  margin-inline-start: 4px;
+}
+.about details[open] > summary:not(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+.about textarea {
+  inline-size: 100%;
+  margin-block-start: 4px;
+  font: 13px/1.4 var(--digits);
+  white-space: pre;
+  resize: vertical;
+}
+.about pre {
+  max-block-size: 160px;
+  overflow: auto;
+  font: 13px/1.4 var(--digits);
+  margin: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips button {
+  position: relative;
+  min-inline-size: 28px;
+  block-size: 28px;
+  padding-inline: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  color: var(--graphite);
+  text-align: center;
+}
+.chips button:hover {
+  background: var(--hover);
+}
+.chips [aria-pressed="true"] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.chips [aria-pressed="true"]:not([data-side]) {
+  text-decoration: overline;
+}
+/* The circle of an inverted leg, on the side where the leg is. */
+.chips [data-side][aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 4px);
+  inline-size: 8px;
+  block-size: 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--sheet);
+}
+.chips [data-side="left"]::before {
+  inset-inline-start: -4.5px;
+}
+.chips [data-side="right"]::before {
+  inset-inline-end: -4.5px;
+}
+
+.troubles {
+  position: absolute;
+  inset: 8px auto auto 10px;
+  display: grid;
+  gap: 4px;
+  max-inline-size: min(460px, calc(100% - 140px));
+  color: var(--red);
+  font-size: 13.5px;
+}
+.troubles li {
+  padding: 4px 9px;
+  border: 1px solid var(--red-line);
+  border-radius: 5px;
+  background: var(--sheet);
+}
+.troubles .link {
+  margin-inline-start: 8px;
+}
+
+/* The truth table. */
+.board-truth {
+  grid-area: truth;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  inline-size: fit-content;
+  min-inline-size: 240px;
+  max-inline-size: min(360px, 34vw);
+  border-inline-start: 1px solid var(--edge);
+  background: var(--sheet);
+}
+.board-truth > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+}
+.board-truth h2 {
+  font-size: 15px;
+  font-weight: 500;
+}
+.board-truth > .hint {
+  inline-size: 0;
+  min-inline-size: 100%;
+  padding-inline: 16px;
+}
+.board-truth > .scroll {
+  display: flex;
+  min-block-size: 0;
+}
+.truth-rows {
+  flex: 1;
+  overflow: auto;
+  padding-inline: 16px;
+  scrollbar-width: thin;
+}
+.board-truth table {
+  inline-size: 100%;
+  border-spacing: 0;
+  text-align: center;
+}
+.board-truth th {
+  position: sticky;
+  inset-block-start: 0;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--edge);
+  background: var(--sheet);
+  color: var(--pale);
+  font-size: 14px;
+  font-weight: 500;
+}
+.board-truth td {
+  min-inline-size: 32px;
+  padding: 0 8px;
+  border-block-end: 1px solid var(--squares);
+  font: 14px/26px var(--digits);
+}
+.board-truth .first {
+  border-inline-start: 1px solid var(--edge);
+}
+.board-truth tbody tr {
+  scroll-margin-block: 32px 0;
+  cursor: pointer;
+}
+.board-truth tbody tr:hover {
+  background: var(--hover);
+}
+.board-truth tbody tr[aria-selected="true"] {
+  background: var(--pick);
+  color: var(--ink);
+}
+.board-truth tbody tr:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.board-truth > footer {
+  display: grid;
+  gap: 8px;
+  inline-size: 0;
+  min-inline-size: 100%;
+  padding: 12px 16px;
+}
+.truth-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  margin-inline: -6px;
+}
+
+/* Time. */
+.below {
+  grid-area: below;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--edge);
+}
+.below-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  line-height: 20px;
+}
+.below-bar > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.below-bar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 32px;
+  block-size: 32px;
+  padding-inline: 8px;
+  border-radius: 6px;
+}
+.below-bar button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.clock .run {
+  min-inline-size: 84px;
+  padding-inline: 12px;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-weight: 500;
+}
+.clock .run[aria-pressed="true"],
+.clock .run[aria-pressed="true"]:hover {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--sheet);
+}
+.moment {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.moment > input:not([type]) {
+  inline-size: 52px;
+  block-size: 28px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+}
+.moment > input:hover {
+  border-color: var(--edge);
+}
+.below-tools {
+  margin-inline-start: auto;
+  color: var(--pale);
+}
+.below-tools [aria-pressed="true"] {
+  color: var(--ink);
+}
+.below-body {
+  position: relative;
+  max-block-size: min(30dvh, 280px);
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--edge);
+  background: var(--sheet);
+}
+.timing {
+  overflow-x: auto;
+}
+.timing svg {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-x pan-y;
+  cursor: col-resize;
+}
+.timing .live {
+  fill: transparent;
+  cursor: pointer;
+}
+.timing [data-row]:hover .live {
+  fill: color-mix(in srgb, var(--marker) 35%, transparent);
+}
+.timing [data-edge] * {
+  cursor: ew-resize;
+}
+/* In the middle of the rows that are seen: many reach below the panel. */
+.timing .initial {
+  position: absolute;
+  inset: 30px 28px 14px 12px;
+  display: grid;
+  place-content: center;
+  color: var(--pale);
+  font-size: 13px;
+  pointer-events: none;
+}
+.timing .now,
+.timing .edge {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.4;
+  pointer-events: none;
+}
+.timing .edge {
+  stroke: var(--ink);
+  stroke-dasharray: 3 3;
+}
+.wave .free {
+  stroke: var(--pale);
+}
+
+.ask:is(.own, .which) {
+  line-height: 20px;
+}
+/* The names stand in one column and the fields in the next. */
+.ask.own form {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+}
+.ask.own form > * {
+  grid-column: 1 / -1;
+}
+.ask.own form > label {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.setting + .hint {
+  margin-block-start: 4px;
+}
+.ask.own label,
+.ask.which label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask.own label > :is(input:not([type="checkbox"]), select) {
+  min-inline-size: 0;
+}
+/* One left edge for all lines of the window. */
+.ask:is(.own, .which) :is(legend, [type="checkbox"]) {
+  margin: 0;
+  padding: 0;
+}
+.ask.own fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 4px 8px;
+  max-block-size: 160px;
+}
+/* What scrolls cuts at its edge: room for the frame of the box in focus. */
+.ask.own fieldset,
+.ask.which ol {
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.ask.own svg {
+  max-inline-size: 100%;
+  max-block-size: 220px;
+  justify-self: center;
+}
+.ask.which ol {
+  max-block-size: 50dvh;
+}
+.ask.which li {
+  display: flex;
+}
+.ask.which label {
+  flex: 1;
+}
+.ask.ways {
+  padding: 22px 24px;
+}
+.ask.ways[open] {
+  display: grid;
+  gap: 12px;
+  inline-size: min(460px, calc(100vw - 24px));
+}
+.ask.ways > button {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.ask.ways > button:hover {
+  background: var(--hover);
+}
+.ask.ways small {
+  color: var(--pale);
+  font-size: 13px;
+}
+
+/* The elements become one row that scrolls. */
+@media (max-width: 860px) {
+  .board-page {
+    grid-template:
+      "head head" 48px
+      "library library" auto
+      "desk truth" minmax(200px, 1fr)
+      "below below" auto
+      / minmax(0, 1fr) auto;
+  }
+  .library {
+    flex-direction: row;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--edge);
+  }
+  .find {
+    flex: 0 0 176px;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--edge);
+  }
+  .library-list {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: auto hidden;
+    padding: 4px 8px;
+  }
+  .library section {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid var(--edge);
+  }
+  .library section > :is(h2, .hint) {
+    display: none;
+  }
+  .library section > .link,
+  .naming {
+    inline-size: auto;
+    white-space: nowrap;
+  }
+  .tiles {
+    display: flex;
+  }
+  .tile {
+    inline-size: 68px;
+    min-block-size: 60px;
+  }
+}
