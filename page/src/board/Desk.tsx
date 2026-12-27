@@ -50,7 +50,7 @@ import {
   type Parts,
   type Point,
 } from "./sheet";
-import { clear, look, type View } from "./sight";
+import { clear, left, look, type View } from "./sight";
 import { texts } from "./words";
 
 /**
@@ -84,6 +84,7 @@ const round = ([x, y]: Point): Point => [Math.round(x), Math.round(y)];
 
 export function Desk({
   svg,
+  circuit,
   board,
   parts,
   run,
@@ -101,6 +102,8 @@ export function Desk({
   children,
 }: {
   svg: RefObject<SVGSVGElement | null>;
+  /** By this name the sheet knows where the person has left it. */
+  circuit: string;
   board: Board;
   parts: Parts;
   run: Run | null;
@@ -129,7 +132,9 @@ export function Desk({
   const cells = useId();
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Point>([0, 0]);
-  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  const [view, setView] = useState<View>(
+    () => left.get(circuit) ?? { x: 0, y: 0, zoom: 1 },
+  );
   const [drag, setDrag] = useState<Drag | null>(null);
   /** The cell under the pointer, for the outline of a new element. */
   const [pointer, setPointer] = useState<Point | null>(null);
@@ -148,7 +153,7 @@ export function Desk({
     return () => watch.disconnect();
   }, []);
   /** The person has moved or enlarged the sheet and wants it so. */
-  const [own, setOwn] = useState(false);
+  const [own, setOwn] = useState(() => left.has(circuit));
   /** Their zoom, since the drawing was fitted into less room by itself. */
   const [wanted, setWanted] = useState<number | null>(null);
   const barred = count(chosen) > 0;
@@ -177,7 +182,11 @@ export function Desk({
   );
   // A drawing opens as a whole, once it is known how large it is. It stays
   // so in a window of another size until the person goes to a part of it.
-  const [fitted, setFitted] = useState<Point | null>([-1, -1]);
+  const [fitted, setFitted] = useState<Point | null>(own ? null : [-1, -1]);
+  useEffect(() => {
+    if (own) left.set(circuit, view);
+    else left.delete(circuit);
+  }, [circuit, own, view]);
   const known = board.elements.every((e) => parts.has(e.part));
   // The same goes for a drawing that comes to an empty sheet at once, for a
   // copy that is put out of sight, for what is chosen when the sheet gets

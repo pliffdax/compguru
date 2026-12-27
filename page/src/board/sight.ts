@@ -84,3 +84,9 @@ export function clear(
     zoom: view.zoom * by,
   };
 }
+
+/**
+ * Where the person has left each circuit that they moved or enlarged, for as
+ * long as the window is open. The others open as a whole.
+ */
+export const left = new Map<string, View>();

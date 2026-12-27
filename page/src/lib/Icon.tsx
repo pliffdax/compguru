@@ -10,7 +10,8 @@ const paths = {
   plus: "M8 3.5v9M3.5 8h9",
   minus: "M3.5 8h9",
   search: "M7 11.5a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9zM10.3 10.3L13.5 13.5",
-  fit: "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10",
+  // A drawing between the corners: all of it, and not the whole screen.
+  fit: "M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11M5.5 6h5v4h-5z",
   close: "M4 4l8 8M12 4l-8 8",
   up: "M8 13V3.5M4 7.5l4-4l4 4",
   down: "M8 3v9.5M4 8.5l4 4l4-4",

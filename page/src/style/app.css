@@ -251,10 +251,13 @@
     align-self: center;
     margin-inline-start: auto;
   }
-  .bar .icon {
+  > .icon {
+    align-self: center;
+  }
+  .icon {
     padding: 0;
   }
-  .bar .icon:hover {
+  .icon:hover {
     color: var(--graphite);
   }
 }

@@ -39,6 +39,7 @@ export const texts = {
   delete: ["Delete", "Видалити"],
   drop: ["Delete the circuit", "Видалити схему"],
   closeTab: ["Close the tab", "Закрити вкладку"],
+  closeHalf: ["Close this half", "Закрити цю половину"],
   up: ["Up", "Вище"],
   down: ["Down", "Нижче"],
   done: ["Done", "Готово"],

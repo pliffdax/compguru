@@ -425,6 +425,16 @@ function Window({
             onFocus={() => {
               if (i !== shown.at) setShown((s) => ({ ...s, at: i }));
             }}
+            onShut={
+              shown.halves.length > 1
+                ? () =>
+                    setShown((s) => ({
+                      ...s,
+                      halves: s.halves.filter((_, k) => k !== i),
+                      at: 0,
+                    }))
+                : undefined
+            }
             ways={ways}
           />
         ))}

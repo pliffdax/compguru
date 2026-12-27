@@ -119,6 +119,7 @@ const pulled = (low?: number) =>
 
 export function BoardPage({
   project,
+  circuit: shownCircuit,
   drawing,
   fresh: looks,
   name: title,
@@ -146,6 +147,7 @@ export function BoardPage({
 }: {
   /** The number of the project that the core knows it by. */
   project: number;
+  circuit: string;
   /** The circuit as the core has it. A new object asks for a new run. */
   drawing: Board;
   /** Circuits in it that look another way now. */
@@ -796,6 +798,7 @@ export function BoardPage({
         <div className="desk">
           <Desk
             svg={svg}
+            circuit={shownCircuit}
             board={board}
             parts={parts}
             run={run}
