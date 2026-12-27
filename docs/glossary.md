@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | circuit | схема | one drawing: elements, wires, names |
 | element | елемент | what stands in a circuit: one of the program, another circuit, one of a library |
-| leg | вивід | where an element is connected |
+| leg, in the program pin | вивід | where an element is connected |
 | wire | провід | a line between legs; carries one digit |
 | name | назва | lines of one name are connected without a wire between them |
 | input, output | вхід, вихід | the named ends of a circuit; its legs when it is an element |

@@ -5,10 +5,11 @@ import { neat, type Signal } from "./run";
 import type { Press } from "./sheet";
 import { texts } from "./words";
 
-const row = 26;
+/** The least height of a signal, and the greatest in a tall panel. */
+const least = 26;
+const most = 72;
 const top = 22;
 const high = 5;
-const low = 19;
 /** Space after the last moment, so that there is where to click. */
 const after = 1.12;
 
@@ -19,6 +20,7 @@ export function Timing({
   presses,
   time,
   end,
+  tall = 0,
   onTime,
   onPress,
   onPresses,
@@ -30,6 +32,8 @@ export function Timing({
   time: number;
   /** The last moment that is known. */
   end: number;
+  /** The room that the person has given it. The signals share it. */
+  tall?: number;
   onTime: (time: number) => void;
   onPress: (signal: string, at: number) => void;
   onPresses: (all: Press[]) => void;
@@ -44,6 +48,9 @@ export function Timing({
   const range = Math.max(20, end * after);
   const unit = ((wide - left - 16) / range) * zoom;
   const width = left + range * unit + 8;
+  const share = Math.floor((tall - top - 6) / Math.max(1, signals.length));
+  const row = Math.min(most, Math.max(least, share));
+  const low = row - 7;
   const height = top + signals.length * row + 6;
   const x = (at: number) => left + at * unit;
   const step = nice(56 / unit);
@@ -178,10 +185,10 @@ export function Timing({
                 <title>{t(texts.diagramHint)}</title>
               </rect>
             )}
-            <Name className="name" x={left - 10} y={17}>
+            <Name className="name" x={left - 10} y={row / 2 + 4}>
               {s.name}
             </Name>
-            <path className="signal" d={drawing(s, x, end)} />
+            <path className="signal" d={drawing(s, x, end, low)} />
             {free(s, end).map(([a, b]) => (
               <path
                 key={a}
@@ -221,19 +228,20 @@ function nice(least: number): number {
 }
 const neatly = (n: number) => Number(n.toPrecision(3));
 
-const level = (value: string) =>
+const level = (value: string, low: number) =>
   value === "1" ? high : value === "0" ? low : (high + low) / 2;
 
 function drawing(
   { changes }: Signal,
   x: (at: number) => number,
   end: number,
+  low: number,
 ): string {
   let d = "";
   changes.forEach(([at, value], i) => {
     if (at > end) return;
     const to = changes[i + 1]?.[0] ?? end;
-    const y = level(value);
+    const y = level(value, low);
     d +=
       value === "z"
         ? `M${x(Math.min(to, end))} ${y}`

@@ -33,6 +33,7 @@ import { Library } from "./Library";
 import { ModelDialog } from "./ModelDialog";
 import { titleOf } from "./families";
 import { cell } from "./Figure";
+import { Splitter } from "./Splitter";
 import { partOf, useAfdk, useParts } from "./parts";
 import { usePicture } from "./picture";
 import { next, Placing } from "./Placing";
@@ -80,7 +81,13 @@ export type Panel = "diagram" | "table";
 export interface Views {
   diagram: boolean;
   table: boolean;
+  /** What the person has pulled them to, in pixels. */
+  low?: number;
+  wide?: number;
 }
+
+const pulled = (low?: number) =>
+  low ? { blockSize: low, maxBlockSize: "calc(100dvh - 260px)" } : undefined;
 
 export function BoardPage({
   project,
@@ -223,6 +230,8 @@ export function BoardPage({
   );
   const table = useLatest(asked, (b, signal) => api.table(project, b, signal));
   const rows = table?.is ?? null;
+  const named = board.names.length > 0;
+  const body = useRef<HTMLDivElement>(null);
 
   // Changes ----------------------------------------------------------------
   const toSheet = () => svg.current?.focus({ preventScroll: true });
@@ -233,7 +242,7 @@ export function BoardPage({
       ?.querySelector<HTMLElement>(
         '.placing :is(input, button):not([tabindex="-1"])',
       );
-    first?.focus();
+    first?.focus({ preventScroll: true });
     if (first instanceof HTMLInputElement) first.select();
   };
   /** Back to what it speaks of, or to the sheet if that is not there yet. */
@@ -405,9 +414,11 @@ export function BoardPage({
     }
     setTool(next);
     // One bar speaks of what is in the hand or of what is chosen.
-    if (next && !(next.as === "name" && next.more)) choose(nothing);
+    if (next && !next.more) choose(nothing);
   };
   const held = tool?.as === "part" ? tool.key : null;
+  /** The hand goes on with the same element. */
+  const putting = tool?.as === "part" && tool.more === true;
 
   // Keys -------------------------------------------------------------------
   const paste = () => {
@@ -478,19 +489,27 @@ export function BoardPage({
       : key === "escape"
         ? () => {
             setTool(null);
-            choose(nothing);
+            // The last one that was put stays chosen, with its settings.
+            if (!putting) choose(nothing);
           }
-        : held && ["+", "=", "-"].includes(key)
-          ? () => setTool({ as: "part", key: next(held, key !== "-") })
-          : at.closest("button")
-            ? undefined
-            : count(chosen) > 0
-              ? by
-                ? () => shift(e.shiftKey ? [by[0] * 5, by[1] * 5] : by)
-                : { delete: erase, backspace: erase, enter: toBar }[key]
-              : held && key === "enter"
-                ? () => hold({ as: "part", key: held }, true)
-                : undefined;
+        : putting && key === "enter"
+          ? () => setTool(null)
+          : held && ["+", "=", "-"].includes(key)
+            ? () =>
+                setTool({
+                  as: "part",
+                  key: next(held, key !== "-"),
+                  more: putting,
+                })
+            : at.closest("button")
+              ? undefined
+              : count(chosen) > 0
+                ? by
+                  ? () => shift(e.shiftKey ? [by[0] * 5, by[1] * 5] : by)
+                  : { delete: erase, backspace: erase, enter: toBar }[key]
+                : held && key === "enter"
+                  ? () => hold({ as: "part", key: held }, true)
+                  : undefined;
     if (!act) return;
     e.preventDefault();
     act();
@@ -567,7 +586,7 @@ export function BoardPage({
   ].filter(
     (p, i, all) => all.findIndex((q) => q.code === p.code && q.name === p.name) === i, // prettier-ignore
   );
-  const show = (which: keyof Views, on = !views[which]) =>
+  const show = (which: "diagram" | "table", on = !views[which]) =>
     setViews({ ...given, [which]: on });
   const clean =
     !board.elements.length && !board.wires.length && !board.names.length;
@@ -606,7 +625,11 @@ export function BoardPage({
                     />
                   </label>
                 </li>
-                <Item disabled={!board.elements.length} onClick={save}>
+                <Item
+                  disabled={!board.elements.length}
+                  hint={t(texts.saveAfdkFor)}
+                  onClick={save}
+                >
                   {t(texts.saveAfdk)}
                 </Item>
               </ul>
@@ -632,7 +655,10 @@ export function BoardPage({
                 )}
               </ul>
               <ul>
-                <Item onClick={() => setAsking("model")}>
+                <Item
+                  hint={t(texts.modellingFor)}
+                  onClick={() => setAsking("model")}
+                >
                   {t(texts.modelling)}
                 </Item>
               </ul>
@@ -665,33 +691,35 @@ export function BoardPage({
               if (part.startsWith(here)) onInside(part.slice(here.length));
             }}
           >
-            {held ? (
-              <Placing
-                part={held}
-                library={board.library}
-                standard={standard}
-                onPart={(key) => setTool({ as: "part", key })}
-              />
-            ) : (
-              <Inspector
-                board={board}
-                parts={parts}
-                chosen={chosen}
-                run={run}
-                naming={tool?.as === "name"}
-                onChange={change}
-                onRemove={erase}
-                onDone={(stop) => {
-                  if (stop) setTool(null);
-                  if (keyed && !tool) {
-                    fromBar();
-                    return;
-                  }
-                  choose(nothing);
-                  toSheet();
-                }}
-              />
-            )}
+            {(place) =>
+              held ? (
+                <Placing
+                  part={held}
+                  library={board.library}
+                  standard={standard}
+                  onPart={(key) => setTool({ as: "part", key, more: putting })}
+                />
+              ) : (
+                <Inspector
+                  board={board}
+                  parts={parts}
+                  chosen={chosen}
+                  run={run}
+                  place={place}
+                  onChange={change}
+                  onRemove={erase}
+                  onDone={(stop) => {
+                    if (stop) setTool(null);
+                    if (keyed && !tool) {
+                      fromBar();
+                      return;
+                    }
+                    choose(nothing);
+                    toSheet();
+                  }}
+                />
+              )
+            }
           </Desk>
           <div className="steps" role="group" aria-label={t(texts.steps)}>
             <button
@@ -743,6 +771,16 @@ export function BoardPage({
       )}
       {only !== "table" && (
         <section className="below" aria-label={t(texts.time)}>
+          {!only && views.diagram && signals.length > 0 && (
+            <Splitter
+              of={body}
+              side="top"
+              name={t(texts.pullDiagram)}
+              least={56}
+              spare={220}
+              onSize={(low) => setViews({ ...given, low })}
+            />
+          )}
           <div className="below-bar">
             <div className="clock" role="group" aria-label={t(texts.time)}>
               <button
@@ -785,7 +823,7 @@ export function BoardPage({
                 </button>
               )}
             </div>
-            {views.diagram && (
+            {views.diagram && named && (
               <div className="below-tools">
                 <button type="button" onClick={() => setAsking("diagram")}>
                   {t(texts.signals)}
@@ -829,6 +867,9 @@ export function BoardPage({
                     key={id}
                     type="button"
                     aria-expanded={views[id]}
+                    // Without names there is nothing to draw.
+                    disabled={id === "diagram" && !named}
+                    title={named ? undefined : t(texts.noSignals)}
                     onClick={() => show(id)}
                   >
                     {t(texts[id])}
@@ -839,20 +880,25 @@ export function BoardPage({
           </div>
           {views.diagram &&
             (signals.length ? (
-              <div className="below-body">
+              <div
+                ref={body}
+                className="below-body"
+                style={only ? undefined : pulled(views.low)}
+              >
                 <Timing
                   svg={waves}
                   signals={signals}
                   presses={board.presses}
                   time={time}
                   end={end}
+                  tall={only || !views.low ? undefined : views.low - 17}
                   onTime={goTo}
                   onPress={toggle}
                   onPresses={(all) => pushed(tidyPresses(all), 0)}
                 />
               </div>
             ) : (
-              <p className="hint below-body">{t(texts.noSignals)}</p>
+              only && <p className="hint below-body">{t(texts.noSignals)}</p>
             ))}
         </section>
       )}
@@ -862,6 +908,8 @@ export function BoardPage({
           now={inputs}
           drawn={outputs}
           onRow={feed}
+          wide={only ? undefined : views.wide}
+          onWide={only ? undefined : (wide) => setViews({ ...given, wide })}
           onSignals={() => setAsking("table")}
           onApart={onApart && (() => onApart("table", 0))}
           onClose={
@@ -944,10 +992,13 @@ function Moment({
 /** An item of the menu, which closes before the item acts. */
 export function Item({
   disabled,
+  hint,
   onClick,
   children,
 }: {
   disabled?: boolean;
+  /** What it is for, if its name alone does not say it. */
+  hint?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -962,6 +1013,7 @@ export function Item({
         }}
       >
         {children}
+        {hint && <small>{hint}</small>}
       </button>
     </li>
   );

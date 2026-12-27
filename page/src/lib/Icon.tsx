@@ -18,7 +18,7 @@ const paths = {
   done: "M3.5 8.5l3 3l6-7",
   copy: "M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z",
   doc: "M4 2.5h5.5L12.5 5.5v8H4zM6.5 8.5h4M6.5 11h4",
-  save: "M8 2.5v7.5M5 7l3 3l3-3M2.5 10.5v3h11v-3",
+  save: "M2.5 2.5h8.5l2.5 2.5v8.5h-11zM5.5 2.5v3.5h4.5v-3.5M5 13.5v-4.5h6v4.5",
   // The theme: of the computer, light, dark.
   system: "M2.5 3h11v7.5h-11zM5.5 13.5h5",
   light:

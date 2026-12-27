@@ -29,10 +29,7 @@
   border-block-start: 1px solid var(--edge);
 }
 .menu button {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+  display: block;
   inline-size: 100%;
   padding: 6px 10px;
 }
@@ -60,6 +57,12 @@ dialog::backdrop {
 }
 .menu button {
   border-radius: 6px;
+}
+.menu small {
+  display: block;
+  color: var(--pale);
+  font-size: 12.5px;
+  line-height: 1.35;
 }
 .menu button:hover:not(:disabled) {
   background: var(--hover);
@@ -209,17 +212,17 @@ svg text.edge {
 .board-views button:hover {
   background: var(--hover);
 }
-.board-views [aria-expanded="true"] {
-  background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--edge);
+/* What is open has the line in ink, as every other choice. */
+.board-views [aria-expanded="true"]:not(:disabled) {
+  background: linear-gradient(var(--ink) 0 0) 50% 100% / calc(100% - 16px) 2px
+    no-repeat;
   color: var(--graphite);
 }
 /* Over the sheet: the steps back and forward, and what has just happened. */
 .steps {
   position: absolute;
-  inset: 12px auto auto 12px;
+  inset: 8px auto auto 8px;
   display: flex;
-  border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--sheet);
   color: var(--pale);
@@ -255,7 +258,8 @@ svg text.edge {
 .menu.board-menu {
   inset: auto;
   position-area: bottom span-left;
-  inline-size: 288px;
+  inline-size: 320px;
+  max-block-size: calc(100dvh - 56px);
 }
 .board-menu label {
   display: flex;
@@ -368,7 +372,8 @@ svg text.edge {
   background: var(--hover);
 }
 :is(.tile, .naming)[aria-pressed="true"] {
-  background: var(--pick);
+  background: linear-gradient(var(--ink) 0 0) 50% 100% / calc(100% - 16px) 2px
+    no-repeat;
   color: var(--ink);
 }
 .library-list :is(.hint, section > .link) {
@@ -376,18 +381,13 @@ svg text.edge {
   padding: 4px 8px;
 }
 
-/* What is in the hand or chosen, in one line under the drawing. */
+/* What is in the hand or chosen: a strip along the lower edge of the sheet. */
 .placing {
   position: absolute;
-  inset: auto auto 12px 50%;
-  translate: -50%;
+  inset: auto 0 0;
   z-index: 1;
-  inline-size: max-content;
-  max-inline-size: calc(100% - 24px);
-  border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-block-start: 1px solid var(--edge);
   background: var(--sheet);
-  box-shadow: 0 4px 14px rgb(20 30 40 / 0.12);
   /* With a part of a pixel here Chromium sets a text above the number beside. */
   line-height: 20px;
   white-space: nowrap;
@@ -397,8 +397,8 @@ svg text.edge {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  min-block-size: 42px;
+  gap: 4px 24px;
+  min-block-size: 44px;
   padding: 5px 48px 5px 16px;
 }
 .placing strong {
@@ -411,7 +411,7 @@ svg text.edge {
 }
 .bar-line > .icon {
   position: absolute;
-  inset: auto 8px 7px auto;
+  inset: auto 12px 8px auto;
 }
 .bar-line:not(:has(> .icon)) {
   padding-inline-end: 12px;
@@ -428,10 +428,71 @@ svg text.edge {
   padding: 0 4px;
   text-align: center;
 }
-.placing label > input[placeholder] {
-  inline-size: 136px;
-  padding-inline: 8px;
-  text-align: start;
+/* The name of a signal, written where it stands. Until then the sheet shows it,
+   so that it can still be pulled away. */
+.placing.here {
+  inset: auto;
+  translate: 0 -50%;
+  display: flex;
+  max-inline-size: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  line-height: 1.4;
+  pointer-events: none;
+
+  &[data-side="-1"] {
+    translate: -100% -50%;
+  }
+  &[data-side="0"] {
+    translate: -50% -50%;
+  }
+  input {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: var(--sheet);
+    box-shadow: 0 2px var(--ink);
+    color: var(--ink);
+    font-size: inherit;
+    text-align: inherit;
+  }
+  &[data-side="-1"] input {
+    text-align: end;
+  }
+  &[data-side="0"] input {
+    text-align: center;
+  }
+  input:not(:focus, [data-empty]) {
+    opacity: 0;
+  }
+  .icon,
+  input[data-empty] {
+    pointer-events: auto;
+  }
+  /* Beside the name and never over it: two clicks on the name rename it. */
+  .icon {
+    position: absolute;
+    inset: calc(50% - 14px) auto auto calc(100% + 8px);
+    background: var(--sheet);
+  }
+  &[data-side="-1"] .icon {
+    inset-inline: auto calc(100% + 8px);
+  }
+}
+/* What is written by hand stands on a line, not in a box. */
+.bar-part > input:not([type]) {
+  border-color: transparent;
+  border-radius: 0;
+  border-block-end-color: var(--edge);
+  background: none;
+}
+.bar-part > input:not([type]):focus-visible {
+  border-block-end-color: transparent;
+  outline: 0;
+  box-shadow: 0 2px var(--ink);
 }
 .bar-more {
   display: flex;
@@ -465,8 +526,6 @@ svg text.edge {
 .stepper {
   display: inline-flex;
   align-items: center;
-  border-radius: 6px;
-  background: var(--hover);
 }
 .stepper button {
   display: grid;
@@ -476,7 +535,7 @@ svg text.edge {
   border-radius: 6px;
 }
 .stepper button:hover:not(:disabled) {
-  background: var(--pick);
+  background: var(--hover);
 }
 .stepper > input:not([type]) {
   inline-size: 28px;
@@ -518,17 +577,13 @@ svg text.edge {
 }
 .sheet > .hint {
   position: absolute;
-  inset: auto auto 16px 50%;
-  translate: -50%;
+  inset: auto auto 8px 8px;
   inline-size: max-content;
-  max-inline-size: calc(100% - 32px);
-  padding: 4px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
+  max-inline-size: calc(100% - 16px);
+  padding: 4px 8px;
   background: var(--sheet);
   color: var(--pale);
   font-size: 14px;
-  text-align: center;
   text-wrap: balance;
   pointer-events: none;
 }
@@ -552,9 +607,8 @@ svg text.edge {
 }
 .sheet .zoom {
   position: absolute;
-  inset: 12px 12px auto auto;
+  inset: 8px 8px auto auto;
   display: flex;
-  border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--sheet);
   color: var(--pale);
@@ -821,38 +875,44 @@ svg text.edge {
   min-inline-size: 28px;
   block-size: 28px;
   padding-inline: 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
   color: var(--graphite);
   text-align: center;
 }
 .chips button:hover {
-  background: var(--hover);
+  color: var(--ink);
 }
 .chips [aria-pressed="true"] {
-  border-color: var(--ink);
   color: var(--ink);
-  font-weight: 600;
 }
 .chips [aria-pressed="true"]:not([data-side]) {
   text-decoration: overline;
 }
-/* The circle of an inverted leg, on the side where the leg is. */
-.chips [data-side][aria-pressed="true"]::before {
+/* The leg itself, under its name: with a circle if it is inverted. */
+.chips [data-side] {
+  padding-block-end: 6px;
+}
+.chips [data-side]::after {
   content: "";
   position: absolute;
-  inset-block-start: calc(50% - 4px);
+  inset: auto 0 3px;
+  block-size: 1.5px;
+  background: currentcolor;
+}
+.chips [data-side]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 0 calc(50% - 4px);
   inline-size: 8px;
   block-size: 8px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid currentcolor;
   border-radius: 50%;
   background: var(--sheet);
+  scale: 0;
+  transition: scale 120ms cubic-bezier(0.2, 0, 0, 1);
 }
-.chips [data-side="left"]::before {
-  inset-inline-start: -4.5px;
-}
-.chips [data-side="right"]::before {
-  inset-inline-end: -4.5px;
+.chips [data-side]:is([aria-pressed="true"])::before {
+  scale: 1;
 }
 
 .troubles {
@@ -877,12 +937,13 @@ svg text.edge {
 /* The truth table. */
 .board-truth {
   grid-area: truth;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-block-size: 0;
   inline-size: fit-content;
   min-inline-size: 240px;
-  max-inline-size: min(360px, 34vw);
+  max-inline-size: min(360px, 34cqi);
   border-inline-start: 1px solid var(--edge);
   background: var(--sheet);
 }
@@ -967,8 +1028,43 @@ svg text.edge {
 }
 
 /* Time. */
+/* The edge of a panel. It is wider for the pointer than for the eye. */
+.splitter {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+  outline: none;
+}
+.splitter[data-side="top"] {
+  inset: -5px 0 auto;
+  block-size: 9px;
+  cursor: row-resize;
+}
+.splitter[data-side="left"] {
+  inset: 0 auto 0 -5px;
+  inline-size: 9px;
+  cursor: col-resize;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto;
+  block-size: 2px;
+  background: var(--ink);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.splitter[data-side="left"]::after {
+  inset: 0 auto 0 4px;
+  block-size: auto;
+  inline-size: 2px;
+}
+.splitter:is(:hover, :active, :focus-visible)::after {
+  opacity: 1;
+}
 .below {
   grid-area: below;
+  position: relative;
   min-inline-size: 0;
   border-block-start: 1px solid var(--edge);
 }
@@ -1000,17 +1096,13 @@ svg text.edge {
   background: var(--hover);
 }
 .clock .run {
-  min-inline-size: 84px;
-  padding-inline: 12px;
-  background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--edge);
   font-weight: 500;
 }
-.clock .run[aria-pressed="true"],
-.clock .run[aria-pressed="true"]:hover {
-  background: var(--ink);
-  box-shadow: none;
-  color: var(--sheet);
+.clock .run .icon-line {
+  color: var(--ink);
+}
+.clock .run[aria-pressed="true"] {
+  color: var(--ink);
 }
 .moment {
   display: flex;

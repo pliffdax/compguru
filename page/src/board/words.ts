@@ -26,27 +26,31 @@ export const texts = {
   zoomIn: ["Zoom in", "Збільшити"],
   zoomOut: ["Zoom out", "Зменшити"],
   openAfdk: ["Open AFDK file…", "Відкрити файл AFDK…"],
+  saveAfdkFor: ["To go on with it in AFDK", "Щоб працювати далі в AFDK"],
   saveAfdk: ["Save for AFDK…", "Зберегти для AFDK…"],
   empty: [
-    "Take an element from the list and put it here. Pull lines from its legs.",
+    "Take an element from the list and put it here. Pull lines from its pins.",
     "Візьміть елемент зі списку й поставте сюди. Лінії тягніть від виводів.",
   ],
   placing: ["Chosen element", "Вибраний елемент"],
-  more: ["Shift puts one more", "Shift\u00a0– поставити ще"],
+  more: [
+    "Click to put more, Esc to finish",
+    "Клацайте, щоб ставити ще. Esc\u00a0– готово",
+  ],
   naming: [
-    "Click a leg or a line to name its signal",
+    "Click a pin or a line to name its signal",
     "Натисніть вивід або лінію, щоб назвати сигнал",
   ],
   namingMore: [
-    "Click the next leg, or Esc",
+    "Click the next pin, or Esc",
     "Натисніть наступний вивід або Esc",
   ],
   joining: [
-    "Finish at a leg or a line, Esc drops it",
+    "Finish at a pin or a line, Esc drops it",
     "Закінчіть на виводі чи лінії, Esc скасує",
   ],
   goThere: [
-    "Go to a leg, a line or an element with the arrows",
+    "Go to a pin, a line or an element with the arrows",
     "Стрілками перейдіть до виводу, лінії або елемента",
   ],
   enterBegins: ["Enter begins a line", "Enter\u00a0– почати лінію"],
@@ -69,7 +73,7 @@ export const texts = {
   chosenSignals: ["Signals chosen", "Вибрано сигналів"],
   remove: ["Delete", "Видалити"],
   name: ["Signal", "Сигнал"],
-  nameHint: ["for example, x1", "наприклад, x1"],
+  nameHint: ["name", "ім’я"],
   inverted: ["inversion", "інверсія"],
   delays: ["delays", "затримки"],
   waves: ["Clock signal", "Синхросигнал"],
@@ -104,6 +108,10 @@ export const texts = {
     "Чекати на всі елементи після зміни",
   ],
   modelling: ["Simulation…", "Моделювання…"],
+  modellingFor: [
+    "Spread of delays and load of outputs",
+    "Розкид затримок і навантаження виходів",
+  ],
   modellingTitle: ["Simulation", "Моделювання"],
   spread: ["Spread of delays, ± %", "Розкид затримок, ± %"],
   spreadHint: [
@@ -122,6 +130,14 @@ export const texts = {
   inTable: ["Signals in the table", "Сигнали в таблиці"],
   time: ["Time", "Час"],
   moment: ["Moment", "Момент часу"],
+  pullDiagram: [
+    "Pull to make the diagram higher or lower",
+    "Потягніть, щоб змінити висоту діаграми",
+  ],
+  pullTable: [
+    "Pull to make the table wider or narrower",
+    "Потягніть, щоб змінити ширину таблиці",
+  ],
   noSignals: [
     "Name the inputs and outputs, and their signals will be here.",
     "Підпишіть входи й виходи, і тут з’являться їхні сигнали.",
@@ -156,7 +172,7 @@ export const texts = {
   done: ["Done", "Готово"],
   cancel: ["Cancel", "Скасувати"],
   drawing: ["Drawing", "Схема"],
-  legs: ["Legs", "Виводи"],
+  legs: ["Pins", "Виводи"],
   lacking: ["AFDK does not have these elements", "В AFDK немає цих елементів"],
   bySplit: ["Put together from standard ones", "Скласти зі стандартних"],
   bySplitHint: [
