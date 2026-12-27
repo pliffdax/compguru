@@ -15,6 +15,7 @@ import { copyTable } from "../lib/copy";
 import { Symbol } from "../lib/Symbol";
 import { CopyTool } from "../lib/Tools";
 import { tooLarge, type TruthTable } from "./run";
+import { Splitter } from "./Splitter";
 import { texts, troubleOf } from "./words";
 
 /**
@@ -29,6 +30,8 @@ export function Truth({
   onSignals,
   onApart,
   onClose,
+  wide,
+  onWide,
 }: {
   table: TruthTable | null;
   /** The values of the inputs in the order of the table. */
@@ -40,9 +43,13 @@ export function Truth({
   /** Neither of them in a window of its own. */
   onApart?: () => void;
   onClose?: () => void;
+  /** The width that the person has pulled it to. */
+  wide?: number;
+  onWide?: (wide: number | undefined) => void;
 }) {
   const { t } = useSpeech();
   const title = useId();
+  const aside = useRef<HTMLElement>(null);
   const drawn = useRef<HTMLTableElement>(null);
   const { inputs = [], outputs = [], rows = [], problems = [] } = table ?? {};
   const large = problems.find((p) => p.code === tooLarge);
@@ -106,7 +113,22 @@ export function Truth({
       </Scroll>
     );
   return (
-    <aside className="board-truth" aria-labelledby={title}>
+    <aside
+      ref={aside}
+      className="board-truth"
+      aria-labelledby={title}
+      style={wide ? { inlineSize: wide, maxInlineSize: "70cqi" } : undefined}
+    >
+      {onWide && (
+        <Splitter
+          of={aside}
+          side="left"
+          name={t(texts.pullTable)}
+          least={240}
+          spare={320}
+          onSize={onWide}
+        />
+      )}
       <header>
         <h2 id={title}>{t(texts.truth)}</h2>
         {onApart && (

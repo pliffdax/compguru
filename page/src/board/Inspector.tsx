@@ -11,6 +11,7 @@ import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
 import { flip, namesAt, rename } from "./doc";
 import { keyOf, known, titleOf, whole } from "./families";
+import type { Place } from "./Desk";
 import { resized } from "./parts";
 import { neat, type Run } from "./run";
 import {
@@ -24,7 +25,9 @@ import {
   type Board,
   type Choice,
   type Item,
+  type Name,
   type Parts,
+  type Point,
   type Setting,
   type Shape,
 } from "./sheet";
@@ -43,7 +46,7 @@ export function Inspector({
   parts,
   chosen,
   run,
-  naming,
+  place,
   onChange,
   onRemove,
   onDone,
@@ -52,8 +55,7 @@ export function Inspector({
   parts: Parts;
   chosen: Choice;
   run: Run | null;
-  /** The next click names one more signal. */
-  naming: boolean;
+  place: Place;
   onChange: (next: Board, chosen?: Choice) => void;
   onRemove: () => void;
   /** The name is typed. With `stop` the person wants no more of them. */
@@ -89,11 +91,13 @@ export function Inspector({
           : undefined;
   if (at) {
     const [is] = namesAt(board, parts, at);
+    const { name, shift }: Partial<Name> =
+      is === undefined ? { shift: [0, -1] } : board.names[is];
     return (
-      <Bar name={t(texts.chosen)}>
+      <Here name={t(texts.chosen)} {...{ at, shift, place }}>
         <SignalName
           key={`${at}`}
-          value={is === undefined ? "" : board.names[is].name}
+          value={name ?? ""}
           onChange={(to) => {
             const next = rename(board, parts, at, to);
             if (!to && n !== undefined) onChange(next, nothing);
@@ -101,9 +105,8 @@ export function Inspector({
           }}
           onDone={onDone}
         />
-        {naming && <small>{t(texts.namingMore)}</small>}
         {drop}
-      </Bar>
+      </Here>
     );
   }
   if (!item)
@@ -128,6 +131,42 @@ export function Inspector({
     >
       {drop}
     </Element>
+  );
+}
+
+/**
+ * Over the name of a signal on the sheet, as large as the sheet shows it. The
+ * side of the drawing keeps the digit, so all else goes to the other one.
+ */
+function Here({
+  name,
+  at: [x, y],
+  shift: [right, down] = [0, 0],
+  place,
+  children,
+}: {
+  name: string;
+  at: Point;
+  shift?: Point;
+  place: Place;
+  children: ReactNode;
+}) {
+  const side = down === 0 ? Math.sign(right) : 0;
+  const at = place(side ? [x, y] : [x + right, y + down]);
+  return (
+    <div
+      className="placing here"
+      role="group"
+      aria-label={name}
+      data-side={side}
+      style={{
+        insetInlineStart: at.x + side * 21 * at.zoom,
+        insetBlockStart: at.y,
+        fontSize: Math.max(12.5, 12.5 * at.zoom),
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -233,27 +272,29 @@ function SignalName({
     if (to !== value) onChange(to);
   };
   return (
-    <label className="bar-part">
-      {t(texts.name)}
-      <input
-        value={typed}
-        maxLength={40}
-        placeholder={t(texts.nameHint)}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" && e.key !== "Escape") return;
-          // The focus goes to the sheet then, and that saves the name.
-          const stop = e.key === "Escape";
-          if (stop) flushSync(() => setTyped(value));
-          e.preventDefault();
-          e.stopPropagation();
-          onDone(stop);
-        }}
-      />
-    </label>
+    <input
+      aria-label={t(texts.name)}
+      value={typed}
+      style={{
+        inlineSize: `${Math.max(value ? 1 : 3, typed.length) * 1.15 + 0.5}ch`,
+      }}
+      data-empty={!value || undefined}
+      maxLength={40}
+      placeholder={t(texts.nameHint)}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => setTyped(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== "Escape") return;
+        // The focus goes to the sheet then, and that saves the name.
+        const stop = e.key === "Escape";
+        if (stop) flushSync(() => setTyped(value));
+        e.preventDefault();
+        e.stopPropagation();
+        onDone(stop);
+      }}
+    />
   );
 }
 

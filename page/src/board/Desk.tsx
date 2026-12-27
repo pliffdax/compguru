@@ -54,10 +54,15 @@ import { clear, look, type View } from "./sight";
 import { texts } from "./words";
 
 /**
- * What the next click puts on the sheet. After the first name (`more`) a click
- * on another leg or line names it as well, and any other one is as usual.
+ * What the next click puts on the sheet. It stays in the hand after the first
+ * time (`more`): a name for another leg or line, an element for a free place.
+ * Any other click is as usual then and ends it.
  */
-export type Tool = { as: "part"; key: string } | { as: "name"; more?: boolean };
+export type Tool =
+  { as: "part"; key: string; more?: boolean } | { as: "name"; more?: boolean };
+
+/** From cells of the sheet to pixels from its corner, and the zoom. */
+export type Place = (at: Point) => { x: number; y: number; zoom: number };
 
 /** So much of the sheet is under the bar of what is chosen. */
 export const barRoom = 60;
@@ -115,9 +120,10 @@ export function Desk({
   onInside: (element: number) => void;
   /**
    * The bar and the card of what is chosen. They stand over the sheet, and
-   * here they have taken their places before it looks what they hide.
+   * here they have taken their places before it looks what they hide. A name
+   * is written at its own point: `place` tells where that is on the screen.
    */
-  children?: ReactNode;
+  children?: (place: Place) => ReactNode;
 }) {
   const { t } = useSpeech();
   const cells = useId();
@@ -417,7 +423,8 @@ export function Desk({
     if (taken(board, parts, shape.size, at)) return;
     const next = add(board, parts, tool.key, at);
     onChange(next.board, next.chosen);
-    if (!more) onTool(null);
+    onTool(more ? { ...tool, more } : null);
+    setPointer(null);
   };
   const finish = (a: Point, b: Point) => {
     setDrag(null);
@@ -441,10 +448,12 @@ export function Desk({
     }
     if (e.button !== 0) return;
     if (taking?.as === "part") {
-      putAt(p, e.shiftKey);
-      return;
-    }
-    if (taking) {
+      if (!taking.more || !(hit(p) || digitAt(e))) {
+        putAt(p, true);
+        return;
+      }
+      onTool(null);
+    } else if (taking) {
       const at = aim(p);
       if (at) nameAt(at);
       return;
@@ -514,7 +523,8 @@ export function Desk({
     mouse.current = now;
     onKeyed(false);
     if (taking) {
-      const now = taking.as === "part" ? corner(p) : aim(p);
+      const usual = taking.as === "part" && taking.more && hit(p);
+      const now = usual ? null : taking.as === "part" ? corner(p) : aim(p);
       if (!pointer || !now || !same(pointer, now)) setPointer(now);
       return;
     }
@@ -770,6 +780,8 @@ export function Desk({
   // Squares that would be too small to see are drawn as larger ones.
   let step = cell * view.zoom;
   while (step < 11) step *= 2;
+  /** What the frame has caught so far is already seen as chosen. */
+  const marked = drag?.as === "box" ? both(drag.with, inBox(drag)) : chosen;
   /** What is at the cursor, and what the next click or Enter would name. */
   const there = spot && hit(spot);
   const aimed =
@@ -786,7 +798,9 @@ export function Desk({
     : wire
       ? texts.joining
       : count(chosen)
-        ? null
+        ? tool?.as === "name"
+          ? texts.namingMore
+          : null
         : tool?.as === "name"
           ? texts.naming
           : !pressed &&
@@ -845,12 +859,12 @@ export function Desk({
             data-view
             transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}
           >
-            {!by && chosen.wires.size > 0 && (
+            {!by && marked.wires.size > 0 && (
               <path
                 data-screen
                 className="band"
                 d={shown.wires
-                  .filter((_, i) => chosen.wires.has(i))
+                  .filter((_, i) => marked.wires.has(i))
                   .map(stroke)
                   .join("")}
               />
@@ -882,7 +896,7 @@ export function Desk({
                 inverted={e.inverted}
                 joined
                 label={titleOf(e.part)}
-                chosen={chosen.elements.has(i)}
+                chosen={marked.elements.has(i)}
                 onFocus={reach}
               />
             ))}
@@ -895,7 +909,7 @@ export function Desk({
                   name={n}
                   value={signal?.value}
                   input={signal?.input === true}
-                  chosen={chosen.names.has(i)}
+                  chosen={marked.names.has(i)}
                   title={t(texts.help)}
                   onPress={onPress}
                   onFocus={reachName}
@@ -1007,7 +1021,11 @@ export function Desk({
           </button>
         </div>
       </div>
-      {children}
+      {children?.(([x, y]) => ({
+        x: view.x + x * cell * view.zoom,
+        y: view.y + y * cell * view.zoom,
+        zoom: view.zoom,
+      }))}
     </>
   );
 }

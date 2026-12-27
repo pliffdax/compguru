@@ -200,7 +200,9 @@ export function Shown({
       >
         <ul>
           <Item onClick={() => setAsking("name")}>{t(texts.rename)}</Item>
-          <Item onClick={askLegs}>{t(texts.legs)}</Item>
+          <Item hint={t(texts.legsFor)} onClick={askLegs}>
+            {t(texts.legs)}
+          </Item>
           <Item onClick={() => ways.add(board, `${name} (${t(texts.copyOf)})`)}>
             {t(texts.duplicate)}
           </Item>

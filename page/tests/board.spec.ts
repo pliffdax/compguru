@@ -59,6 +59,8 @@ const put = async (page: Page, x: number, y: number) => {
   await page.mouse.move(p.x, p.y);
   await expect(page.locator(".sheet [data-ghost] .title")).not.toHaveText("…");
   await page.mouse.click(p.x, p.y);
+  // The hand goes on with it until the person has enough.
+  await page.keyboard.press("Escape");
   await expect(page.locator(".sheet [data-ghost]")).toHaveCount(0);
 };
 const live = (page: Page, name: string) =>
@@ -1228,4 +1230,110 @@ test("a circuit is tried with other delays and a limit", async ({ page }) => {
     .toMatchObject({ spread: 20, chance: 1, load: 1 });
   await expect(page.getByRole("button", { name: "±20 %" })).toBeVisible();
   await expect(page.locator(".troubles")).toHaveCount(0);
+});
+
+test("one element is put again and again until Esc", async ({ page }) => {
+  await wipe(page);
+  await pick(page, "І");
+  const all = page.locator(".sheet [data-element]");
+  for (const [i, [x, y]] of [
+    [6, 3],
+    [6, 9],
+    [18, 6],
+  ].entries()) {
+    // prettier-ignore
+    await click(page, x, y);
+    await expect(all).toHaveCount(i + 1);
+  }
+  await expect(page.getByRole("button", { name: "І", exact: true })).toHaveAttribute("aria-pressed", "true"); // prettier-ignore
+  // Enter ends it too. The last one stays chosen, and a click puts no more.
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sheet .part[data-chosen]")).toHaveCount(1);
+  await expect(page.locator(".placing .chips button")).toHaveCount(3);
+  await click(page, 18, 13);
+  await expect(all).toHaveCount(3);
+
+  // A pull from a leg is a line, although the hand still has the element.
+  await pick(page, "НЕ");
+  await click(page, 26, 12);
+  await expect(all).toHaveCount(4);
+  const [a, , c] = (await stored(page)).elements;
+  await pull(page, [a.at[0] + 6, a.at[1] + 1], [c.at[0] - 1, c.at[1] + 1]);
+  await expect(all).toHaveCount(4);
+  await expect.poll(async () => (await stored(page)).wires.length).toBeGreaterThan(0); // prettier-ignore
+});
+
+test("the bin of a signal is never over its name", async ({ page }) => {
+  // At both sides of a drawing and in the middle over a line.
+  const [{ at }] = (await stored(page)).elements;
+  await pick(page, "Вхід або вихід");
+  await click(page, at[0] + 6, at[1] + 1);
+  await page.keyboard.type("g");
+  await page.keyboard.press("Enter");
+  for (const name of ["a", "f", "g"]) {
+    await page.keyboard.press("Escape");
+    const tag = page.locator(".sheet .name").filter({ hasText: name }).first();
+    await tag.click();
+    const bin = page.locator(".placing").getByRole("button", { name: "Видалити" }); // prettier-ignore
+    const [t, b] = [await tag.boundingBox(), await bin.boundingBox()];
+    if (!t || !b) throw new Error("not there");
+    expect(b.x >= t.x + t.width || b.x + b.width <= t.x, name).toBe(true);
+  }
+});
+
+test("what the frame has caught is seen before it is let go", async ({
+  page,
+}) => {
+  const chosen = page.locator(".sheet .part[data-chosen]");
+  const boxes = await page.locator(".sheet [data-element]").evaluateAll((all) =>
+    all.map((e) => {
+      const { left, top, right, bottom } = e.getBoundingClientRect();
+      return [left, top, right, bottom];
+    }),
+  );
+  const edge = (k: number, of: (...n: number[]) => number) => of(...boxes.map((b) => b[k])); // prettier-ignore
+  await page.mouse.move(edge(2, Math.max) + 8, edge(3, Math.max) + 8);
+  await page.mouse.down();
+  await expect(chosen).toHaveCount(0);
+  await page.mouse.move(edge(0, Math.min) - 4, edge(1, Math.min) - 4, { steps: 3 }); // prettier-ignore
+  await expect(chosen).toHaveCount(boxes.length);
+  await page.mouse.up();
+  await expect(page.locator(".placing")).toContainText(`Вибрано елементів: ${boxes.length}`); // prettier-ignore
+});
+
+test("the diagram and the table are pulled to another size", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click();
+  for (const [edge, of, side, by] of [
+    [
+      "Потягніть, щоб змінити висоту діаграми",
+      ".below-body",
+      "height",
+      [0, -90],
+    ],
+    [
+      "Потягніть, щоб змінити ширину таблиці",
+      ".board-truth",
+      "width",
+      [-90, 0],
+    ],
+  ] as const) {
+    const panel = page.locator(of);
+    const size = async () => Math.round((await panel.boundingBox())?.[side] ?? 0); // prettier-ignore
+    await still(page);
+    const before = await size();
+    const box = await page.getByRole("separator", { name: edge }).boundingBox();
+    if (!box) throw new Error("no edge");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by[0], y + by[1], { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(size).toBe(before + 90);
+    await page.reload();
+    await expect.poll(size).toBe(before + 90);
+    await page.getByRole("separator", { name: edge }).dblclick();
+    await expect.poll(size).toBe(before);
+  }
 });

@@ -57,15 +57,16 @@
 .rail .icon:hover {
   color: var(--graphite);
 }
+/* Lines that go to the sheet, as on the start screen: the circuit that is open
+   is 1. */
 .circuits {
-  padding: 4px 8px 12px;
-  border-block-end: 1px solid var(--edge);
+  padding: 4px 0 0 16px;
 
   h2 {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-inline-start: 8px;
+    padding-inline-end: 8px;
     color: var(--pale);
     font-size: 13px;
     font-weight: 400;
@@ -76,26 +77,51 @@
     scrollbar-width: thin;
   }
   li {
+    position: relative;
     display: flex;
-    border-radius: 6px;
-  }
-  li:hover,
-  li:focus-within {
-    background: var(--hover);
+    padding-inline-end: 8px;
+    border-block-end: 1px solid var(--edge);
   }
   li > :first-child {
     flex: 1;
     min-inline-size: 0;
-    block-size: 32px;
-    padding-inline: 8px;
-    border-radius: 6px;
+    block-size: 36px;
     overflow: hidden;
+    color: var(--pale);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  li > :first-child:is(:hover, [aria-current]) {
+    color: var(--graphite);
+  }
+  /* Over the thin line, from the name to the sheet. */
+  li::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 2.5px;
+    background: var(--ink);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  li:has([aria-current="page"])::after {
+    transform: none;
+  }
+  /* In the other half. */
+  li:has([aria-current="true"]) {
+    border-color: var(--graphite);
+  }
   [aria-current="page"] {
-    background: var(--pick);
     font-weight: 500;
+  }
+  li > :focus-visible {
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .circuits li::after {
+    transition: none;
   }
 }
 .put {
@@ -188,7 +214,8 @@
     background: var(--sheet);
     color: var(--graphite);
   }
-  button {
+  /* Not those of the menu that opens from here. */
+  > span button {
     padding: 4px 4px 4px 14px;
   }
   .close {

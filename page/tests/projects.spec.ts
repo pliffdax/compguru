@@ -115,7 +115,7 @@ test("a repaired element is repaired in the circuit beside it", async ({
 
 test("lines stay on their legs when the legs change", async ({ page }) => {
   await nested(page);
-  await menu(page, 0, "Виводи…");
+  await menu(page, 0, "Входи й виходи…");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "a: нижче" }).click();
   await dialog.getByRole("button", { name: "Готово" }).click();
@@ -134,7 +134,7 @@ test("lines stay on their legs when the legs change", async ({ page }) => {
 
 test("a circuit is renamed, and one that is in use stays", async ({ page }) => {
   await nested(page);
-  await menu(page, 0, "Перейменувати…");
+  await menu(page, 0, "Перейменувати схему…");
   await page.getByRole("textbox", { name: "Назва" }).fill("Вентиль");
   await page.keyboard.press("Enter");
   await expect(page.locator(".circuits li").first()).toHaveText("Вентиль");
