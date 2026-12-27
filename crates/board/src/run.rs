@@ -324,6 +324,12 @@ fn started(ready: &Ready<'_>, stop: Stop<'_>) -> Result<Sim, Stopped> {
         }
     };
     let mut sim = ready.start();
+    // It comes to rest with ones at every input first, as in AFDK. A register
+    // whose reset and clock come from the first press would take the data of
+    // no circuit otherwise.
+    if !begin(&mut sim, stop)? {
+        sim = ready.start();
+    }
     press(&mut sim, true);
     if !begin(&mut sim, stop)? {
         // A circuit that swings by itself does it from the very start.

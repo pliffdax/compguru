@@ -132,15 +132,90 @@ fn a_reset_that_leaves_with_the_clock_still_holds() {
                 name("f", 30 + end, right("Q1")),
             ],
             presses: vec![Press {
-                at: 0.0,
+                at: 10.0,
                 signal: "clear".into(),
                 value: false,
             }],
-            time: 20.0,
+            time: 30.0,
             ..Default::default()
         };
         let run = run::run(&board, &|| false).unwrap();
         let value = |n: &str| run.signals.iter().find(|s| s.name == n).unwrap().value;
         assert_eq!([value("r"), value("w"), value("f")], ['0'; 3], "{reset}");
+    }
+}
+
+/// Nothing has happened yet: a clock that is 1 from the start is no edge. AFDK
+/// starts every register with ones.
+#[test]
+fn a_register_starts_with_ones() {
+    let shape = &library::by_key("register8").unwrap().element.shape;
+    let leg = shape.right.iter().find(|l| l.label == "Q1").unwrap();
+    let board = Board {
+        elements: vec![Item {
+            part: "register8".into(),
+            ..Default::default()
+        }],
+        names: vec![Name {
+            name: "q".into(),
+            at: [shape.size[0] + 1, i32::from(leg.row)],
+            ..Default::default()
+        }],
+        time: 5.0,
+        ..Default::default()
+    };
+    assert_eq!(changes(&board, "q"), [(0.0, '1')]);
+}
+
+/// A zero is at `d`, late but long before the clock comes, also when the clock comes at
+/// the very start.
+#[test]
+fn a_press_at_the_start_finds_a_circuit_at_rest() {
+    let shape = &library::by_key("register8").unwrap().element.shape;
+    let leg = |label: &str| shape.left.iter().position(|l| l.label == label).unwrap();
+    let left = |label: &str| i32::from(shape.left[leg(label)].row);
+    let name = |name: &str, x, y| Name {
+        name: name.into(),
+        at: [x, y],
+        ..Default::default()
+    };
+    let right = shape.right.iter().find(|l| l.label == "Q1").unwrap().row;
+    let mut board = Board {
+        elements: vec![
+            Item {
+                part: "register8".into(),
+                at: [0, 30],
+                ..Default::default()
+            },
+            Item {
+                part: "register8".into(),
+                at: [20, 0],
+                inverted: vec![leg("W") + 1],
+                ..Default::default()
+            },
+            Item {
+                part: "inverter".into(),
+                at: [0, 0],
+                ..Default::default()
+            },
+        ],
+        names: vec![
+            name("d", 5, 1),
+            name("d", 19, left("D1")),
+            name("go", -1, 30 + left("R")),
+            name("w", 1 + shape.size[0], 30 + i32::from(right)),
+            name("w", 19, left("W")),
+            name("q", 21 + shape.size[0], i32::from(right)),
+        ],
+        time: 30.0,
+        ..Default::default()
+    };
+    for at in [10.0, 0.0] {
+        board.presses = vec![Press {
+            at,
+            signal: "go".into(),
+            value: false,
+        }];
+        assert_eq!(changes(&board, "q").last().unwrap().1, '0', "{at}");
     }
 }

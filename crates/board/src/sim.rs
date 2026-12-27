@@ -362,6 +362,8 @@ impl<'a> Flat<'_, 'a> {
                     flags: [0, 1, 2, 3, 4, 5].map(|i| flags[i] != 0),
                     width,
                     value: ones(width),
+                    // What is 1 from the start has not become 1.
+                    ready: true,
                     ..Default::default()
                 };
                 (Kind::Register(counter), pins, time(d))

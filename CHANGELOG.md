@@ -7,7 +7,9 @@
 - A circuit out of AFDK starts with ones at its inputs, as it does there. Before, a memory switched
   on by such an input stayed off.
 - AFDK shows every signal of our circuit in its table and diagram at once.
-- A register whose reset leaves at the moment of the clock keeps the reset, as in AFDK.
+- Registers work as in AFDK in three more cases: they start with ones, a reset that leaves at the
+  moment of the clock still holds, and an input pressed at t = 0 finds a circuit at rest. Eleven
+  microprogram units were run in both programs, and every leg was equal.
 
 ## 0.0.1 (27 December 2026)
 
