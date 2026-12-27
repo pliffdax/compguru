@@ -3,6 +3,7 @@
 ## Unreleased: 0.0.3
 
 - A circuit that you moved or enlarged is found so when you come back to it.
+- The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
 
 ## 0.0.2 (28 December 2026)

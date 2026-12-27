@@ -5,6 +5,7 @@ import { core, type Overview } from "./core";
 import { Looks } from "./Looks";
 import { Mark } from "./Mark";
 import type { Recent, Shell } from "./shell";
+import { Version } from "./Version";
 import { texts } from "./words";
 
 /** What a window shows while it has no project. */
@@ -120,6 +121,7 @@ export function Start({
           </section>
         )}
         <Looks settings={settings} onSettings={onSettings} />
+        <Version shell={shell} />
       </div>
       <Mark />
     </main>

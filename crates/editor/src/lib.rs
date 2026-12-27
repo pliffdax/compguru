@@ -2,6 +2,7 @@
 
 mod examples;
 mod files;
+mod newer;
 mod parts;
 mod store;
 
@@ -140,6 +141,8 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "project" => text(&store.overview(id)?),
         "project_new" => text(&store.create(&a.name, &a.names.concat())?),
         "examples" => text(&examples::list(&a.language)),
+        // `names` are the names of the releases.
+        "newer" => text(&newer::newer(&a.names)),
         "example" => text(&store.begin(examples::project(&a.name, &a.language)?)?),
         "project_take" => text(&store.take(&files::bytes(&a.data)?)?),
         "project_bytes" => text(&files::text(&store.bytes(id)?)),

@@ -37,6 +37,8 @@ export interface Shell extends Host {
   ): Promise<void>;
   /** Closes the window without a question. */
   leave(): Promise<void>;
+  /** Shows the page with the files of every release. */
+  downloads(): Promise<void>;
   /** Asks a question with two answers. */
   ask(question: string, yes: string, no: string): Promise<boolean>;
 }
