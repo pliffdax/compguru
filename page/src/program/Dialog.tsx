@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useSpeech } from "../board";
+import { useModal, useSpeech } from "../board";
 import { texts } from "./words";
 
 /** A window over the page. It closes with Esc as well. */
@@ -17,10 +17,7 @@ export function Dialog({
 }) {
   const { t } = useSpeech();
   const heading = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  const dialog = useModal();
   return (
     <dialog
       ref={dialog}

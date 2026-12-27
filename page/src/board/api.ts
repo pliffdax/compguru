@@ -1,6 +1,6 @@
 import { base64 } from "../lib/base64";
 import { program } from "../lib/host";
-import type { Run, TruthTable } from "./run";
+import type { Run, Tact, TruthTable } from "./run";
 import type { Board, Own, Part, Setting } from "./sheet";
 
 /** A circuit as files for AFDK, their bytes in base64. */
@@ -43,6 +43,9 @@ export const api = {
   /** Runs on until all elements have reacted if it has to `settle`. */
   run: (project: number, board: Board, settle: boolean, signal?: AbortSignal) =>
     call<Run>("board", { project, board, settle }, signal),
+  /** One tact of a generator, from the moment of the board on. */
+  tact: (project: number, board: Board, generator: number) =>
+    call<Tact>("board_tact", { project, board, generator }),
   table: (project: number, board: Board, signal?: AbortSignal) =>
     call<TruthTable>("board_table", { project, board }, signal),
   signals: (project: number, board: Board) =>

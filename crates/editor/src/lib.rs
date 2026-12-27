@@ -1,5 +1,6 @@
 //! The commands of the editor: a name and a JSON body, answered with JSON.
 
+mod examples;
 mod files;
 mod parts;
 mod store;
@@ -30,6 +31,15 @@ struct Drawn {
     /// Goes on until nothing but generators changes the signals.
     #[serde(default)]
     settle: bool,
+}
+
+#[derive(Deserialize)]
+struct Ticked {
+    #[serde(default)]
+    project: Option<u32>,
+    board: Board,
+    /// The generator whose tact it is, by its place among the elements.
+    generator: usize,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +83,8 @@ struct About {
     board: Option<Board>,
     names: Vec<String>,
     data: String,
+    /// `en` or `uk`.
+    language: String,
     version: u64,
     force: bool,
 }
@@ -123,6 +135,8 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "projects" => text(&store.list()),
         "project" => text(&store.overview(id)?),
         "project_new" => text(&store.create(&a.name, &a.names.concat())?),
+        "examples" => text(&examples::list(&a.language)),
+        "example" => text(&store.begin(examples::project(&a.name, &a.language)?)?),
         "project_take" => text(&store.take(&files::bytes(&a.data)?)?),
         "project_bytes" => text(&files::text(&store.bytes(id)?)),
         "project_rename" => text(&store.rename(id, None, &a.name)?),
@@ -164,6 +178,16 @@ fn drawing(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) ->
             text(&waited(run(&board, stop))?)
         }
         "_table" => text(&waited(run::table(&drawn()?.0, stop))?),
+        "_tact" => {
+            let Ticked {
+                project,
+                board,
+                generator,
+            } = read(body)?;
+            let board = filled(store, project, board)?;
+            let tact = waited(run::tact(&board, generator, stop))?;
+            text(&tact.ok_or_else(|| Diagnostic::new("generator_stands", ""))?)
+        }
         "_signals" => text(&own::signals(&drawn()?.0)),
         "_library" => {
             let all = library::standard().iter().map(|s| parts::part(s.key));

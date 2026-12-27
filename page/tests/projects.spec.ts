@@ -213,3 +213,35 @@ test("the diagram and the table have windows of their own", async ({
   await page.locator(".placing .chips button").last().click();
   await expect.poll(rows).toBe("1110");
 });
+
+test("an example goes tact by tact", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Автомат", exact: true }).click();
+  await still(page);
+  // It has not been changed by looking at it.
+  await expect(page.locator(".save")).not.toHaveAttribute("data-unsaved");
+  const tacts = page.getByRole("complementary", { name: "Такти" });
+  const rows = tacts.locator("tbody tr");
+  const row = (i: number) => rows.nth(i).locator("td");
+  await page.getByRole("button", { name: "Такт", exact: true }).click();
+  await expect(row(1)).toHaveText(["1", "1", "0", "1", "0"]);
+  await page.locator(".sheet .drawn").focus();
+  await page.keyboard.press("Space");
+  await expect(row(2)).toHaveText(["1", "0", "1", "0", "0"]);
+  await tacts.getByRole("button", { name: "Наступний такт" }).click();
+  await expect(row(3)).toHaveText(["1", "1", "1", "1", "1"]);
+
+  // Another digit instead of the one that was drawn for the next tact.
+  const x = tacts.getByRole("switch", { name: "x", exact: true });
+  await expect(x).toHaveText("1");
+  await x.click();
+  await expect(x).toHaveText("0");
+  // The rows before it stay.
+  await expect(row(3)).toHaveText(["1", "1", "1", "1", "1"]);
+  await page.locator(".sheet .drawn").focus();
+  await page.keyboard.press("Space");
+  await expect(row(4)).toHaveText(["1", "0", "1", "0", "0"]);
+  // The table takes its place, and a circuit without a clock has no tacts.
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click();
+  await expect(tacts).toHaveCount(0);
+});

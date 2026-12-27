@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { useSpeech } from "../lib/language";
+import { useModal } from "../lib/modal";
 import type { Board } from "./sheet";
 import { Stepper } from "./Stepper";
 import { texts } from "./words";
@@ -20,10 +21,7 @@ export function ModelDialog({
 }) {
   const { t } = useSpeech();
   const title = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  const dialog = useModal();
   const number = (key: "spread" | "load", max: number, step?: number) => (
     <div className="setting">
       <span>{t(texts[key])}</span>

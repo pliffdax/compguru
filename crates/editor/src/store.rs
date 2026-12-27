@@ -344,6 +344,11 @@ impl Store {
         self.insert(Open::new(Project::new(name, circuit), None))
     }
 
+    /// One that comes with the program.
+    pub(crate) fn begin(&self, project: Project) -> Result<u32> {
+        self.insert(Open::new(project, None))
+    }
+
     /// A project out of bytes, which has no file on this computer.
     pub fn take(&self, bytes: &[u8]) -> Result<u32> {
         self.insert(Open::new(read(bytes)?, None))

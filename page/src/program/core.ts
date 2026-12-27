@@ -1,4 +1,10 @@
-import { boardOf, program, type Board, type Own } from "../board";
+import {
+  boardOf,
+  program,
+  type Board,
+  type Language,
+  type Own,
+} from "../board";
 
 export interface Listed {
   id: string;
@@ -42,6 +48,11 @@ export const core = {
   create: (name: string, circuit: string) =>
     call<number>("project_new", { name, names: [circuit] }),
   take: (data: string) => call<number>("project_take", { data }),
+  /** Projects that come with the program. */
+  examples: (language: Language) =>
+    call<{ key: string; name: string }[]>("examples", { language }),
+  example: (name: string, language: Language) =>
+    call<number>("example", { name, language }),
   bytes: (project: number) => call<string>("project_bytes", { project }),
   renameProject: (project: number, name: string) =>
     call<null>("project_rename", { project, name }),

@@ -45,6 +45,10 @@ export const texts = {
     "Click the next pin, or Esc",
     "Натисніть наступний вивід або Esc",
   ],
+  legHint: [
+    "Pull a line from here. Two clicks on the pin: inversion",
+    "Звідси тягніть лінію. Двічі клацніть вивід, щоб поставити інверсію",
+  ],
   joining: [
     "Finish at a pin or a line, Esc drops it",
     "Закінчіть на виводі чи лінії, Esc скасує",
@@ -138,6 +142,19 @@ export const texts = {
     "Pull to make the table wider or narrower",
     "Потягніть, щоб змінити ширину таблиці",
   ],
+  tacts: ["Tacts", "Такти"],
+  tact: ["Tact", "Такт"],
+  nextTact: ["Next tact", "Наступний такт"],
+  tactKey: ["One tact on (Space)", "На один такт далі (пробіл)"],
+  tactHint: [
+    "Click a digit in the last row to set an input for the next tact. The values are those at the end of a tact.",
+    "Натисніть цифру в останньому рядку, щоб задати вхід на наступний такт. Значення записано на кінець такту.",
+  ],
+  tactShort: [
+    "The circuit has too little time within a tact, so the values may be wrong. Give the generator longer times.",
+    "За такт схемі бракує часу, тож значення можуть бути хибні. Збільште час генератора.",
+  ],
+  clock: ["The clock", "Тактовий генератор"],
   noSignals: [
     "Name the inputs and outputs, and their signals will be here.",
     "Підпишіть входи й виходи, і тут з’являться їхні сигнали.",

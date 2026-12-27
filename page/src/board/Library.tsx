@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useRef, useMemo, useState } from "react";
 import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
 import type { Tool } from "./Desk";
@@ -17,7 +17,7 @@ export function Library({
   board: Board;
   tool: Tool | null;
   /** `byKeys` when it is taken with the keyboard. */
-  onTool: (tool: Tool, byKeys?: boolean) => void;
+  onTool: (tool: Tool | null, byKeys?: boolean) => void;
 }) {
   const { t } = useSpeech();
   const [wanted, setWanted] = useState("");
@@ -29,6 +29,7 @@ export function Library({
   const current = key ? known(key)?.family : undefined;
   const pick = (next: string, byKeys = false) =>
     onTool({ as: "part", key: next }, byKeys);
+  const drop = () => onTool(null);
   return (
     <div className="library" role="group" aria-label={t(texts.elements)}>
       <label className="find">
@@ -60,7 +61,11 @@ export function Library({
             type="button"
             className="naming"
             aria-pressed={tool?.as === "name"}
-            onClick={(e) => onTool({ as: "name" }, e.detail === 0)}
+            onClick={(e) =>
+              tool?.as === "name"
+                ? drop()
+                : onTool({ as: "name" }, e.detail === 0)
+            }
           >
             <span aria-hidden>x</span>
             {t(texts.signalName)}
@@ -79,6 +84,7 @@ export function Library({
                   name={t(f.name)}
                   current={current === f}
                   onPick={(byKeys) => pick(usual(f), byKeys)}
+                  onDrop={drop}
                 />
               ))}
             </div>
@@ -98,6 +104,7 @@ export function Library({
                   name={titleOf(o.key, board.library, t)}
                   current={key === o.key}
                   onPick={(byKeys) => pick(o.key, byKeys)}
+                  onDrop={drop}
                 />
               ))}
             </div>
@@ -115,6 +122,7 @@ function Tile({
   name,
   current,
   onPick,
+  onDrop,
 }: {
   sign: string;
   not?: boolean;
@@ -123,7 +131,10 @@ function Tile({
   name: string;
   current: boolean;
   onPick: (byKeys: boolean) => void;
+  /** The same element again: the hand is free. */
+  onDrop: () => void;
 }) {
+  const held = useRef(false);
   const rows = (n: number) =>
     Array.from({ length: n }, (_, i) => (22 * (i + 1)) / (n + 1) + 1);
   // Three letters as large as two would touch the frame.
@@ -137,10 +148,17 @@ function Tile({
       data-draggable
       // A press takes the element, so that it can be dragged to the sheet.
       onPointerDown={(e) => {
-        if (e.button === 0 && e.pointerType === "mouse") onPick(false);
+        held.current = current;
+        if (e.button === 0 && e.pointerType === "mouse" && !current)
+          onPick(false);
       }}
       // The keyboard clicks without a number.
-      onClick={(e) => onPick(e.detail === 0)}
+      onClick={(e) => {
+        if (e.detail === 0) onPick(true);
+        else if (!held.current) onPick(false);
+        // Two quick clicks are one that was meant well.
+        else if (e.detail === 1) onDrop();
+      }}
     >
       <svg width="46" height="24" viewBox="0 0 46 24" aria-hidden>
         {rows(legs[0]).map((y) => (

@@ -7,5 +7,6 @@ export { connect, Problem, program, type Host } from "../lib/host";
 export { Speaks, useSpeech } from "../lib/language";
 export { lowered } from "../lib/Symbol";
 export { useNow } from "../lib/now";
+export { useModal } from "../lib/modal";
 export { explain, languages, type Language, type Words } from "../lib/words";
 export { base64 } from "../lib/base64";

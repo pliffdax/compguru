@@ -46,7 +46,8 @@ function Digit({
 
 /**
  * The mark at work on a sheet: the chip is a half adder. What is 1 is copper,
- * as in every circuit of the program.
+ * as in every circuit of the program. Its lines and edges lie on the squares: 16
+ * units here are one of them.
  */
 export function Mark() {
   const { t } = useSpeech();
@@ -58,18 +59,18 @@ export function Mark() {
   return (
     <figure className="working">
       <svg viewBox="0 0 440 320" role="group" aria-label={t(texts.try)}>
-        {line(a, "M78 139H146")}
-        {line(b, "M78 199H146")}
-        {line(s, "M294 139H362")}
-        {line(p, "M294 199H362")}
-        <g className="chip" transform="translate(76 27) scale(6)">
+        {line(a, "M84 160H146")}
+        {line(b, "M84 240H146")}
+        {line(s, "M294 160H356")}
+        {line(p, "M294 240H356")}
+        <g className="chip" transform="translate(69.74 29.4) scale(6.261)">
           <path d="M14.5 15.75H17.743A0.6 0.6 0 0 1 18.312 16.159A6 6 0 0 0 29.688 16.159A0.6 0.6 0 0 1 30.257 15.75H33.5A2 2 0 0 1 35.5 17.75V36.75A2 2 0 0 1 33.5 38.75H14.5A2 2 0 0 1 12.5 36.75V17.75A2 2 0 0 1 14.5 15.75Z" />
           <circle cx="24" cy="14.25" r="5" />
         </g>
-        <Digit x={62} y={139} name="a" on={a} onPress={() => set([!a, b])} />
-        <Digit x={62} y={199} name="b" on={b} onPress={() => set([a, !b])} />
-        <Digit x={378} y={139} name="s" on={s} />
-        <Digit x={378} y={199} name="p" on={p} />
+        <Digit x={68} y={160} name="a" on={a} onPress={() => set([!a, b])} />
+        <Digit x={68} y={240} name="b" on={b} onPress={() => set([a, !b])} />
+        <Digit x={372} y={160} name="s" on={s} />
+        <Digit x={372} y={240} name="p" on={p} />
       </svg>
       <figcaption>{t(texts.try)}</figcaption>
     </figure>

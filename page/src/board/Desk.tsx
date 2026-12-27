@@ -601,7 +601,7 @@ export function Desk({
     });
   };
   const twice = (e: MouseEvent) => {
-    if (tool) return;
+    if (tool && !goesOn) return;
     // The sheet has the pointer since the press, so it is the target.
     const over = document.elementFromPoint(e.clientX, e.clientY);
     if (over?.closest("[data-name]")) {
@@ -615,6 +615,7 @@ export function Desk({
     }
     if (found?.as !== "end" || !found.leg) return;
     setDrag(null);
+    if (tool) onTool(null);
     const [i, k] = found.leg;
     onChange(flip(board, i, k + 1), choice({ elements: [i] }));
   };
@@ -803,12 +804,14 @@ export function Desk({
           : null
         : tool?.as === "name"
           ? texts.naming
-          : !pressed &&
-              !tool &&
-              !drag &&
-              [...signals.values()].some((s) => s.input)
-            ? texts.help
-            : null;
+          : hover && !drag && !tool
+            ? texts.legHint
+            : !pressed &&
+                !tool &&
+                !drag &&
+                [...signals.values()].some((s) => s.input)
+              ? texts.help
+              : null;
   return (
     <>
       <div ref={box} className="sheet" onKeyDown={keys}>

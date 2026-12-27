@@ -199,8 +199,9 @@ pub struct Sim {
     roots: Vec<(usize, bool)>,
     drivers: Vec<Driver>,
     queue: BinaryHeap<Reverse<Event>>,
-    /// Events that are not of generators.
+    /// Events that are not of generators, and which of them are a person's.
     waiting: usize,
+    pressed: usize,
     order: u64,
     pub time: f64,
     pub events: usize,
@@ -561,6 +562,7 @@ impl Sim {
             drivers,
             queue: BinaryHeap::new(),
             waiting: 0,
+            pressed: 0,
             order: 0,
             time: 0.0,
             events: 0,
@@ -669,6 +671,7 @@ impl Sim {
     pub fn press(&mut self, line: usize, value: bool, time: f64) {
         let (root, opposite) = self.roots[line];
         self.waiting += 1;
+        self.pressed += 1;
         self.push(Event {
             time: time.max(self.time),
             order: 0,
@@ -730,6 +733,20 @@ impl Sim {
         self.queue.peek().map(|e| e.0.time)
     }
 
+    /// The next three changes of the first output of a generator on the sheet.
+    /// Nothing if it is no generator, or one that stands still.
+    pub fn beats(&self, element: usize) -> Option<[f64; 3]> {
+        let leaf = (*self.direct.get(element)?)?;
+        let Kind::Generator(waves) = &self.leaves[leaf].kind else {
+            return None;
+        };
+        let [low, high, _] = *waves.first()?;
+        let mut events = self.queue.iter().map(|e| &e.0);
+        let next = events.find(|e| e.leaf == leaf && e.slot == 0)?;
+        let after = if next.value != 0 { high } else { low };
+        Some([next.time, next.time + after, next.time + low + high])
+    }
+
     /// Nothing will change without a generator or a person.
     pub fn quiet(&self) -> bool {
         self.waiting == 0
@@ -752,6 +769,16 @@ impl Sim {
             self.step();
         }
         Ok(self.quiet())
+    }
+
+    /// Goes on until all elements have answered, whatever a person has drawn
+    /// for later, and says whether that has happened.
+    pub fn calm(&mut self, until: f64, bounds: &Bounds<'_>) -> Result<bool, Halt> {
+        while self.waiting > self.pressed && self.next().is_some_and(|t| t <= until) {
+            self.may(bounds)?;
+            self.step();
+        }
+        Ok(self.waiting == self.pressed)
     }
 
     fn may(&mut self, bounds: &Bounds<'_>) -> Result<(), Halt> {
@@ -786,6 +813,7 @@ impl Sim {
             self.events += 1;
             if e.leaf == usize::MAX {
                 self.waiting -= 1;
+                self.pressed -= 1;
                 let line = &mut self.lines[e.slot];
                 if line.drivers.is_empty() && line.value != (e.value != 0) {
                     line.value = e.value != 0;

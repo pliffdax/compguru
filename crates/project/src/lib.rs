@@ -6,7 +6,7 @@ mod project;
 mod standard;
 
 pub use circuit::{Circuit, HERE, InputSet, Leg, MOST_LEGS};
-pub use file::{EXTENSION, read, read_folder, write, write_folder};
+pub use file::{EXTENSION, read, read_files, read_folder, write, write_folder};
 pub use project::Project;
 pub use standard::{Sizes, key_of, name_of};
 

@@ -267,6 +267,9 @@ function Window({
         onNew={create}
         onOpen={open}
         onEnter={enter}
+        onExample={(key) =>
+          void core.example(key, settings.language).then(enter, fail)
+        }
       />
     );
   if (!now) return null;

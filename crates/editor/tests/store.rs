@@ -1,6 +1,7 @@
 //! Projects that are open: who owns them, and what is never lost.
 use compguru_board::doc::{Board, Item, Name, Press};
 use compguru_editor::Store;
+use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 struct Folder(PathBuf);
@@ -252,4 +253,39 @@ fn a_window_hears_of_a_change_in_another_one() {
     });
     store.change(id, &circuit, 0, gate("and2")).unwrap();
     assert!(waiting.join().unwrap() > seen);
+}
+
+/// Everything that comes with the program opens, works and is not changed by
+/// that, whatever the language is.
+#[test]
+fn the_examples_open_and_work() {
+    let store = Store::default();
+    let call = |command: &str, body: Value| -> Value {
+        let done = compguru_editor::ask(&store, command, &body.to_string(), &|| false);
+        serde_json::from_str(&done.unwrap_or_else(|e| panic!("{command}: {e:?}"))).unwrap()
+    };
+    for language in ["en", "uk"] {
+        let all = call("examples", json!({"language": language}));
+        assert_eq!(all.as_array().unwrap().len(), 4);
+        for example in all.as_array().unwrap() {
+            let id = call(
+                "example",
+                json!({"name": example["key"], "language": language}),
+            );
+            let project = call("project", json!({"project": id}));
+            assert_eq!(project["name"], example["name"]);
+            assert_eq!(project["unsaved"], false);
+            for circuit in project["circuits"].as_array().unwrap() {
+                let name = circuit["name"].as_str().unwrap();
+                let ukrainian = name.chars().any(|c| ('а'..='я').contains(&c));
+                assert_eq!(ukrainian, language == "uk", "{name}");
+                let view = call("circuit", json!({"project": id, "circuit": circuit["id"]}));
+                assert_eq!(view["fresh"], json!([]), "{name}");
+                let mut board = view["board"].clone();
+                board["time"] = json!(150.0);
+                let run = call("board", json!({"project": id, "board": board}));
+                assert_eq!(run["problems"], json!([]), "{name}");
+            }
+        }
+    }
 }

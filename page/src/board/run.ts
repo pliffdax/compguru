@@ -25,6 +25,15 @@ export interface Run {
   problems: Trouble[];
   memories: [element: number, words: number[]][];
 }
+/** Where one more tact has ended. */
+export interface Tact {
+  time: number;
+  /** The circuit had no time to come to rest. */
+  short: boolean;
+}
+/** What a signal was right before a moment, or at the start. */
+export const before = ({ changes }: Signal, at: number) =>
+  (changes.findLast(([t]) => t < at) ?? changes[0])?.[1] ?? "";
 /** The table says it in its own place, where the rows would be. */
 export const tooLarge = "too_many_inputs";
 export interface TruthTable {

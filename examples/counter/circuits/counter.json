@@ -1,0 +1,26 @@
+{
+  "name": "Counter",
+  "elements": [
+    {"id":"counaaab","use":"std/generator","outputs":1,"at":[2,6],"waves":[[30.0,30.0,0.0]]},
+    {"id":"counaaa2","use":"std/t","at":[12,3]},
+    {"id":"counaaa3","use":"std/t","at":[24,3]},
+    {"id":"counaaa4","use":"std/t","at":[36,3]}
+  ],
+  "wires": [
+    [7,7,9,7],
+    [9,7,11,7],
+    [19,4,21,4],
+    [21,4,21,7],
+    [21,7,23,7],
+    [31,4,33,4],
+    [33,4,33,7],
+    [33,7,35,7]
+  ],
+  "names": [
+    {"name":"c","at":[9,7],"shift":[0,-1]},
+    {"name":"q0","at":[21,4],"shift":[0,-1]},
+    {"name":"q1","at":[33,4],"shift":[0,-1]},
+    {"name":"q2","at":[43,4],"shift":[2,0]}
+  ],
+  "diagram": ["c","q0","q1","q2"]
+}

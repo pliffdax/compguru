@@ -33,6 +33,9 @@
   inline-size: 100%;
   padding: 6px 10px;
 }
+dialog:focus {
+  outline: 0;
+}
 dialog {
   border: 1px solid var(--edge);
   border-radius: 12px;
@@ -1027,6 +1030,35 @@ svg text.edge {
   margin-inline: -6px;
 }
 
+.tacts tbody th {
+  position: static;
+  border-block-end-color: var(--squares);
+  font-weight: 400;
+}
+.board-truth.tacts tbody tr,
+.board-truth.tacts tbody tr:hover {
+  background: none;
+  cursor: default;
+}
+/* The row that waits for its tact: its inputs are written with the marker. */
+.tacts .next td {
+  border-block-end-color: transparent;
+}
+.tacts .next button {
+  inline-size: 24px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--marker) 70%, var(--sheet));
+  color: var(--ink);
+  text-align: center;
+  line-height: 22px;
+}
+.tacts .next button:hover {
+  background: var(--marker);
+}
+.tacts header select {
+  margin-inline-start: auto;
+  block-size: 28px;
+}
 /* Time. */
 /* The edge of a panel. It is wider for the pointer than for the eye. */
 .splitter {

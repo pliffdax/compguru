@@ -22,6 +22,7 @@ import {
   below,
   fresh,
   move,
+  nets,
   put,
   refreshed,
   remove,
@@ -34,6 +35,7 @@ import { ModelDialog } from "./ModelDialog";
 import { titleOf } from "./families";
 import { cell } from "./Figure";
 import { Splitter } from "./Splitter";
+import { Tacts, type Clock } from "./Tacts";
 import { partOf, useAfdk, useParts } from "./parts";
 import { usePicture } from "./picture";
 import { next, Placing } from "./Placing";
@@ -56,6 +58,7 @@ import {
   nothing,
   type Board,
   here,
+  legsOf,
   type Choice,
   type Own,
   type Point,
@@ -81,10 +84,20 @@ export type Panel = "diagram" | "table";
 export interface Views {
   diagram: boolean;
   table: boolean;
+  /** In the place of the table. */
+  tacts?: boolean;
   /** What the person has pulled them to, in pixels. */
   low?: number;
   wide?: number;
 }
+
+/** What a change of the inputs or of the time leaves as it is. */
+const drawnAs = ({ elements, wires, names }: Board) =>
+  JSON.stringify([
+    elements.map((e) => ({ ...e, id: undefined })),
+    wires,
+    names,
+  ]);
 
 const pulled = (low?: number) =>
   low ? { blockSize: low, maxBlockSize: "calc(100dvh - 260px)" } : undefined;
@@ -161,7 +174,12 @@ export function BoardPage({
   /** The moment is not a part of the drawing. */
   const [moment, setMoment] = useState(start);
   const views = only
-    ? { ...given, diagram: only === "diagram", table: only === "table" }
+    ? {
+        ...given,
+        diagram: only === "diagram",
+        table: only === "table",
+        tacts: false,
+      }
     : given;
   /** Circuits that are taken into the hand and not on the sheet yet. */
   const [taken, setTaken] = useState<Own[]>([]);
@@ -231,6 +249,65 @@ export function BoardPage({
   const table = useLatest(asked, (b, signal) => api.table(project, b, signal));
   const rows = table?.is ?? null;
   const named = board.names.length > 0;
+
+  // Tacts ------------------------------------------------------------------
+  /** What can be the clock, and the signals that say nothing else. */
+  const [clocks, beats] = useMemo(() => {
+    const legs = legsOf(board, parts);
+    const { of } = nets(board, legs);
+    const driven = new Set<string>();
+    const all = board.elements.flatMap(({ part }, i): Clock[] => {
+      if (!/^generator\d*$/.test(part)) return [];
+      const own = new Set(legs[i].map(of));
+      const names = board.names.filter((n) => own.has(of(n.at)));
+      names.forEach((n) => driven.add(n.name));
+      return [{ element: i, name: names[0]?.name ?? `G${i + 1}` }];
+    });
+    return [all, driven];
+  }, [board, parts]);
+  const [ticking, setTicking] = useState<number | null>(null);
+  const clock = clocks.find((c) => c.element === ticking) ?? clocks.at(0);
+  const tacts = Boolean(views.tacts && clock);
+  /** The drawing itself. The core gives it anew after every change. */
+  const drawn = useMemo(() => drawnAs(board), [board]);
+  /** The ends of the tacts that the person has gone through. */
+  const [walk, setWalk] = useState<{ of: string; ends: number[] } | null>(null);
+  const gone = walk?.of === drawn ? walk.ends.filter((e) => e <= time) : []; // prettier-ignore
+  const ends = gone.length ? gone : [time];
+  const walked = useMemo(() => {
+    const place = new Map(board.table.map((n, i) => [n, i]));
+    return (later?.signals ?? [])
+      .filter((s) => !beats.has(s.name) && (!place.size || place.has(s.name)))
+      .sort((a, b) => (place.get(a.name) ?? 0) - (place.get(b.name) ?? 0))
+      .map((s) =>
+        s.input
+          ? { ...s, value: valueAt(board.presses, s.name, time) ? "1" : "0" }
+          : s,
+      );
+  }, [later, beats, board.table, board.presses, time]);
+  const busy = useRef(false);
+  const tact = () => {
+    if (!clock || busy.current) return;
+    busy.current = true;
+    const of = { ...board, time };
+    if (running !== null) {
+      setRunning(null);
+      store(of);
+    }
+    api
+      .tact(project, of, clock.element)
+      .then((r) => {
+        const now = latest.current;
+        const same = JSON.stringify(now.presses) === JSON.stringify(of.presses);
+        if (!same || drawnAs(now) !== drawn) return;
+        setWalk({ of: drawn, ends: [...ends, r.time] });
+        setFar((f) => Math.max(f, r.time));
+        setViews({ ...given, tacts: true, table: false });
+        store({ ...now, time: r.time });
+        if (r.short) say(texts.tactShort);
+      }, fail)
+      .finally(() => (busy.current = false));
+  };
   const body = useRef<HTMLDivElement>(null);
 
   // Changes ----------------------------------------------------------------
@@ -310,7 +387,8 @@ export function BoardPage({
     }
     store(next);
     // Later presses would be waited for as well.
-    if (!settle || at <= 0 || at < end) return;
+    // In a tact the inputs change together, so nothing goes on by itself.
+    if (!settle || tacts || at <= 0 || at < end) return;
     api.run(project, next, true).then(
       (r) => {
         // One more step shows the last front as a front.
@@ -432,6 +510,11 @@ export function BoardPage({
   };
   const copy = () => onCopy(take(board, parts, chosen));
   const circuit = (id: string, byKeys: boolean) => {
+    // The same one again: the hand is free.
+    if (!byKeys && held === `${here}${id}`) {
+      setTool(null);
+      return;
+    }
     onCircuit(id).then((own) => {
       setTaken((all) => [...all.filter((o) => o.key !== own.key), own]);
       if (!byKeys) hold({ as: "part", key: own.key });
@@ -492,24 +575,26 @@ export function BoardPage({
             // The last one that was put stays chosen, with its settings.
             if (!putting) choose(nothing);
           }
-        : putting && key === "enter"
-          ? () => setTool(null)
-          : held && ["+", "=", "-"].includes(key)
-            ? () =>
-                setTool({
-                  as: "part",
-                  key: next(held, key !== "-"),
-                  more: putting,
-                })
-            : at.closest("button")
-              ? undefined
-              : count(chosen) > 0
-                ? by
-                  ? () => shift(e.shiftKey ? [by[0] * 5, by[1] * 5] : by)
-                  : { delete: erase, backspace: erase, enter: toBar }[key]
-                : held && key === "enter"
-                  ? () => hold({ as: "part", key: held }, true)
-                  : undefined;
+        : key === " " && clock && !at.closest("button, [role]:not(svg)")
+          ? tact
+          : putting && key === "enter"
+            ? () => setTool(null)
+            : held && ["+", "=", "-"].includes(key)
+              ? () =>
+                  setTool({
+                    as: "part",
+                    key: next(held, key !== "-"),
+                    more: putting,
+                  })
+              : at.closest("button")
+                ? undefined
+                : count(chosen) > 0
+                  ? by
+                    ? () => shift(e.shiftKey ? [by[0] * 5, by[1] * 5] : by)
+                    : { delete: erase, backspace: erase, enter: toBar }[key]
+                  : held && key === "enter"
+                    ? () => hold({ as: "part", key: held }, true)
+                    : undefined;
     if (!act) return;
     e.preventDefault();
     act();
@@ -586,8 +671,13 @@ export function BoardPage({
   ].filter(
     (p, i, all) => all.findIndex((q) => q.code === p.code && q.name === p.name) === i, // prettier-ignore
   );
-  const show = (which: "diagram" | "table", on = !views[which]) =>
-    setViews({ ...given, [which]: on });
+  const show = (which: "diagram" | "table" | "tacts", on = !views[which]) =>
+    setViews({
+      ...given,
+      // The table and the tacts stand in one place.
+      ...(on && which !== "diagram" && { table: false, tacts: false }),
+      [which]: on,
+    });
   const clean =
     !board.elements.length && !board.wires.length && !board.names.length;
   return (
@@ -812,6 +902,11 @@ export function BoardPage({
                   +{n}
                 </button>
               ))}
+              {clock && !only && (
+                <button type="button" title={t(texts.tactKey)} onClick={tact}>
+                  {t(texts.tact)}
+                </button>
+              )}
               <Moment time={time} onTime={goTo} />
               {board.spread > 0 && (
                 <button
@@ -862,19 +957,26 @@ export function BoardPage({
                 role="group"
                 aria-label={t(texts.views)}
               >
-                {(["diagram", "table"] as const).map((id) => (
+                {(
+                  [
+                    "diagram",
+                    "table",
+                    ...(clock ? (["tacts"] as const) : []),
+                  ] as const
+                ).map((id) =>
+                  // prettier-ignore
                   <button
                     key={id}
                     type="button"
-                    aria-expanded={views[id]}
+                    aria-expanded={views[id] === true}
                     // Without names there is nothing to draw.
                     disabled={id === "diagram" && !named}
                     title={named ? undefined : t(texts.noSignals)}
                     onClick={() => show(id)}
                   >
                     {t(texts[id])}
-                  </button>
-                ))}
+                  </button>,
+                )}
               </div>
             )}
           </div>
@@ -920,6 +1022,27 @@ export function BoardPage({
                   toSheet();
                 }
           }
+        />
+      )}
+      {tacts && clock && (
+        <Tacts
+          signals={walked}
+          ends={ends}
+          clocks={clocks}
+          clock={clock.element}
+          onClock={(element) => {
+            setTicking(element);
+            setWalk(null);
+          }}
+          onPress={(signal) => toggle(signal)}
+          onTact={tact}
+          onSignals={() => setAsking("table")}
+          onClose={() => {
+            show("tacts", false);
+            toSheet();
+          }}
+          wide={views.wide}
+          onWide={(wide) => setViews({ ...given, wide })}
         />
       )}
       {(asking === "table" || asking === "diagram") && (

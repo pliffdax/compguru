@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "kind": "project",
+  "name": "False signal",
+  "main": "falsaaaa",
+  "circuits": [
+    {"id":"falsaaaa","file":"circuits/false-signal.json"},
+    {"id":"falsaaab","file":"circuits/with-a-filter.json"}
+  ]
+}

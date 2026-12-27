@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "kind": "project",
+  "name": "Adder",
+  "main": "addeaaa2",
+  "circuits": [
+    {"id":"addeaaaa","file":"circuits/a-half-adder.json"},
+    {"id":"addeaaab","file":"circuits/the-full-adder.json"},
+    {"id":"addeaaa2","file":"circuits/four-digits.json"}
+  ]
+}

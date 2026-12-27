@@ -161,9 +161,11 @@ export function Truth({
         {marks.includes("?") && <p className="hint">{t(texts.restless)}</p>}
         {marks.includes("z") && <p className="hint">{t(texts.free)}</p>}
         <div className="truth-tools">
-          <button type="button" className="tool" onClick={onSignals}>
-            {t(texts.signals)}
-          </button>
+          {inputs.length + outputs.length > 0 && (
+            <button type="button" className="tool" onClick={onSignals}>
+              {t(texts.signals)}
+            </button>
+          )}
           {full && (
             <CopyTool
               name={ui.copyTable}
