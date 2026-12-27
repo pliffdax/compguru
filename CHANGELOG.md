@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased: 0.0.2
+
+- The contents of a memory are a table: the address, the number, and the bits under the names of
+  the signals they go to. The word that is read now is underlined. Words can be pasted from a report.
+- A circuit out of AFDK starts with ones at its inputs, as it does there. Before, a memory switched
+  on by such an input stayed off.
+- AFDK shows every signal of our circuit in its table and diagram at once.
+- A register whose reset leaves at the moment of the clock keeps the reset, as in AFDK.
+
 ## 0.0.1 (27 December 2026)
 
 - Projects with several circuits in one `.cg` file.

@@ -573,6 +573,8 @@ export function BoardPage({
     const by = arrows[e.key];
     const key = e.key.toLowerCase();
     const command = e.ctrlKey || e.metaKey;
+    // The words of a memory are copied there, and only the steps are shared.
+    if (at.closest(".contents") && !(command && /^[zy]$/.test(key))) return;
     const act: (() => void) | undefined = command
       ? {
           z: () => step(!e.shiftKey),

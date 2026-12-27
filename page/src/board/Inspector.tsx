@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,11 +8,12 @@ import {
 import { flushSync } from "react-dom";
 import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
+import { Contents } from "./Contents";
 import { flip, namesAt, rename } from "./doc";
 import { keyOf, known, titleOf, whole } from "./families";
 import type { Place } from "./Desk";
 import { resized } from "./parts";
-import { neat, type Run } from "./run";
+import { neat, type Memory, type Run } from "./run";
 import {
   circled,
   count,
@@ -126,7 +126,7 @@ export function Inspector({
       parts={parts}
       i={i}
       item={item}
-      now={run?.memories.find((m) => m[0] === i)?.[1]}
+      now={run?.memories.find((m) => m.element === i)}
       onChange={onChange}
     >
       {drop}
@@ -329,8 +329,7 @@ function Element({
   parts: Parts;
   i: number;
   item: Item;
-  /** What a memory holds at the moment that is shown. */
-  now?: number[];
+  now?: Memory;
   onChange: (next: Board) => void;
   children: ReactNode;
 }) {
@@ -475,11 +474,12 @@ function Element({
             </fieldset>
           )}
           {setting.words !== undefined && (
-            <Words
+            <Contents
               words={item.words ?? []}
               now={now}
               most={setting.words}
               width={setting.width ?? 1}
+              legs={legs.slice(-(setting.width ?? 1))}
               onChange={(words) => put({ words })}
             />
           )}
@@ -615,74 +615,6 @@ function Lines({
         {wrong >= 0 ? `${t(texts.wrongLine)} ${wrong + 1}.` : hint}
       </p>
     </>
-  );
-}
-
-function Words({
-  words,
-  now,
-  most,
-  width,
-  onChange,
-}: {
-  words: number[];
-  now?: number[];
-  most: number;
-  width: number;
-  onChange: (words: number[]) => void;
-}) {
-  const { t } = useSpeech();
-  const group = useId();
-  const [base, setBase] = useState(width > 8 ? 16 : 2);
-  const digits = (bits: number) => (base === 2 ? bits : Math.ceil(bits / 4));
-  const show = (n: number, bits = width) =>
-    n.toString(base).toUpperCase().padStart(digits(bits), "0");
-  const text = (all: number[]) => all.map((w) => show(w)).join("\n");
-  const good = new RegExp(`^[${base === 2 ? "01" : "0-9a-fA-F"}]{1,${digits(width)}}$`); // prettier-ignore
-  const written = now?.some((w, i) => w !== (words[i] ?? 0));
-  return (
-    <fieldset>
-      <legend>
-        {t(texts.words)}, {most} × {width}
-      </legend>
-      <div className="about-row">
-        {([2, 16] as const).map((b) => (
-          <label key={b}>
-            <input
-              type="radio"
-              name={group}
-              checked={base === b}
-              onChange={() => setBase(b)}
-            />
-            {t(b === 2 ? texts.binary : texts.hex)}
-          </label>
-        ))}
-      </div>
-      <Lines
-        key={base}
-        label={t(texts.words)}
-        hint={t(texts.wordsHint)}
-        value={text(words)}
-        check={(l, i) =>
-          i < most && good.test(l) && parseInt(l, base) < 2 ** width
-        }
-        onChange={(lines) => {
-          const next = lines.map((l) => (l ? parseInt(l, base) : 0));
-          onChange(next);
-          return text(next);
-        }}
-      />
-      {written && (
-        <details>
-          <summary>{t(texts.wordsNow)}</summary>
-          <pre>
-            {now
-              ?.map((w, i) => `${show(i, Math.log2(most))}: ${show(w)}`)
-              .join("\n")}
-          </pre>
-        </details>
-      )}
-    </fieldset>
   );
 }
 

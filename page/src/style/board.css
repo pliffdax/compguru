@@ -862,6 +862,86 @@ svg text.edge {
   white-space: pre;
   resize: vertical;
 }
+/* The words of a memory: the address, the number, and the bits. */
+.contents [role="grid"] {
+  --head: 26px;
+  position: relative;
+  overflow: auto;
+  max-inline-size: min(60vw, 640px);
+  border-radius: 6px;
+  font: 13px/24px var(--digits);
+  scrollbar-width: thin;
+}
+.contents [data-named] {
+  --head: 80px;
+}
+.contents [role="row"] {
+  display: grid;
+  inline-size: max-content;
+  block-size: 24px;
+  padding-inline-end: 8px;
+}
+.contents [role="rowgroup"] {
+  position: relative;
+}
+.contents [role="rowgroup"] > [role="row"] {
+  position: absolute;
+}
+.contents .heads {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  block-size: var(--head);
+  align-items: end;
+  background: var(--sheet);
+  color: var(--pale);
+  font-size: 11px;
+}
+.contents .heads > span {
+  display: grid;
+  justify-items: center;
+}
+/* Many names are longer than a digit is wide, so they stand upright. */
+.contents .heads b {
+  max-block-size: 64px;
+  overflow: hidden;
+  color: var(--graphite);
+  font: 500 12px/22px var(--text);
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+}
+.contents :is([role="rowheader"], .heads > :nth-child(-n + 2)) {
+  justify-items: start;
+  color: var(--pale);
+}
+.contents [role="gridcell"] {
+  text-align: center;
+  cursor: pointer;
+  color: var(--pale);
+}
+.contents [role="gridcell"]:nth-child(2) {
+  text-align: start;
+  color: var(--graphite);
+}
+.contents [data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.contents [role="gridcell"]:hover {
+  background: var(--hover);
+}
+/* The word at the outputs now has the line of everything that is chosen. */
+.contents [data-reads] {
+  box-shadow: inset 0 -2px var(--ink);
+}
+.contents [role="grid"]:focus-visible {
+  outline: none;
+}
+.contents [role="grid"]:focus [aria-selected="true"] {
+  outline: 1.5px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
 .about pre {
   max-block-size: 160px;
   overflow: auto;

@@ -258,7 +258,14 @@ fn memories_and_arrays_have_any_size() {
         let word_at = digits(a, 6) + "0";
         let got = word(&values(&mut board, &inputs, &word_at), &outputs);
         assert_eq!(number(&got), a * 61 % 4096);
+        // It says which word it gives, and to whom.
+        let memory = &run::run(&board, &|| false).unwrap().memories[0];
+        assert_eq!(memory.reads, Some(a as usize));
+        assert_eq!(memory.names, outputs);
     }
+    let _ = values(&mut board, &inputs, &(digits(5, 6) + "1"));
+    let off = &run::run(&board, &|| false).unwrap().memories[0];
+    assert_eq!(off.reads, None);
 
     let mut pla = part("pla3x2");
     pla.products = Some(Products {
@@ -280,7 +287,11 @@ fn memories_and_arrays_have_any_size() {
 /// written with ones, and its projects keep them here.
 #[test]
 fn an_unwritten_memory_is_told_from_a_new_one() {
-    let held = |board: &Board| run::run(board, &|| false).unwrap().memories[0].1.clone();
+    let held = |board: &Board| {
+        run::run(board, &|| false).unwrap().memories[0]
+            .words
+            .clone()
+    };
     let (new, ..) = alone(part("ram16x4"), vec![]);
     assert_eq!(held(&new), vec![0; 16]);
 

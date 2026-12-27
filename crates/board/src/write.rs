@@ -442,6 +442,8 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
         .iter()
         .filter_map(|name| {
             Some(Column {
+                listed: 1,
+                checked: 1,
                 pin: number(name)? as i32,
                 width: 1,
                 name: (*name).into(),
@@ -457,9 +459,14 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
         press.is_none_or(|p| p.value)
     };
     let row = columns.iter().map(|c| first(&c.name).into()).collect();
-    let line = |name: &String| [number(name).unwrap_or(0) as u8, 0];
+    // Nothing means every signal here, and none there.
+    let lines: Vec<&str> = match diagram.is_empty() {
+        true => names.clone(),
+        false => diagram.iter().map(String::as_str).collect(),
+    };
+    let line = |name: &&str| [number(name).unwrap_or(0) as u8, 0];
     let views = Views {
-        diagram: diagram.iter().map(line).collect(),
+        diagram: lines.iter().map(line).collect(),
         rows: vec![row],
         columns,
     };
