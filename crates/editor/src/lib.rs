@@ -11,6 +11,7 @@ use compguru_board::{
     run::{self, Stopped},
 };
 use compguru_net::Diagnostic;
+use compguru_project::InputSet;
 pub use files::{Files, Import, files, import};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -85,6 +86,9 @@ struct About {
     data: String,
     /// `en` or `uk`.
     language: String,
+    /// Which of the sets of inputs.
+    index: usize,
+    sets: Vec<InputSet>,
     version: u64,
     force: bool,
 }
@@ -154,6 +158,11 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "circuit_add" => text(&store.add(id, &a.name, a.board)?),
         "circuit_rename" => text(&store.rename(id, Some(a.circuit()?), &a.name)?),
         "circuit_remove" => text(&store.remove(id, a.circuit()?)?),
+        "set_choose" => text(&store.choose_set(id, a.circuit()?, a.index)?),
+        "set_add" => text(&store.add_set(id, a.circuit()?, &a.name)?),
+        "set_rename" => text(&store.rename_set(id, a.circuit()?, a.index, &a.name)?),
+        "set_remove" => text(&store.remove_set(id, a.circuit()?, a.index)?),
+        "sets_put" => text(&store.put_sets(id, a.circuit()?, a.sets.clone())?),
         "circuit_legs" => text(&store.legs(id, a.circuit()?, &a.names)?),
         "circuit_element" => text(&store.element(id, a.circuit()?)?),
         "wait" => text(&store.wait(a.version, WAIT)),

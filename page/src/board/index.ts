@@ -1,6 +1,13 @@
 /** The door of the editor: what a program around it uses. */
 export { BoardPage, Item, type Panel, type Views } from "./BoardPage";
-export { boardOf, empty, here, type Board, type Own } from "./sheet";
+export {
+  boardOf,
+  empty,
+  here,
+  type Board,
+  type Own,
+  type Press,
+} from "./sheet";
 export { api } from "./api";
 export { Icon } from "../lib/Icon";
 export { connect, Problem, program, type Host } from "../lib/host";

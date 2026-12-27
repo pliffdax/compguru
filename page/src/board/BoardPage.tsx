@@ -15,6 +15,7 @@ import { useSpeech } from "../lib/language";
 import { explain, ui, type Words } from "../lib/words";
 import { AfdkDialog, forAfdk } from "./Afdk";
 import { api } from "./api";
+import { wordOf } from "./bus";
 import {
   add,
   adopt,
@@ -57,12 +58,14 @@ import {
   count,
   nothing,
   type Board,
+  type Press,
   here,
   legsOf,
   type Choice,
   type Own,
   type Point,
 } from "./sheet";
+import { SetsMenu } from "./SetsMenu";
 import { SignalsDialog } from "./SignalsDialog";
 import { Timing } from "./Timing";
 import { Truth } from "./Truth";
@@ -79,6 +82,18 @@ const tick = 90;
 
 /** What a circuit does, beside its drawing. */
 export type Panel = "diagram" | "table";
+
+/** The sets of inputs of a circuit and what can be done with them. */
+export interface Sets {
+  names: string[];
+  current: number;
+  choose: (index: number) => void;
+  add: () => void;
+  rename: () => void;
+  remove: () => void;
+  /** Those of a drawing that has just come into this circuit. */
+  put: (board: Board, sets: Press[][]) => void;
+}
 
 /** What stands around the sheet. */
 export interface Views {
@@ -118,6 +133,7 @@ export function BoardPage({
   onCircuit,
   onInside,
   onAdd,
+  sets,
   onCopy,
   onPaste,
   put: taking,
@@ -151,7 +167,9 @@ export function BoardPage({
   /** The person wants to see the circuit behind an element. */
   onInside: (id: string) => void;
   /** With what the person has to know of it. */
-  onAdd: (board: Board, first?: Words) => void;
+  onAdd: (board: Board, first?: Words, sets?: Press[][]) => void;
+  /** What the inputs do, in several ways. One of them is in the drawing. */
+  sets: Sets;
   onCopy: (piece: Board) => void;
   onPaste: () => Promise<Board | null>;
   /** Another circuit that the person wants to put here. */
@@ -275,8 +293,15 @@ export function BoardPage({
   const gone = walk?.of === drawn ? walk.ends.filter((e) => e <= time) : []; // prettier-ignore
   const ends = gone.length ? gone : [time];
   const walked = useMemo(() => {
-    const place = new Map(board.table.map((n, i) => [n, i]));
-    return (later?.signals ?? [])
+    const own = later?.signals ?? [];
+    // Inputs are set one by one, so only the others may be a word.
+    const free = new Set(own.filter((s) => s.input).map((s) => s.name));
+    const names = board.table.flatMap((n) => {
+      const parts = own.some((s) => s.name === n) ? null : wordOf(n);
+      return parts?.some((p) => free.has(p)) ? parts : [n];
+    });
+    const place = new Map(names.map((n, i) => [n, i]));
+    return pick(own, names)
       .filter((s) => !beats.has(s.name) && (!place.size || place.has(s.name)))
       .sort((a, b) => (place.get(a.name) ?? 0) - (place.get(b.name) ?? 0))
       .map((s) =>
@@ -419,7 +444,12 @@ export function BoardPage({
     .join("");
   /** What the drawing shows at the outputs of the table when nothing moves. */
   const outputs =
-    shown?.of === now && table?.of === asked && run?.quiet && rows
+    shown?.of === now &&
+    table?.of === asked &&
+    run?.quiet &&
+    rows &&
+    // An input that is not in the table may be anything there.
+    run.signals.every((s) => !s.input || rows.inputs.includes(s.name))
       ? rows.outputs
           .map((name) => run.signals.find((s) => s.name === name)?.value ?? "")
           .join("")
@@ -646,18 +676,13 @@ export function BoardPage({
         own(found.library);
         return;
       }
-      const [words, sets] = [found.lost.includes("words"), found.lost.includes("sets")]; // prettier-ignore
-      const lost = words
-        ? sets
-          ? texts.lostBoth
-          : texts.lostWords
-        : sets
-          ? texts.lostSets
-          : undefined;
-      if (board.elements.length || board.wires.length)
-        onAdd(boardOf(found.board), lost);
+      const lost = found.lost.length ? texts.lostWords : undefined;
+      const drawn = boardOf(found.board);
+      const more = found.sets.length ? found.sets : undefined;
+      if (board.elements.length || board.wires.length) onAdd(drawn, lost, more);
       else {
-        change(boardOf(found.board), nothing);
+        change(drawn, nothing);
+        if (more) sets.put(drawn, more);
         if (lost) say(lost);
       }
     }, fail);
@@ -745,6 +770,9 @@ export function BoardPage({
                 )}
               </ul>
               <ul>
+                <Item hint={t(texts.addSetFor)} onClick={sets.add}>
+                  {t(texts.addSet)}
+                </Item>
                 <Item
                   hint={t(texts.modellingFor)}
                   onClick={() => setAsking("model")}
@@ -908,18 +936,30 @@ export function BoardPage({
                 </button>
               )}
               <Moment time={time} onTime={goTo} />
-              {board.spread > 0 && (
+              {(board.instant || board.spread > 0) && (
                 <button
                   type="button"
-                  title={t(texts.spread)}
+                  title={t(board.instant ? texts.instantHint : texts.spread)}
                   onClick={() => setAsking("model")}
                 >
-                  ±{board.spread} %
+                  {board.instant ? t(texts.instantNow) : `±${board.spread} %`}
                 </button>
               )}
             </div>
             {views.diagram && named && (
               <div className="below-tools">
+                {sets.names.length > 1 && (
+                  <SetsMenu
+                    {...sets}
+                    onChoose={(i) => {
+                      sets.choose(i);
+                      setRunning(null);
+                      setFar(0);
+                      setMoment(0);
+                      setWalk(null);
+                    }}
+                  />
+                )}
                 <button type="button" onClick={() => setAsking("diagram")}>
                   {t(texts.signals)}
                 </button>
@@ -1009,6 +1049,7 @@ export function BoardPage({
           table={rows}
           now={inputs}
           drawn={outputs}
+          shown={board.table}
           onRow={feed}
           wide={only ? undefined : views.wide}
           onWide={only ? undefined : (wide) => setViews({ ...given, wide })}
@@ -1116,12 +1157,15 @@ function Moment({
 export function Item({
   disabled,
   hint,
+  current,
   onClick,
   children,
 }: {
   disabled?: boolean;
   /** What it is for, if its name alone does not say it. */
   hint?: string;
+  /** The one of its list that is in use. */
+  current?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -1130,6 +1174,7 @@ export function Item({
       <button
         type="button"
         disabled={disabled}
+        aria-current={current || undefined}
         onClick={(e) => {
           e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
           onClick();

@@ -188,8 +188,12 @@ export function Timing({
             <Name className="name" x={left - 10} y={row / 2 + 4}>
               {s.name}
             </Name>
-            <path className="signal" d={drawing(s, x, end, low)} />
-            {free(s, end).map(([a, b]) => (
+            {s.digits ? (
+              <Word signal={s} {...{ x, end, low }} />
+            ) : (
+              <path className="signal" d={drawing(s, x, end, low)} />
+            )}
+            {(s.digits ? [] : free(s, end)).map(([a, b]) => (
               <path
                 key={a}
                 className="signal free"
@@ -218,6 +222,49 @@ export function Timing({
         </p>
       )}
     </div>
+  );
+}
+
+/** Several signals as one: each number stands in a box as long as it lasts. */
+function Word({
+  signal: { changes },
+  x,
+  end,
+  low,
+}: {
+  signal: Signal;
+  x: (at: number) => number;
+  end: number;
+  low: number;
+}) {
+  const middle = (high + low) / 2;
+  const boxes = changes.flatMap(([at, value], i) => {
+    if (at > end) return [];
+    const [a, b] = [x(at), x(Math.min(end, changes[i + 1]?.[0] ?? end))];
+    return b > a ? [{ a, b, value, first: i === 0 }] : [];
+  });
+  return (
+    <>
+      <path
+        className="signal"
+        d={boxes
+          .map(({ a, b, first }) => {
+            const s = Math.min(3, (b - a) / 2);
+            const begin = first ? `M${a} ${low}V${high}` : `M${a} ${middle}L${a + s} ${high}`; // prettier-ignore
+            const back = first ? `H${a}` : `H${a + s}L${a} ${middle}`;
+            return `${begin}H${b - s}L${b} ${middle}L${b - s} ${low}${back}`;
+          })
+          .join("")}
+      />
+      {boxes.map(({ a, b, value }) =>
+        // A number without room is left out: the table and a zoom show it.
+        b - a > value.length * 7 + 8 ? (
+          <text key={a} className="word" x={(a + b) / 2} y={middle + 4}>
+            {value}
+          </text>
+        ) : null,
+      )}
+    </>
   );
 }
 

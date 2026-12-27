@@ -244,9 +244,9 @@ fn a_strange_file_gets_a_message() {
         assert_eq!(code(&bytes), "project_damaged", "{name}");
     }
 
-    let newer = replaced(0, "\"format\": 1", "\"format\": 2, \"new\": []");
+    let newer = replaced(0, "\"format\": 2", "\"format\": 3, \"new\": []");
     let refused = read(&newer).unwrap_err();
-    assert_eq!((refused.code, &*refused.field), ("project_newer", "2"));
+    assert_eq!((refused.code, &*refused.field), ("project_newer", "3"));
     for (file, from, to, wanted) in [
         (0, "\"kind\"", "\"kin\"", "project_damaged"),
         (0, "\"project\"", "\"library\"", "project_newer"),

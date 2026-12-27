@@ -432,9 +432,11 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
     };
     let model = nets(board, kit, names.iter().map(pin).collect());
     let number = |name: &str| names.iter().position(|n| *n == name).map(|i| i + 1);
-    let shown: Vec<&str> = match board.table.is_empty() {
+    // AFDK gets the signals of a word one by one.
+    let (table, diagram) = (board.singles(&board.table), board.singles(&board.diagram));
+    let shown: Vec<&str> = match table.is_empty() {
         true => names.clone(),
-        false => board.table.iter().map(String::as_str).collect(),
+        false => table.iter().map(String::as_str).collect(),
     };
     let columns: Vec<Column> = shown
         .iter()
@@ -457,7 +459,7 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
     let row = columns.iter().map(|c| first(&c.name).into()).collect();
     let line = |name: &String| [number(name).unwrap_or(0) as u8, 0];
     let views = Views {
-        diagram: board.diagram.iter().map(line).collect(),
+        diagram: diagram.iter().map(line).collect(),
         rows: vec![row],
         columns,
     };

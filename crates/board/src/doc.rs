@@ -39,6 +39,9 @@ pub struct Board {
     /// Which of the possible deviations are taken.
     #[serde(skip_serializing_if = "none")]
     pub chance: u32,
+    /// Elements answer at once, whatever their delays are.
+    #[serde(skip_serializing_if = "none")]
+    pub instant: bool,
     /// How many inputs one output may feed. 0 is any number.
     #[serde(skip_serializing_if = "none")]
     pub load: usize,
@@ -105,6 +108,45 @@ pub struct Press {
     pub at: f64,
     pub signal: String,
     pub value: bool,
+}
+
+/// Several signals that are shown as one number, the highest digit first:
+/// `RG[7..0]` is RG7 down to RG0, and `a, b, c` is what it says. Nothing for a
+/// single signal.
+pub fn word(text: &str) -> Option<Vec<String>> {
+    const MOST: u32 = 64;
+    if let Some((name, range)) = text
+        .trim()
+        .strip_suffix(']')
+        .and_then(|t| t.split_once('['))
+    {
+        let (from, to) = range.split_once("..")?;
+        let [from, to]: [u32; 2] = [from.trim().parse().ok()?, to.trim().parse().ok()?];
+        if name.is_empty() || from.abs_diff(to) >= MOST {
+            return None;
+        }
+        let one = |i: u32| format!("{name}{i}");
+        return Some(match from >= to {
+            true => (to..=from).rev().map(one).collect(),
+            false => (from..=to).map(one).collect(),
+        });
+    }
+    let all: Vec<String> = text.split(',').map(|n| n.trim().to_owned()).collect();
+    let fits = (2..=MOST as usize).contains(&all.len()) && all.iter().all(|n| !n.is_empty());
+    fits.then_some(all)
+}
+
+impl Board {
+    /// The signals behind the rows of the diagram or the columns of the table.
+    /// A signal of the very name comes before a word.
+    pub(crate) fn singles(&self, shown: &[String]) -> Vec<String> {
+        let there = |n: &String| self.names.iter().any(|s| s.name == *n);
+        let one = |n: &String| match word(n).filter(|_| !there(n)) {
+            Some(all) => all,
+            None => vec![n.clone()],
+        };
+        shown.iter().flat_map(one).collect()
+    }
 }
 
 /// An element that is not in the standard library.

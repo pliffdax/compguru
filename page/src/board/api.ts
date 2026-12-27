@@ -1,7 +1,7 @@
 import { base64 } from "../lib/base64";
 import { program } from "../lib/host";
 import type { Run, Tact, TruthTable } from "./run";
-import type { Board, Own, Part, Setting } from "./sheet";
+import type { Board, Own, Part, Press, Setting } from "./sheet";
 
 /** A circuit as files for AFDK, their bytes in base64. */
 export interface ForAfdk {
@@ -19,7 +19,9 @@ export type FromAfdk =
   | {
       board: Board;
       /** What of the project has not come. */
-      lost: ("words" | "sets")[];
+      lost: "words"[];
+      /** What the inputs are in each row that a person has written. */
+      sets: Press[][];
     };
 
 const call = <T>(command: string, body: unknown, signal?: AbortSignal) =>

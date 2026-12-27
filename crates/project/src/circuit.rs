@@ -186,6 +186,8 @@ struct Text {
     #[serde(default)]
     chance: u32,
     #[serde(default)]
+    instant: bool,
+    #[serde(default)]
     load: usize,
 }
 
@@ -325,7 +327,8 @@ impl Circuit {
             b.library.iter().partition(|o| o.key.starts_with(HERE));
         add("looks", looks.iter().map(|o| json(&Look::new(o))).collect());
         add("afdk", afdk.iter().map(json).collect());
-        if self.sets.len() > 1 || !b.presses.is_empty() {
+        let named = self.sets.iter().any(|s| !s.name.is_empty());
+        if self.sets.len() > 1 || named || !b.presses.is_empty() {
             add("inputs", self.sets.iter().map(json).collect());
         }
         if self.current > 0 {
@@ -341,6 +344,9 @@ impl Circuit {
         }
         if b.chance != 0 {
             fields.push(one("chance", json(&b.chance)));
+        }
+        if b.instant {
+            fields.push(one("instant", json(&b.instant)));
         }
         if b.load != 0 {
             fields.push(one("load", json(&b.load)));
@@ -378,6 +384,7 @@ impl Circuit {
             time: 0.0,
             spread: text.spread,
             chance: text.chance,
+            instant: text.instant,
             load: text.load,
         };
         board.validate()?;

@@ -289,3 +289,70 @@ fn the_examples_open_and_work() {
         }
     }
 }
+
+#[test]
+fn a_circuit_has_several_sets_of_inputs() {
+    let store = Store::default();
+    let id = store.create("P", "C").unwrap();
+    let main = store.overview(id).unwrap().main;
+    let press = |signal: &str| Press {
+        at: 0.0,
+        signal: signal.into(),
+        value: false,
+    };
+    let signals = |board: &Board| -> String {
+        let all = board.presses.iter().map(|p| p.signal.as_str());
+        all.collect::<Vec<_>>().join(" ")
+    };
+    let mut board = store.view(id, &main).unwrap().board;
+    board.elements.push(Item {
+        part: "and2".into(),
+        ..Default::default()
+    });
+    board.presses = vec![press("a")];
+    let view = store.change(id, &main, 0, board).unwrap();
+    assert_eq!((view.sets.len(), view.current), (1, 0));
+
+    // A new one begins as the current one is, and then goes its own way.
+    let mut view = store.add_set(id, &main, "second").unwrap();
+    assert_eq!(
+        (view.sets.as_slice(), view.current),
+        (["".into(), "second".into()].as_slice(), 1)
+    );
+    assert_eq!(signals(&view.board), "a");
+    view.board.presses.push(press("b"));
+    store.change(id, &main, view.revision, view.board).unwrap();
+    assert_eq!(signals(&store.choose_set(id, &main, 0).unwrap().board), "a");
+    assert_eq!(
+        signals(&store.choose_set(id, &main, 1).unwrap().board),
+        "a b"
+    );
+    assert_eq!(
+        store.choose_set(id, &main, 2).unwrap_err().code,
+        "set_missing"
+    );
+
+    // Undo is for the drawing, and the sets stay.
+    let view = store.back(id, &main, true).unwrap();
+    assert!(view.board.elements.is_empty());
+    assert_eq!((view.sets.len(), signals(&view.board).as_str()), (2, "a b"));
+
+    // All of them are in the file.
+    let other = store.take(&store.bytes(id).unwrap()).unwrap();
+    let main = store.overview(other).unwrap().main;
+    let view = store.rename_set(other, &main, 0, " first ").unwrap();
+    assert_eq!(
+        (view.sets.as_slice(), view.current),
+        (["first".into(), "second".into()].as_slice(), 1)
+    );
+    let view = store.remove_set(other, &main, 1).unwrap();
+    assert_eq!((view.current, signals(&view.board).as_str()), (0, "a"));
+    assert_eq!(
+        store.remove_set(other, &main, 0).unwrap_err().code,
+        "set_missing"
+    );
+    assert_eq!(
+        store.put_sets(other, &main, vec![]).unwrap_err().code,
+        "set_missing"
+    );
+}

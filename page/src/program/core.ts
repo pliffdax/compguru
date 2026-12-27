@@ -4,6 +4,7 @@ import {
   type Board,
   type Language,
   type Own,
+  type Press,
 } from "../board";
 
 export interface Listed {
@@ -23,6 +24,10 @@ export interface Overview {
   main: string;
   circuits: Listed[];
 }
+export interface InputSet {
+  name: string;
+  presses: Press[];
+}
 export interface Leg {
   id: string;
   name: string;
@@ -33,6 +38,9 @@ export interface View {
   name: string;
   legs: Leg[];
   board: Board;
+  /** The names of the sets of inputs, and which of them is in the board. */
+  sets: string[];
+  current: number;
   undo: boolean;
   redo: boolean;
   fresh: Own[];
@@ -64,6 +72,16 @@ export const core = {
     call<View>("circuit_change", { project, circuit, base, board }),
   step: (project: number, circuit: string, undo: boolean) =>
     call<View>(undo ? "circuit_undo" : "circuit_redo", { project, circuit }),
+  chooseSet: (project: number, circuit: string, index: number) =>
+    call<View>("set_choose", { project, circuit, index }),
+  addSet: (project: number, circuit: string) =>
+    call<View>("set_add", { project, circuit }),
+  renameSet: (project: number, circuit: string, index: number, name: string) =>
+    call<View>("set_rename", { project, circuit, index, name }),
+  removeSet: (project: number, circuit: string, index: number) =>
+    call<View>("set_remove", { project, circuit, index }),
+  putSets: (project: number, circuit: string, sets: InputSet[]) =>
+    call<View>("sets_put", { project, circuit, sets }),
   add: (project: number, name: string, board?: Board) =>
     call<string>("circuit_add", { project, name, board }),
   rename: (project: number, circuit: string, name: string) =>

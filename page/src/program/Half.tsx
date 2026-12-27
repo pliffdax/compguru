@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { api, BoardPage, Item, lowered, useSpeech, type Board, type Panel, type Views, type Words } from "../board"; // prettier-ignore
-import { core, type Overview } from "./core";
+import { api, BoardPage, Item, lowered, useSpeech, type Board, type Panel, type Press, type Views, type Words } from "../board"; // prettier-ignore
+import { core, type InputSet, type Overview } from "./core";
 import { LegsDialog, NameDialog, type Signal } from "./Dialog";
 import { useCircuit } from "./useCircuit";
 import { texts } from "./words";
@@ -10,6 +10,10 @@ export interface Tabs {
   open: string | null;
 }
 
+/** The values of a drawing and the rows that came with it. */
+const allOf = (board: Board, sets: Press[][]): InputSet[] =>
+  [board.presses, ...sets].map((presses) => ({ name: "", presses }));
+
 /** What a half asks the window to do. */
 export interface Ways {
   open: (circuit: string, half?: number) => void;
@@ -18,7 +22,7 @@ export interface Ways {
   window: (circuit: string) => void;
   /** Shows only the diagram or the table in a window. */
   apart: (circuit: string, panel: Panel, time: number) => void;
-  add: (board?: Board, name?: string, said?: Words) => void;
+  add: (board?: Board, name?: string, said?: Words, sets?: InputSet[]) => void;
   remove: (circuit: string) => void;
   fail: (cause: unknown) => void;
 }
@@ -149,8 +153,8 @@ export function Shown({
 }) {
   const { t } = useSpeech();
   const project = overview.id;
-  const { view, board, change, step } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
-  const [asking, setAsking] = useState<"name" | Signal[] | null>(null);
+  const { view, board, change, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
+  const [asking, setAsking] = useState<"name" | "set" | Signal[] | null>(null);
   const element = useCallback(
     (id: string) => core.element(project, id),
     [project],
@@ -189,7 +193,20 @@ export function Shown({
         onStep={step}
         onCircuit={element}
         onInside={(id) => ways.open(id)}
-        onAdd={(board, first) => ways.add(board, undefined, first)}
+        onAdd={(board, first, sets) =>
+          ways.add(board, undefined, first, sets && allOf(board, sets))
+        }
+        sets={{
+          names: view.sets,
+          current: view.current,
+          choose: (i) => act(() => core.chooseSet(project, circuit, i)),
+          add: () => act(() => core.addSet(project, circuit)),
+          rename: () => setAsking("set"),
+          remove: () =>
+            act(() => core.removeSet(project, circuit, view.current)),
+          put: (board, sets) =>
+            act(() => core.putSets(project, circuit, allOf(board, sets))),
+        }}
         onCopy={(piece) => void core.copy(project, piece).catch(ways.fail)}
         onPaste={() => core.paste(project)}
         onApart={
@@ -219,6 +236,15 @@ export function Shown({
         <NameDialog
           name={name}
           onName={(next) => core.rename(project, circuit, next).catch(ways.fail)} // prettier-ignore
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking === "set" && (
+        <NameDialog
+          name={view.sets[view.current]}
+          onName={(next) =>
+            act(() => core.renameSet(project, circuit, view.current, next))
+          }
           onClose={() => setAsking(null)}
         />
       )}

@@ -4,7 +4,7 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use compguru_afdk::{File, file::Content};
 use compguru_board::{
     afp,
-    doc::{Board, Own},
+    doc::{Board, Own, Press},
     write,
 };
 use compguru_net::Diagnostic;
@@ -38,7 +38,9 @@ pub(crate) struct Export {
 pub enum Import {
     Board {
         board: Box<Board>,
-        /// What of the project has not come: `words`, `sets`.
+        /// What the inputs are in each row that a person has written.
+        sets: Vec<Vec<Press>>,
+        /// What of the project has not come: `words`.
         lost: Vec<&'static str>,
     },
     Library {
@@ -84,6 +86,7 @@ pub fn import(bytes: &[u8]) -> Result<Import> {
         },
         _ => Import::Board {
             board: Box::new(afp::read(&file)?),
+            sets: afp::sets(&file),
             lost: afp::lost(&file),
         },
     })

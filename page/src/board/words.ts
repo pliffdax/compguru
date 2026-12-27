@@ -113,10 +113,16 @@ export const texts = {
   ],
   modelling: ["Simulation…", "Моделювання…"],
   modellingFor: [
-    "Spread of delays and load of outputs",
-    "Розкид затримок і навантаження виходів",
+    "Delays and load of outputs",
+    "Затримки й навантаження виходів",
   ],
   modellingTitle: ["Simulation", "Моделювання"],
+  instant: ["Without delays", "Без затримок"],
+  instantNow: ["no delays", "без затримок"],
+  instantHint: [
+    "Elements answer at once, so there are no false signals and no clock is too fast.",
+    "Елементи відповідають миттєво: помилкових сигналів немає, і жоден генератор не зашвидкий.",
+  ],
   spread: ["Spread of delays, ± %", "Розкид затримок, ± %"],
   spreadHint: [
     "Real elements are a little faster or slower than written. The circuit has to work with any deviations.",
@@ -142,6 +148,25 @@ export const texts = {
     "Pull to make the table wider or narrower",
     "Потягніть, щоб змінити ширину таблиці",
   ],
+  word: ["Several signals as one number", "Кілька сигналів одним числом"],
+  otherWord: ["others…", "інші…"],
+  wordHint: [
+    "RG[7..0] is RG7 to RG0. Or name them: a, b, c. Enter adds it.",
+    "RG[7..0] – це від RG7 до RG0. Або перелічіть: a, b, c. Enter додає.",
+  ],
+  wrongWord: [
+    "Not all of these signals are in the circuit.",
+    "Не всі ці сигнали є у схемі.",
+  ],
+  set: ["Set", "Набір"],
+  sets: ["Sets of inputs", "Набори входів"],
+  addSet: ["One more set of inputs", "Ще один набір входів"],
+  addSetFor: [
+    "To try the circuit in another way and keep both",
+    "Щоб перевірити схему інакше й зберегти обидва варіанти",
+  ],
+  renameSet: ["Rename the set…", "Перейменувати набір…"],
+  removeSet: ["Delete the set", "Видалити набір"],
   tacts: ["Tacts", "Такти"],
   tact: ["Tact", "Такт"],
   nextTact: ["Next tact", "Наступний такт"],
@@ -208,14 +233,6 @@ export const texts = {
   lostWords: [
     "The project is open. Columns that join several signals into a word did not come over.",
     "Проєкт відкрито. Стовпці, що об’єднують кілька сигналів у слово, не перенеслися.",
-  ],
-  lostSets: [
-    "The project is open. Of its sets of inputs only the first one came over.",
-    "Проєкт відкрито. З його наборів входів перенісся лише перший.",
-  ],
-  lostBoth: [
-    "The project is open. Columns that join signals into a word did not come over, and of the sets of inputs only the first one did.",
-    "Проєкт відкрито. Не перенеслися стовпці, що об’єднують сигнали у слово, а з наборів входів є лише перший.",
   ],
   addedOne: ["Element added", "Елемент додано"],
   added: ["Elements added", "Елементи додано"],

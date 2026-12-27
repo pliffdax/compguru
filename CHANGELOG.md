@@ -10,6 +10,9 @@
 - Unsaved work comes back after the program has ended by itself.
 - Long runs, with a stop.
 - Tact by tact: set the inputs, press Space, and a row with the new state appears.
+- Several signals as one number: `RG[7..0]` in the diagram and in the tables.
+- Several sets of inputs for a circuit. All rows of an AFDK file come over as sets.
+- A run without delays.
 - Examples on the start screen: an adder, a counter, an automaton, a false signal and its filter.
 - An element is put again and again until Esc. A name is written where the signal stands.
 - The diagram and the table are pulled to the size you want.

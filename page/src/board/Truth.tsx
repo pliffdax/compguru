@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   type KeyboardEvent,
   type ReactNode,
@@ -15,8 +16,39 @@ import { copyTable } from "../lib/copy";
 import { Symbol } from "../lib/Symbol";
 import { CopyTool } from "../lib/Tools";
 import { tooLarge, type TruthTable } from "./run";
+import { hex, wordOf } from "./bus";
 import { Splitter } from "./Splitter";
 import { texts, troubleOf } from "./words";
+
+interface Column {
+  name: string;
+  /** Its digits in a row of the table. */
+  at: number[];
+  /** The outputs begin here. */
+  first: boolean;
+}
+
+/** One column for each signal, and for each word whose signals are all there. */
+function columnsOf(inputs: string[], outputs: string[], shown: string[]) {
+  const side = (names: string[], from: number) => {
+    const words = shown.flatMap((name) => {
+      const parts = names.includes(name) ? null : wordOf(name);
+      return parts?.every((p) => names.includes(p)) ? [{ name, parts }] : [];
+    });
+    const done = new Set<string>();
+    return names.flatMap((name, i): Column[] => {
+      if (done.has(name)) return [];
+      const word = words.find((w) => w.parts.includes(name));
+      if (!word) return [{ name, at: [from + i], first: false }];
+      word.parts.forEach((p) => done.add(p));
+      const at = word.parts.map((p) => from + names.indexOf(p));
+      return [{ name: word.name, at, first: false }];
+    });
+  };
+  const [left, right] = [side(inputs, 0), side(outputs, inputs.length)];
+  if (right.length) right[0].first = true;
+  return [...left, ...right];
+}
 
 /**
  * The truth table beside the circuit. It points at the row that is on the
@@ -24,6 +56,7 @@ import { texts, troubleOf } from "./words";
  */
 export function Truth({
   table,
+  shown,
   now,
   drawn: outside,
   onRow,
@@ -34,6 +67,8 @@ export function Truth({
   onWide,
 }: {
   table: TruthTable | null;
+  /** The columns that the person has chosen, words among them. */
+  shown: string[];
   /** The values of the inputs in the order of the table. */
   now: string;
   /** Those of the outputs on the drawing, once it is quiet. */
@@ -52,6 +87,10 @@ export function Truth({
   const aside = useRef<HTMLElement>(null);
   const drawn = useRef<HTMLTableElement>(null);
   const { inputs = [], outputs = [], rows = [], problems = [] } = table ?? {};
+  const columns = useMemo(
+    () => columnsOf(table?.inputs ?? [], table?.outputs ?? [], shown),
+    [table, shown],
+  );
   const large = problems.find((p) => p.code === tooLarge);
   // A window of its own has a clock of its own, so no row is the one of now.
   const current =
@@ -86,11 +125,11 @@ export function Truth({
         <table ref={drawn} role="grid" aria-label={t(texts.truth)}>
           <thead>
             <tr>
-              {[...inputs, ...outputs].map((name, i) => (
+              {columns.map(({ name, first }) => (
                 <th
-                  key={i}
+                  key={name}
                   scope="col"
-                  className={i === inputs.length ? "first" : undefined}
+                  className={first ? "first" : undefined}
                 >
                   <Symbol name={name} />
                 </th>
@@ -102,7 +141,7 @@ export function Truth({
               <Row
                 key={i}
                 row={row}
-                inputs={inputs.length}
+                columns={columns}
                 current={i === current}
                 stop={i === Math.max(0, current)}
                 onRow={go}
@@ -191,13 +230,13 @@ const along: Partial<
 
 const Row = memo(function Row({
   row,
-  inputs,
+  columns,
   current,
   stop,
   onRow,
 }: {
   row: string;
-  inputs: number;
+  columns: Column[];
   /** It is on the inputs now. */
   current: boolean;
   /** The Tab key comes to one row, the arrows go on from it. */
@@ -224,9 +263,9 @@ const Row = memo(function Row({
       onClick={() => onRow(row)}
       onKeyDown={keys}
     >
-      {[...row].map((value, i) => (
-        <td key={i} className={i === inputs ? "first" : undefined}>
-          {value}
+      {columns.map(({ name, at, first }) => (
+        <td key={name} className={first ? "first" : undefined}>
+          {at.length > 1 ? hex(at.map((i) => row[i]).join("")) : row[at[0]]}
         </td>
       ))}
     </tr>

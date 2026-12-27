@@ -39,5 +39,6 @@
   "inputs": [
     {"name":"","presses":[{"at":0.0,"signal":"a0","value":true},{"at":0.0,"signal":"b0","value":true},{"at":0.0,"signal":"c0","value":false},{"at":0.0,"signal":"a1","value":true},{"at":0.0,"signal":"b1","value":false},{"at":0.0,"signal":"a2","value":false},{"at":0.0,"signal":"b2","value":true},{"at":0.0,"signal":"a3","value":false},{"at":0.0,"signal":"b3","value":false}]}
   ],
-  "table": ["a3","a2","a1","a0","s3","s2","s1","s0"]
+  "table": ["c0","a[3..0]","b[3..0]","s[3..0]","c4"],
+  "diagram": ["c0","a[3..0]","b[3..0]","s[3..0]","c4"]
 }

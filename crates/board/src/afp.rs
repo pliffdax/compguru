@@ -1,12 +1,12 @@
 //! Projects and libraries of AFDK as circuits on our sheet.
 use crate::{
-    doc::{Board, Body, Item, Name, Own, Press, Products, unpack},
+    doc::{Board, Body, Item, Name, Own, Press, Products, unpack, word},
     library, model,
     sheet::alike,
 };
 use compguru_afdk::{
     File, Result, fail,
-    file::{self, Column, Content, Element, Model, Params, Part, Shape},
+    file::{self, Column, Content, Element, Model, Params, Part, Shape, Views},
 };
 use std::collections::HashMap;
 
@@ -92,26 +92,64 @@ pub(crate) fn turn(item: &mut file::Item) {
     item.items.iter_mut().for_each(turn);
 }
 
-/// What of a project does not come with `read`: `words` are columns that join
-/// several signals, `sets` are rows of values that a person has written.
+/// The signals of a column that joins several of them, if its name says which
+/// they are and all of them are there.
+fn joined(column: &Column, drawn: &dyn Fn(&str) -> bool) -> bool {
+    let all = word(&column.name).filter(|_| !drawn(&column.name));
+    all.is_some_and(|all| all.iter().all(|n| drawn(n)))
+}
+
+/// What the inputs are in the rows that a person has written. A table with
+/// every combination of the inputs is worked out anew and has none.
+pub fn sets(file: &File) -> Vec<Vec<Press>> {
+    let (Some(views), Content::Element(e)) = (&file.views, &file.item.content) else {
+        return vec![];
+    };
+    let Model::Net { pins, .. } = &e.model else {
+        return vec![];
+    };
+    let input = |c: &Column| c.width == 1 && pins.iter().any(|p| p.name == c.name && p.kind == 2);
+    let inputs = views.columns.iter().filter(|c| input(c)).count() as u32;
+    let rows = views.rows.get(1..).unwrap_or_default();
+    if rows.is_empty() || 1usize.checked_shl(inputs) == Some(rows.len()) {
+        return vec![];
+    }
+    rows.iter().map(|row| pressed(views, row, &input)).collect()
+}
+
+/// The inputs that are 0 in a row. The others are 1 by themselves.
+fn pressed(views: &Views, row: &[i32], input: &dyn Fn(&Column) -> bool) -> Vec<Press> {
+    let low = views
+        .columns
+        .iter()
+        .zip(row)
+        .filter(|(c, v)| **v == 0 && input(c));
+    low.map(|(c, _)| Press {
+        at: 0.0,
+        signal: c.name.clone(),
+        value: false,
+    })
+    .collect()
+}
+
+/// What of a project does not come with `read` and `sets`: `words` are columns
+/// that join signals which cannot be told by the name.
 pub fn lost(file: &File) -> Vec<&'static str> {
     let Some(views) = &file.views else {
         return vec![];
     };
-    let words = views.columns.iter().any(|c| c.width > 1);
-    // A table with every combination of the inputs is worked out anew.
     let Content::Element(e) = &file.item.content else {
         return vec![];
     };
     let Model::Net { pins, .. } = &e.model else {
         return vec![];
     };
-    let input = |c: &&Column| pins.iter().any(|p| p.name == c.name && p.kind == 2);
-    let inputs = views.columns.iter().filter(input).count() as u32;
-    let rows = views.rows.len().saturating_sub(1);
-    let sets = rows > 0 && 1usize.checked_shl(inputs) != Some(rows);
-    let all = [(words, "words"), (sets, "sets")];
-    all.into_iter().filter(|l| l.0).map(|l| l.1).collect()
+    let drawn = |name: &str| pins.iter().any(|p| p.name == name);
+    let unknown = |c: &Column| c.width > 1 && !joined(c, &drawn);
+    match views.columns.iter().any(unknown) {
+        true => vec!["words"],
+        false => vec![],
+    }
 }
 
 /// The circuit of a project with the layout of its author.
@@ -130,7 +168,8 @@ pub fn read(file: &File) -> Result<Board> {
     };
     // A column may join several signals or show one that is not there now.
     let drawn = |name: &str| board.names.iter().any(|n| n.name == name);
-    let columns = views.columns.iter().filter(|c| drawn(&c.name));
+    let columns = views.columns.iter();
+    let columns = columns.filter(|c| drawn(&c.name) || joined(c, &drawn));
     board.table = columns.map(|c| c.name.clone()).collect();
     let pin = |row: &[u8; 2]| {
         let pin = usize::from(row[0]).checked_sub(1).and_then(|i| pins.get(i));
@@ -144,16 +183,8 @@ pub fn read(file: &File) -> Result<Board> {
     board.diagram = views.diagram.iter().map(pin).collect();
     // The first row holds the values of the moment when it was saved.
     if let Some(now) = views.rows.first() {
-        for (c, v) in views.columns.iter().zip(now) {
-            let input = pins.iter().any(|p| p.name == c.name && p.kind == 2);
-            if input && *v == 0 {
-                board.presses.push(Press {
-                    at: 0.0,
-                    signal: c.name.clone(),
-                    value: false,
-                });
-            }
-        }
+        let input = |c: &Column| pins.iter().any(|p| p.name == c.name && p.kind == 2);
+        board.presses = pressed(views, now, &input);
     }
     Ok(board)
 }

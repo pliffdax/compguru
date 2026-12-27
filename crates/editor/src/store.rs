@@ -3,7 +3,7 @@
 use crate::Result;
 use compguru_board::doc::{Board, Own, Press};
 use compguru_net::{Diagnostic, fail};
-use compguru_project::{Circuit, HERE, Leg, Project, new_id, read, write};
+use compguru_project::{Circuit, HERE, InputSet, Leg, Project, new_id, read, write};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -14,6 +14,8 @@ use std::{
 
 /// How far back a person can go.
 const STEPS: usize = 200;
+/// More sets of inputs than anybody writes for one circuit.
+const SETS: usize = 1000;
 
 /// What a circuit was before and after, for undo.
 #[derive(Debug, Default)]
@@ -85,6 +87,9 @@ pub struct View {
     pub name: String,
     pub legs: Vec<Leg>,
     pub board: Board,
+    /// The names of the sets of inputs, and which of them is in the board.
+    pub sets: Vec<String>,
+    pub current: usize,
     pub undo: bool,
     pub redo: bool,
     /// Circuits that look another way now than when the lines were drawn.
@@ -249,6 +254,8 @@ impl Open {
             name: circuit.name.clone(),
             legs: circuit.legs.clone(),
             board,
+            sets: circuit.sets.iter().map(|s| s.name.clone()).collect(),
+            current: circuit.current,
             undo: track.is_some_and(|t| !t.past.is_empty()),
             redo: track.is_some_and(|t| !t.future.is_empty()),
             fresh,
@@ -613,6 +620,88 @@ impl Store {
                     .collect();
             })?;
             o.view(circuit)
+        })
+    }
+
+    /// Changes the sets of inputs. The drawing stays as it is, so that is no
+    /// step for undo.
+    fn sets(
+        &self,
+        id: u32,
+        circuit: &str,
+        act: impl FnOnce(&mut Vec<InputSet>, &mut usize) -> Result<()>,
+    ) -> Result<View> {
+        self.with(id, |o| {
+            let now = o.project.get(circuit)?;
+            let (mut sets, mut current) = (now.sets.clone(), now.current);
+            act(&mut sets, &mut current)?;
+            if sets.len() > SETS || sets.iter().any(|s| s.name.chars().count() > 100) {
+                return fail("set_limit", "");
+            }
+            let Some(set) = sets.get(current) else {
+                return fail("set_missing", "");
+            };
+            let presses = set.presses.clone();
+            o.change(circuit, false, |c| {
+                (c.sets, c.current, c.board.presses) = (sets, current, presses);
+            })?;
+            o.view(circuit)
+        })
+    }
+
+    pub fn choose_set(&self, id: u32, circuit: &str, index: usize) -> Result<View> {
+        self.sets(id, circuit, |_, current| {
+            *current = index;
+            Ok(())
+        })
+    }
+
+    /// One more set, which begins as the current one is.
+    pub fn add_set(&self, id: u32, circuit: &str, name: &str) -> Result<View> {
+        self.sets(id, circuit, |sets, current| {
+            let presses = sets.get(*current).map_or(vec![], |s| s.presses.clone());
+            *current += 1;
+            let name = name.trim().into();
+            sets.insert(*current, InputSet { name, presses });
+            Ok(())
+        })
+    }
+
+    pub fn rename_set(&self, id: u32, circuit: &str, index: usize, name: &str) -> Result<View> {
+        self.sets(id, circuit, |sets, _| {
+            let missing = || Diagnostic::new("set_missing", "");
+            sets.get_mut(index).ok_or_else(missing)?.name = name.trim().into();
+            Ok(())
+        })
+    }
+
+    /// There is always one.
+    pub fn remove_set(&self, id: u32, circuit: &str, index: usize) -> Result<View> {
+        self.sets(id, circuit, |sets, current| {
+            if index >= sets.len() || sets.len() == 1 {
+                return fail("set_missing", "");
+            }
+            sets.remove(index);
+            if *current > index || *current == sets.len() {
+                *current -= 1;
+            }
+            Ok(())
+        })
+    }
+
+    /// All of them at once, as a file of AFDK brings them.
+    pub fn put_sets(&self, id: u32, circuit: &str, new: Vec<InputSet>) -> Result<View> {
+        for set in &new {
+            let presses = set.presses.clone();
+            Board {
+                presses,
+                ..Default::default()
+            }
+            .validate()?;
+        }
+        self.sets(id, circuit, |sets, current| {
+            (*sets, *current) = (new, 0);
+            Ok(())
         })
     }
 

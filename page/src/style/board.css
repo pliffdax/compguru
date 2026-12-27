@@ -1055,6 +1055,9 @@ svg text.edge {
 .tacts .next button:hover {
   background: var(--marker);
 }
+.tacts .button {
+  text-align: center;
+}
 .tacts header select {
   margin-inline-start: auto;
   block-size: 28px;
@@ -1114,7 +1117,7 @@ svg text.edge {
   align-items: center;
   gap: 4px;
 }
-.below-bar button {
+.below-bar > div > button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1124,7 +1127,7 @@ svg text.edge {
   padding-inline: 8px;
   border-radius: 6px;
 }
-.below-bar button:hover:not(:disabled) {
+.below-bar > div > button:hover:not(:disabled) {
   background: var(--hover);
 }
 .clock .run {
@@ -1187,6 +1190,33 @@ svg text.edge {
   .below-tools + .board-views {
     margin-inline-start: auto;
   }
+}
+.menu.sets-menu {
+  inset: auto;
+  position-area: top span-right;
+  inline-size: 240px;
+  max-block-size: 60dvh;
+}
+.menu [aria-current="true"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.words {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+
+  > p:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--pale);
+  }
+}
+.wave .word {
+  fill: var(--graphite);
+  font: 12px var(--digits);
+  text-anchor: middle;
 }
 .below-body {
   position: relative;

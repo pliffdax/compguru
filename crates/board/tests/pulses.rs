@@ -78,3 +78,16 @@ fn a_delay_and_an_or_take_away_a_false_zero() {
     assert_eq!(changes(&board, "s"), s);
     assert_eq!(changes(&board, "clean"), [(0.0, '1'), (23.0, '0')]);
 }
+
+/// Without delays there is nothing that a false pulse could come from.
+#[test]
+fn elements_that_answer_at_once_give_no_false_pulses() {
+    for (last, rest) in [("and2", false), ("or2", true)] {
+        let mut board = filtered(last, rest);
+        board.instant = true;
+        let [low, high] = if rest { ['1', '0'] } else { ['0', '1'] };
+        for name in ["s", "late", "clean"] {
+            assert_eq!(changes(&board, name), [(0.0, low), (20.0, high)], "{name}");
+        }
+    }
+}
