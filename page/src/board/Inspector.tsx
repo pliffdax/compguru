@@ -192,6 +192,19 @@ function Card({
     const left = hidden(sheet.left + 12);
     own.toggleAttribute("data-left", left < right);
   }, []);
+  // The bar below may have two rows, and the card scrolls sooner then.
+  useLayoutEffect(() => {
+    const own = card.current;
+    const bar = own?.parentElement?.querySelector(".placing");
+    if (!own || !bar) return;
+    const watch = new ResizeObserver(() => {
+      const room = bar.getBoundingClientRect().top - own.getBoundingClientRect().top; // prettier-ignore
+      own.style.maxBlockSize = `${Math.max(80, room - 8)}px`;
+    });
+    watch.observe(bar);
+    if (own.parentElement) watch.observe(own.parentElement);
+    return () => watch.disconnect();
+  }, []);
   return (
     <aside ref={card} className="about" aria-label={name}>
       {children}

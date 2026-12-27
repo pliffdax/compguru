@@ -72,6 +72,25 @@ export const opened = async (page: Page, ...boards: Partial<Board>[]) => {
   );
   await page.reload();
   await expect(page.locator(".sheet [data-element]").first()).toBeVisible();
+  await still(page);
 };
+/**
+ * Waits until the sheet has its place. The diagram comes with the first answer
+ * of the core and makes the sheet lower, and the drawing is fitted anew.
+ */
+const still = (page: Page) =>
+  page.locator(".sheet").evaluate(async (sheet) => {
+    const place = () => {
+      const { width, height } = sheet.getBoundingClientRect();
+      const view = sheet.querySelector("[data-view]");
+      return `${width} ${height} ${view?.getAttribute("transform")}`;
+    };
+    const wait = () => new Promise((done) => setTimeout(done, 50));
+    for (let last = "", same = 0; same < 4; await wait()) {
+      const now = place();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+  });
 export const ask = async (page: Page, command: string, data: object) =>
   (await page.request.post(`/api/${command}`, { data })).json();

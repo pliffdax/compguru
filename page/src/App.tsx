@@ -53,6 +53,8 @@ export const App = () => (
 function Work() {
   const { t, language } = useSpeech();
   const [work, setWork] = useState(remembered);
+  /** What a circuit says when it opens. */
+  const [first, setFirst] = useState<{ id: string; words?: Words }>();
   const { circuits, open, views } = work;
   useEffect(() => {
     document.documentElement.lang = language;
@@ -63,8 +65,9 @@ function Work() {
     name: c.name || `${t(texts.circuit)} ${i + 1}`,
   }));
   const now = named.find((c) => c.id === open) ?? named[0];
-  const add = (board: Board) => {
+  const add = (board: Board, words?: Words) => {
     const id = newId();
+    setFirst({ id, words });
     setWork((w) => ({
       ...w,
       circuits: [...w.circuits, { id, name: "", board }],
@@ -105,6 +108,7 @@ function Work() {
         board={now.board}
         others={named.filter((c) => c !== now)}
         active
+        first={first?.id === now.id ? first.words : undefined}
         views={views}
         onViews={(next) => setWork((w) => ({ ...w, views: next }))}
         onChange={(board) =>

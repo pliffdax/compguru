@@ -211,10 +211,14 @@ export function Desk({
   // element that the keyboard has brought is moved clear of them, and one that
   // was in sight stays so in a sheet of another size. Where the person puts the
   // sheet or an element by hand, there it stays, and so does their zoom.
-  const last = useRef({ size, count: 0, seen: false });
+  const last = useRef({ size, count: 0, seen: false, at: "" });
   useLayoutEffect(() => {
-    const { size: before, count, seen } = last.current;
-    const brought = keyed && board.elements.length > count;
+    const { size: before, count, seen, at: old } = last.current;
+    const [i] = chosen.elements;
+    const at = i === undefined ? "" : `${i} ${board.elements[i]?.at}`;
+    // By the keyboard, which does not see what it goes under.
+    const moved = old.split(" ")[0] === `${i}` && old !== at;
+    const brought = keyed && (board.elements.length > count || moved);
     const resized = !same(before, size);
     const now =
       box.current && chosen.elements.size === 1
@@ -222,12 +226,13 @@ export function Desk({
         : null;
     last.current = {
       size,
+      at,
       count: board.elements.length,
       seen: brought || (resized ? seen : !now?.hidden),
     };
     if (now?.hidden && (brought || (resized && seen)))
       setView((v) => clear(now, own && !brought ? 1 : 0.5, v));
-  }, [size, view, own, keyed, chosen, board.elements.length]);
+  }, [size, view, own, keyed, chosen, board.elements]);
   const takeOver = useCallback(() => {
     setFitted(null);
     setOwn(true);

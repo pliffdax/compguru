@@ -27,6 +27,8 @@ pub struct Export {
     pub split: Vec<usize>,
     /// Which elements of the sheet need the library.
     pub kept: Vec<usize>,
+    /// Elements of somebody else's libraries, which have to be there as well.
+    pub foreign: Vec<String>,
 }
 
 /// Elements that AFDK does not have become circuits of gates under the
@@ -37,10 +39,10 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
     let mut unknown = vec![];
     let mut parts = vec![];
     for (i, item) in board.elements.iter().enumerate() {
-        match kit.part(&item.part) {
-            None => unknown.push(item.part.clone()),
-            Some(part) if part[0] == library::OURS => parts.push(i),
-            Some(_) => {}
+        if kit.get(&item.part).is_none() {
+            unknown.push(board.called(&item.part));
+        } else if ours(&kit, &item.part) {
+            parts.push(i);
         }
         unknown.extend_from_slice(kit.missing(&item.part));
     }
@@ -68,17 +70,60 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
         false => Some(brought(&drawn, &kit, date)?),
     };
     let mut file = project(&drawn, &kit, date)?;
-    if let Some(File { item, .. }) = &library
-        && let Content::Library { id, .. } = item.content
-    {
-        renumber(&mut file.item, id);
-    }
+    let id = match &library {
+        Some(File { item, .. }) => match item.content {
+            Content::Library { id, .. } => id,
+            _ => library::OURS,
+        },
+        None => library::OURS,
+    };
+    renumber(&mut file.item, id, &kit);
+    afp::turn(&mut file.item);
     Ok(Export {
         file,
         library,
         split,
         kept,
+        foreign: foreign(&drawn, &kit)?,
     })
+}
+
+/// Whether AFDK gets the element from us: it is not a standard one and does not
+/// come from a library there.
+fn ours(kit: &Kit, key: &str) -> bool {
+    let part = kit.part(key);
+    part.is_some_and(|p| p[0] == library::OURS && kit.theirs(p).is_none())
+}
+
+/// Elements of other libraries, those inside of others included. AFDK knows
+/// them by their numbers alone, so two editions cannot be told apart there.
+fn foreign(board: &Board, kit: &Kit) -> Result<Vec<String>> {
+    fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<Part, (Part, String)>) -> Result<()> {
+        for item in &board.elements {
+            let own = board.library.iter().find(|o| o.key == item.part);
+            if let (Some(Body::Board(inner)), Some(kit)) =
+                (own.map(|o| &o.body), kit.inside(&item.part))
+            {
+                collect(inner, &kit, all)?;
+            }
+            let Some(is) = kit.part(&item.part) else {
+                continue;
+            };
+            let Some(part) = kit.theirs(is) else { continue };
+            let name = board.called(&item.part);
+            let known = all.entry(part).or_insert_with(|| (is, name.clone()));
+            if known.0 != is {
+                return fail("afdk_editions", name);
+            }
+        }
+        Ok(())
+    }
+    let mut all = BTreeMap::new();
+    collect(board, kit, &mut all)?;
+    let mut names: Vec<String> = all.into_values().map(|(_, name)| name).collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
 }
 
 /// The board with circuits of standard elements instead of ours, which of the
@@ -88,7 +133,7 @@ fn apart(board: &Board, kit: &Kit) -> Result<(Board, Vec<usize>, Vec<usize>)> {
     let (mut split, mut kept, mut pieces) = (vec![], vec![], vec![]);
     let mut names = Names::new(&mut drawn, kit);
     for (i, item) in board.elements.iter().enumerate() {
-        if kit.part(&item.part).is_none_or(|p| p[0] != library::OURS) {
+        if !ours(kit, &item.part) {
             continue;
         }
         match names.pieces(board, kit, i)? {
@@ -447,6 +492,12 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
 fn brought(board: &Board, kit: &Kit, date: f64) -> Result<File> {
     let mut all: BTreeMap<String, Element> = BTreeMap::new();
     collect(board, kit, &mut all)?;
+    // Other elements are another library, also when they have the same names.
+    let content: Vec<_> = all
+        .iter()
+        .map(|(name, e)| (name, &e.shape, &e.model, &e.params))
+        .collect();
+    let id = library::digest(&content) as i32;
     let mut items: Vec<Item> = all
         .into_iter()
         .map(|(name, e)| Item {
@@ -456,10 +507,10 @@ fn brought(board: &Board, kit: &Kit, date: f64) -> Result<File> {
             ..Default::default()
         })
         .collect();
-    // Another set of elements is another library.
-    let names: String = items.iter().map(|i| format!("{} ", i.name)).collect();
-    let id = library::part(&names)[1];
-    items.iter_mut().for_each(|i| renumber(i, id));
+    for item in &mut items {
+        renumber(item, id, kit);
+        afp::turn(item);
+    }
     Ok(File {
         item: Item {
             name: "CompGuru".into(),
@@ -482,7 +533,7 @@ fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<String, Element>) -> Res
         let (Some(part), Some(e)) = (kit.part(&item.part), kit.get(&item.part)) else {
             continue;
         };
-        if part[0] != library::OURS || all.values().any(|e| e.id == part[1]) {
+        if !ours(kit, &item.part) || all.values().any(|e| e.id == part[1]) {
             continue;
         }
         let mut e = e.clone();
@@ -540,10 +591,13 @@ fn draw(kit: &Kit, e: &mut Element) -> Result<()> {
     Ok(())
 }
 
-/// Our own elements get the number of the library that holds them.
-fn renumber(item: &mut Item, id: i32) {
+/// Our own elements get the number of the library that holds them, and those of
+/// others the one that they have there.
+fn renumber(item: &mut Item, id: i32, kit: &Kit) {
     let put = |part: &mut Part| {
-        if part[0] == library::OURS {
+        if let Some(theirs) = kit.theirs(*part) {
+            *part = theirs;
+        } else if part[0] == library::OURS {
             part[0] = id;
         }
     };
@@ -553,5 +607,5 @@ fn renumber(item: &mut Item, id: i32) {
         }
         e.symbols.iter_mut().for_each(|s| put(&mut s.part));
     }
-    item.items.iter_mut().for_each(|i| renumber(i, id));
+    item.items.iter_mut().for_each(|i| renumber(i, id, kit));
 }

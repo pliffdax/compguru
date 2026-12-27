@@ -10,7 +10,17 @@ export interface ForAfdk {
   library: string | null;
   split: number[];
   kept: number[];
+  /** Elements of other libraries that AFDK has to have as well. */
+  foreign: string[];
 }
+/** What a file of AFDK has inside. */
+export type FromAfdk =
+  | { library: Own[] }
+  | {
+      board: Board;
+      /** What of the project has not come. */
+      lost: ("words" | "sets")[];
+    };
 
 const call = <T>(command: string, body: unknown, signal?: AbortSignal) =>
   program().call<T>(command, body, signal);
@@ -41,7 +51,7 @@ export const api = {
   forAfdk: (board: Board, whole: boolean) =>
     call<ForAfdk>("board_export", { board, whole }),
   read: async (file: Blob) =>
-    call<{ board: Board } | { library: Own[] }>("board_import", {
+    call<FromAfdk>("board_import", {
       data: await base64(file),
     }),
   save: (title: string, kind: "afp" | "afl", data: string) =>

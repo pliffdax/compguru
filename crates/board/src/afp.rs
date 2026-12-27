@@ -2,29 +2,22 @@
 use crate::{
     doc::{Board, Body, Item, Name, Own, Press, Products, unpack},
     library, model,
+    sheet::alike,
 };
 use compguru_afdk::{
     File, Result, fail,
-    file::{Content, Element, Model, Params, Part, Shape},
+    file::{self, Column, Content, Element, Model, Params, Part, Shape},
 };
 use std::collections::HashMap;
 
 /// Delays there differ from the round number by up to this share by chance.
 const CHANCE: f64 = 0.002;
 
-fn same(a: &Shape, b: &Shape) -> bool {
-    let legs = |s: &Shape| {
-        let all = s.left.iter().chain(&s.right);
-        all.map(|l| (l.label.clone(), l.row)).collect::<Vec<_>>()
-    };
-    a.size == b.size && a.left.len() == b.left.len() && legs(a) == legs(b)
-}
-
 /// The key of a standard element. Other editions of the library use the same
 /// numbers for elements of other sizes.
 fn known(part: Part, shape: &Shape) -> Option<String> {
     let standard = library::by_part(part)?;
-    same(&standard.element.shape, shape).then(|| standard.key.into())
+    alike(&standard.element.shape, shape).then(|| standard.key.into())
 }
 
 fn number(v: f32) -> f64 {
@@ -77,9 +70,55 @@ fn changed(item: &mut Item, params: &Params, shape: &Shape) {
     }
 }
 
+/// Takes AFDK's elements whose circle says the contrary for ours and back: the
+/// one of the two has an inverter where the other has none.
+pub(crate) fn turn(item: &mut file::Item) {
+    if let Content::Element(e) = &mut item.content {
+        if let Model::Net { elements, .. } = &mut e.model {
+            for placed in elements {
+                let leg = library::contrary(placed.part);
+                if let Some(flag) = leg.and_then(|leg| placed.inverted.get_mut(leg - 1)) {
+                    *flag ^= 1;
+                }
+            }
+        }
+        for symbol in &mut e.symbols {
+            let leg = library::contrary(symbol.part);
+            if let Some(circle) = leg.and_then(|leg| symbol.left.get_mut(leg - 1)) {
+                *circle ^= 1;
+            }
+        }
+    }
+    item.items.iter_mut().for_each(turn);
+}
+
+/// What of a project does not come with `read`: `words` are columns that join
+/// several signals, `sets` are rows of values that a person has written.
+pub fn lost(file: &File) -> Vec<&'static str> {
+    let Some(views) = &file.views else {
+        return vec![];
+    };
+    let words = views.columns.iter().any(|c| c.width > 1);
+    // A table with every combination of the inputs is worked out anew.
+    let Content::Element(e) = &file.item.content else {
+        return vec![];
+    };
+    let Model::Net { pins, .. } = &e.model else {
+        return vec![];
+    };
+    let input = |c: &&Column| pins.iter().any(|p| p.name == c.name && p.kind == 2);
+    let inputs = views.columns.iter().filter(input).count() as u32;
+    let rows = views.rows.len().saturating_sub(1);
+    let sets = rows > 0 && 1usize.checked_shl(inputs) != Some(rows);
+    let all = [(words, "words"), (sets, "sets")];
+    all.into_iter().filter(|l| l.0).map(|l| l.1).collect()
+}
+
 /// The circuit of a project with the layout of its author.
 pub fn read(file: &File) -> Result<Board> {
-    let Content::Element(e) = &file.item.content else {
+    let mut item = file.item.clone();
+    turn(&mut item);
+    let Content::Element(e) = &item.content else {
         return fail("afdk_library", "");
     };
     let mut board = drawing(e)?;
@@ -141,6 +180,7 @@ fn drawing(e: &Element) -> Result<Board> {
                         part: Some(symbol.part),
                         shape: symbol.shape.clone(),
                         body: Body::Shape,
+                        ..Default::default()
                     });
                     key
                 });
@@ -181,26 +221,29 @@ pub fn library(file: &File) -> Result<Vec<Own>> {
     let Content::Library { id, .. } = file.item.content else {
         return fail("afdk_not_a_library", "");
     };
+    let mut item = file.item.clone();
+    turn(&mut item);
     let mut all = vec![];
-    collect(&file.item.items, id, &mut all);
+    collect(&item.items, id, &mut all);
+    let content: Vec<_> = all.iter().map(|o| (&o.name, &o.shape, &o.body)).collect();
+    let edition = library::digest(&content).max(1);
+    all.iter_mut().for_each(|o| o.edition = edition);
     Ok(all)
 }
 
-fn collect(items: &[compguru_afdk::file::Item], id: i32, all: &mut Vec<Own>) {
+fn collect(items: &[file::Item], id: i32, all: &mut Vec<Own>) {
     for item in items {
         if let Content::Element(e) = &item.content {
             let part = [id, e.id];
-            let standard = library::by_part(part).is_some_and(|s| same(&s.element.shape, &e.shape));
-            if !standard {
+            let standard = library::by_part(part);
+            if standard.is_none_or(|s| !alike(&s.element.shape, &e.shape)) {
                 all.push(Own {
                     key: format!("{id:08x}-{:08x}", e.id),
                     name: item.name.clone(),
                     part: Some(part),
                     shape: e.shape.clone(),
-                    body: match model::understand(&e.shape) {
-                        Some(_) => Body::Shape,
-                        None => Body::Model(Box::new((e.model.clone(), e.params.clone()))),
-                    },
+                    body: Body::Model(Box::new((e.model.clone(), e.params.clone()))),
+                    ..Default::default()
                 });
             }
         }

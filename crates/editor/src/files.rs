@@ -19,6 +19,8 @@ pub struct Files {
     /// Elements drawn as gates, and those that need the library.
     pub split: Vec<usize>,
     pub kept: Vec<usize>,
+    /// Elements of other libraries that have to be there as well.
+    pub foreign: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -27,14 +29,21 @@ pub(crate) struct Export {
     library: Option<String>,
     split: Vec<usize>,
     kept: Vec<usize>,
+    foreign: Vec<String>,
 }
 
 /// What a file of AFDK has inside.
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", untagged)]
 pub enum Import {
-    Board(Box<Board>),
-    Library(Vec<Own>),
+    Board {
+        board: Box<Board>,
+        /// What of the project has not come: `words`, `sets`.
+        lost: Vec<&'static str>,
+    },
+    Library {
+        library: Vec<Own>,
+    },
 }
 
 /// Days from the first one of AFDK's calendar, 30 December 1899.
@@ -52,6 +61,7 @@ pub fn files(board: &Board, whole: bool) -> Result<Files> {
         library: e.library.map(|l| l.write()).transpose()?,
         split: e.split,
         kept: e.kept,
+        foreign: e.foreign,
     })
 }
 
@@ -62,14 +72,20 @@ pub(crate) fn export(board: &Board, whole: bool) -> Result<Export> {
         library: f.library.map(|l| BASE64_STANDARD.encode(l)),
         split: f.split,
         kept: f.kept,
+        foreign: f.foreign,
     })
 }
 
 pub fn import(bytes: &[u8]) -> Result<Import> {
     let file = File::read(bytes)?;
     Ok(match &file.item.content {
-        Content::Library { .. } => Import::Library(afp::library(&file)?),
-        _ => Import::Board(Box::new(afp::read(&file)?)),
+        Content::Library { .. } => Import::Library {
+            library: afp::library(&file)?,
+        },
+        _ => Import::Board {
+            board: Box::new(afp::read(&file)?),
+            lost: afp::lost(&file),
+        },
     })
 }
 

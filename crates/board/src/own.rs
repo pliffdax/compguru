@@ -131,6 +131,7 @@ pub fn element(board: &Board, key: &str, name: &str, legs: &[String]) -> Own {
         key: key.into(),
         name: name.into(),
         part: None,
+        edition: 0,
         shape: Shape {
             left,
             right,

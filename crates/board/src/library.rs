@@ -43,6 +43,13 @@ pub fn by_part(part: Part) -> Option<&'static Standard> {
     standard().iter().find(|s| s.part() == part)
 }
 
+/// In AFDK two elements are switched on by 1 although there is a circle at
+/// their CS. Ours do what is drawn. This is that leg, from 1.
+pub(crate) fn contrary(part: Part) -> Option<usize> {
+    let standard = by_part(part).filter(|s| matches!(s.key, "buffer8" | "ram256x8"))?;
+    Some(standard.element.shape.left.len())
+}
+
 /// A side of an element: `R@1o C@4o/` is a leg R in the first row with a
 /// circle and a leg C in the fourth one with a circle and a slash.
 fn legs(text: &str) -> Vec<Leg> {
@@ -314,6 +321,11 @@ fn number(key: &str) -> i32 {
     key.bytes().fold(0x811c_9dc5, step) as i32
 }
 
+/// A number that stands for a content.
+pub(crate) fn digest(content: &impl serde::Serialize) -> u32 {
+    number(&serde_json::to_string(content).expect("numbers, texts and lists")) as u32
+}
+
 fn sized(key: &str) -> Option<(Shape, Option<Model>)> {
     if let Some(size) = key.strip_prefix("rom") {
         let (address, width) = words(size)?;
@@ -508,7 +520,7 @@ fn all() -> Vec<Standard> {
         "buffer8",
         0x332c_5604,
         lines(8),
-        Some(buffer(8, "CS")),
+        Some(buffer(8, "!CS")),
     );
 
     for (key, id) in [
@@ -522,12 +534,6 @@ fn all() -> Vec<Standard> {
     ] {
         add("memory", key, id, sized(key).0, None);
     }
-    let side = ram(8, 8, true);
-    let mut model = understand(&side);
-    // The same as with the buffer for eight lines.
-    if let Some(Model::Memory { pins, .. }) = &mut model {
-        pins[2].inverted = 0;
-    }
-    add("memory", "ram256x8", 0x1ccc_fc19, side, model);
+    add("memory", "ram256x8", 0x1ccc_fc19, ram(8, 8, true), None);
     all
 }

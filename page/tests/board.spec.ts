@@ -369,10 +369,9 @@ test("an element stays clear of its card in a full sheet", async ({ page }) => {
   await bring("озп на шині");
   await expect(title).toHaveText("RAM");
   await expect(parts).toHaveCount(6);
+  await expect.poll(() => covered(page), "RAM").toBe(false);
   answer();
-  await expect(title).toHaveText("G");
   await expect(parts).toHaveCount(7);
-  await expect.poll(() => covered(page), "G").toBe(false);
 
   // Then no free place is left beside the card.
   await bring("плм");
@@ -388,6 +387,90 @@ test("an element stays clear of its card in a full sheet", async ({ page }) => {
     await expect(page.locator(".board-truth")).toHaveCount(open);
     await expect.poll(() => covered(page), `table ${open}`).toBe(false);
   }
+});
+
+test("what is chosen last stays chosen when the core answers late", async ({
+  page,
+}) => {
+  const search = page.getByRole("searchbox", { name: "Знайти елемент" });
+  const chosen = page.locator(".sheet .part[data-chosen] .title");
+  let answer: () => void = () => undefined;
+  const late = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/board_parts", async (route) => {
+    await late;
+    await route.continue();
+  });
+  // The shape of this one is asked for, that of the memory is known.
+  await search.fill("генератор");
+  await search.press("Enter");
+  await search.fill("озп на шині");
+  await search.press("Enter");
+  await expect(chosen).toHaveText("RAM");
+  answer();
+  await expect(page.locator(".sheet .part")).toHaveCount(6);
+  await expect(chosen).toHaveText("RAM");
+});
+
+test("an element that the arrows move stays clear of its card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  const search = page.getByRole("searchbox", { name: "Знайти елемент" });
+  await search.fill("озп на шині");
+  await search.press("Enter");
+  await expect(page.locator(".about")).toBeVisible();
+  await expect.poll(() => covered(page)).toBe(false);
+  for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"])
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(`Shift+${key}`);
+      await expect.poll(() => covered(page), `${key} ${i}`).toBe(false);
+    }
+});
+
+test("a card leaves the bar of its element free", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.getByRole("button", { name: "Таблиця істинності", exact: true }).click(); // prettier-ignore
+  const search = page.getByRole("searchbox", { name: "Знайти елемент" });
+  for (const typed of ["плм", "озп"]) {
+    await search.fill(typed);
+    await search.press("Enter");
+    await expect(page.locator(".about")).toBeVisible();
+    await expect
+      .poll(() =>
+        page.locator(".desk").evaluate((desk) => {
+          const [bar, card] = [".placing", ".about"].map((n) =>
+            (desk.querySelector(n) as Element).getBoundingClientRect(),
+          );
+          return (
+            bar.left < card.right &&
+            bar.right > card.left &&
+            bar.top < card.bottom
+          );
+        }),
+      )
+      .toBe(false);
+  }
+});
+
+test("a new name that is taken back keeps what was pressed", async ({
+  page,
+}) => {
+  await live(page, "b").click();
+  await page.getByRole("button", { name: "Крок +10" }).click();
+  await live(page, "b").click();
+  const pressed = async () =>
+    (await stored(page)).presses
+      .map((p: Press) => `${p.at} ${p.signal} ${p.value}`)
+      .sort();
+  const before = await pressed();
+  await page.locator(".sheet .name").filter({ hasText: "b" }).dblclick();
+  await page.getByLabel("Сигнал", { exact: true }).fill("load");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await pressed()).join()).toContain("load");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(pressed).toEqual(before);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await pressed()).join()).toContain("load");
 });
 
 test("names go on from leg to leg", async ({ page }) => {

@@ -33,9 +33,10 @@ export function OwnDialog({
   const [made, setMade] = useState<{ of: Board; own: Own } | null>(null);
   const board = others.at(from)?.board ?? null;
   useEffect(() => {
+    // The dialog itself would begin with the list of drawings, and what is typed
+    // at once would go there.
+    field.current?.setAttribute("autofocus", "");
     dialog.current?.showModal();
-    // The dialog itself would begin with the list of drawings.
-    field.current?.focus();
   }, []);
   useEffect(() => {
     if (!board) return;
@@ -94,8 +95,10 @@ export function OwnDialog({
             </label>
             <label>
               <span>{t(texts.elementName)}</span>
+              {/* It keeps its text by itself: a drawing made anew in the very
+                  moment of typing would put the old one back. */}
               <input
-                value={name}
+                defaultValue=""
                 maxLength={24}
                 ref={field}
                 onChange={(e) => setName(e.target.value)}

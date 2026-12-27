@@ -22,6 +22,12 @@ fn installed() -> HashMap<i32, (String, Element)> {
     all
 }
 
+/// Two elements there are switched on by 1 although a circle is drawn at their
+/// CS, the last leg on the left. Ours do what is drawn.
+fn contrary(key: &str) -> bool {
+    matches!(key, "buffer8" | "ram256x8")
+}
+
 /// What a leg is: its pin kind and whether it is inverted, and its order.
 fn legs(pins: &[Pin]) -> Vec<(u8, u8, u8)> {
     let mut all: Vec<_> = pins
@@ -80,11 +86,11 @@ fn elements_look_and_connect_as_in_the_installed_library() {
             shape.right.clear();
         }
         assert_eq!(mine, shape, "{name}");
-        assert_eq!(
-            legs(pins(&ours.element.model)),
-            legs(pins(&theirs.model)),
-            "{name}"
-        );
+        let mut there = legs(pins(&theirs.model));
+        if contrary(ours.key) {
+            there[ours.element.shape.left.len() - 1].2 = 1;
+        }
+        assert_eq!(legs(pins(&ours.element.model)), there, "{name}");
         match (&ours.element.model, &theirs.model) {
             (Model::Net { .. }, Model::Net { .. }) => {}
             (Model::Register { flags: a, .. }, Model::Register { flags: b, .. }) => {
@@ -111,13 +117,14 @@ fn elements_look_and_connect_as_in_the_installed_library() {
 fn alone<'a>(
     e: &'a Element,
     params: &'a Params,
+    inverted: &'a [u8],
     find: &dyn Fn([i32; 2]) -> Option<&'a Element>,
 ) -> Sim {
     let legs = e.shape.left.len() + e.shape.right.len();
     let placed = Placed {
         element: e,
         params,
-        inverted: &[],
+        inverted,
         legs: (0..legs).map(Some).collect(),
     };
     Sim::new(&[Some(placed)], legs, find)
@@ -138,8 +145,12 @@ fn elements_work_as_in_the_installed_library() {
             Params::Memory(..) => &their.params,
             _ => &ours.element.params,
         };
-        let mut a = alone(&ours.element, params, &mine);
-        let mut b = alone(their, &their.params, &theirs);
+        let mut turned = vec![0; ours.element.shape.left.len()];
+        if contrary(ours.key) {
+            turned[ours.element.shape.left.len() - 1] = 1;
+        }
+        let mut a = alone(&ours.element, params, turned.leak(), &mine);
+        let mut b = alone(their, &their.params, &[], &theirs);
         assert!(a.missing.is_empty() && b.missing.is_empty(), "{name}");
         a.start();
         b.start();

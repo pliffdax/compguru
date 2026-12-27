@@ -17,6 +17,15 @@ pub fn ends(shape: &Shape, [x, y]: [i32; 2]) -> impl Iterator<Item = [i32; 2]> {
     left.chain(right.map(move |l| [side, y + i32::from(l.row)]))
 }
 
+/// Whether two elements look the same and have the same legs.
+pub fn alike(a: &Shape, b: &Shape) -> bool {
+    let legs = |s: &Shape| {
+        let all = s.left.iter().chain(&s.right);
+        all.map(|l| (l.label.clone(), l.row)).collect::<Vec<_>>()
+    };
+    a.size == b.size && a.left.len() == b.left.len() && legs(a) == legs(b)
+}
+
 /// The lines of a circuit, numbered from 0.
 #[derive(Debug, Default)]
 pub struct Lines {

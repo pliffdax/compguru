@@ -1,4 +1,4 @@
-import type { Words } from "../lib/words";
+import { ui, type Words } from "../lib/words";
 import type { Trouble } from "./run";
 
 export const texts = {
@@ -178,8 +178,8 @@ export const texts = {
   lacking: ["AFDK does not have these elements", "В AFDK немає цих елементів"],
   bySplit: ["Put together from standard ones", "Скласти зі стандартних"],
   bySplitHint: [
-    "One .afp file. It opens in AFDK at once.",
-    "Один файл .afp. Він одразу відкриється в AFDK.",
+    "One .afp file, and an .afl library beside it only for what gates cannot replace.",
+    "Один файл .afp, а бібліотека .afl поруч лише для того, що не замінити логічними елементами.",
   ],
   byLibrary: ["Keep whole, with a library", "Залишити цілими, з бібліотекою"],
   byLibraryHint: [
@@ -190,9 +190,34 @@ export const texts = {
     "Files saved. In AFDK open the library first: Tools, Library editor, Open.",
     "Файли збережено. В AFDK спершу відкрийте бібліотеку: Tools, Library editor, Open.",
   ],
+  lostWords: [
+    "The project is open. Columns that join several signals into a word did not come over.",
+    "Проєкт відкрито. Стовпці, що об’єднують кілька сигналів у слово, не перенеслися.",
+  ],
+  lostSets: [
+    "The project is open. Of its sets of inputs only the first one came over.",
+    "Проєкт відкрито. З його наборів входів перенісся лише перший.",
+  ],
+  lostBoth: [
+    "The project is open. Columns that join signals into a word did not come over, and of the sets of inputs only the first one did.",
+    "Проєкт відкрито. Не перенеслися стовпці, що об’єднують сигнали у слово, а з наборів входів є лише перший.",
+  ],
   addedOne: ["Element added", "Елемент додано"],
   added: ["Elements added", "Елементи додано"],
 } as const satisfies Record<string, Words>;
+
+/** After the files are written: what else the person has to do. */
+export function savedFor(library: boolean, foreign: string[]): Words {
+  const names = foreign.join(", ");
+  const [first, second] = library ? texts.libraryFirst : ui.fileSaved;
+  const end = library ? "" : ".";
+  return foreign.length
+    ? [
+        `${first}${end} AFDK also needs the library with these elements: ${names}.`,
+        `${second}${end} AFDK потрібна ще й бібліотека з цими елементами: ${names}.`,
+      ]
+    : [first, second];
+}
 
 /** With a line that fits the element. */
 export const termsHint = (line: string): Words => [

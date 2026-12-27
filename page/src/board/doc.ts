@@ -639,6 +639,20 @@ function unlisted(board: Board, names: Name[]): Board {
 }
 
 /** Calls the line at a cell so. An empty text takes the name away. */
+/** The same presses when `then` has other names in the same places. */
+export function renamed(now: Board, then: Board, presses: Board["presses"]) {
+  const names = new Map(then.names.map((n) => [id(n.at), n.name]));
+  const known = new Set(names.values());
+  const to = new Map<string, string>();
+  for (const { at, name } of now.names) {
+    const other = names.get(id(at));
+    if (other !== undefined && !known.has(name)) to.set(name, other);
+  }
+  return to.size
+    ? presses.map((p) => ({ ...p, signal: to.get(p.signal) ?? p.signal }))
+    : presses;
+}
+
 export function rename(
   board: Board,
   parts: Parts,

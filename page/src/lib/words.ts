@@ -38,6 +38,10 @@ export const problems: Record<string, Words> = {
     "This circuit has more than 250 named signals, and AFDK has no room for them.",
     "У схемі понад 250 іменованих сигналів, стільки AFDK не вміщує.",
   ],
+  afdk_editions: [
+    "Two editions of one library are used here, and AFDK cannot tell them apart. This element is in both:",
+    "Тут використано два видання однієї бібліотеки, і AFDK їх не розрізнить. Цей елемент є в обох:",
+  ],
   afdk_library: [
     "This is a library of AFDK. Open a project, a file ending with .AFP.",
     "Це бібліотека AFDK. Відкрийте проєкт, файл із закінченням .AFP.",
@@ -89,7 +93,7 @@ export const problems: Record<string, Words> = {
 };
 
 /** Refusals that name what they are about. */
-const naming = new Set(["board_unknown_element"]);
+const naming = new Set(["board_unknown_element", "afdk_editions"]);
 
 export const explain = (
   code: string,

@@ -22,6 +22,7 @@ import {
   move,
   put,
   remove,
+  renamed,
   roomFor,
   take,
 } from "./doc";
@@ -88,6 +89,7 @@ export function BoardPage({
   others,
   name: title,
   active,
+  first,
   views,
   onViews: setViews,
   onChange: store,
@@ -100,10 +102,13 @@ export function BoardPage({
   name: string;
   /** Keys that are pressed nowhere in particular are for this circuit. */
   active: boolean;
+  /** What is said when it opens. */
+  first?: Words;
   views: Views;
   onViews: (views: Views) => void;
   onChange: (next: Board) => void;
-  onAdd: (board: Board) => void;
+  /** With what the person has to know of it. */
+  onAdd: (board: Board, first?: Words) => void;
   onDelete: () => void;
 }) {
   const { t } = useSpeech();
@@ -122,7 +127,7 @@ export function BoardPage({
   const [asking, setAsking] = useState<
     "table" | "diagram" | "afdk" | "model" | null
   >(null);
-  const [said, setSaid] = useState<Words | string | null>(null);
+  const [said, setSaid] = useState<Words | string | null>(first ?? null);
   const svg = useRef<SVGSVGElement>(null);
   const waves = useRef<SVGSVGElement>(null);
   const standard = useAfdk();
@@ -208,7 +213,8 @@ export function BoardPage({
     choose(nothing);
     toSheet();
     // Time is not a part of the drawing.
-    store({ ...then, time: board.time, presses: board.presses });
+    const presses = renamed(board, then, board.presses);
+    store({ ...then, time: board.time, presses });
   };
   const own = (more: Own[]): string[] => {
     const { library, keys } = adopt(board.library, more);
@@ -293,8 +299,11 @@ export function BoardPage({
 
   // Tools ------------------------------------------------------------------
   const newest = useNow({ board, parts, change });
+  /** How many elements the keyboard has asked for. */
+  const wanted = useRef(0);
   /** Without a mouse an element comes to a free place in sight. */
   const bring = async (key: string) => {
+    const turn = ++wanted.current;
     const part = newest.current.parts.get(key) ?? (await partOf(key));
     const box = svg.current?.getBoundingClientRect();
     const view = svg.current
@@ -318,7 +327,8 @@ export function BoardPage({
     const near = cellAt((box.x + right) / 2, (box.y + low) / 2);
     const at = roomFor(now.board, all, size, near, seen);
     const next = add(now.board, all, key, at);
-    now.change(next.board, next.chosen);
+    // Its shape may come after that of an element asked for later.
+    now.change(next.board, turn === wanted.current ? next.chosen : undefined);
   };
   const hold = (next: Tool | null, byKeys = false) => {
     if (byKeys) {
@@ -438,16 +448,33 @@ export function BoardPage({
       .forAfdk(board, false)
       .then(async (files) => {
         if (files.split.length || files.kept.length) setAsking("afdk");
-        else if (await forAfdk(title, files)) say(ui.fileSaved);
+        else {
+          const done = await forAfdk(title, files);
+          if (done) say(done);
+        }
       }, fail)
       .catch(fail);
   };
   const open = (from: File) => {
     api.read(from).then((found) => {
-      if ("library" in found) own(found.library);
-      else if (board.elements.length || board.wires.length)
-        onAdd(boardOf(found.board));
-      else change(boardOf(found.board), nothing);
+      if ("library" in found) {
+        own(found.library);
+        return;
+      }
+      const [words, sets] = [found.lost.includes("words"), found.lost.includes("sets")]; // prettier-ignore
+      const lost = words
+        ? sets
+          ? texts.lostBoth
+          : texts.lostWords
+        : sets
+          ? texts.lostSets
+          : undefined;
+      if (board.elements.length || board.wires.length)
+        onAdd(boardOf(found.board), lost);
+      else {
+        change(boardOf(found.board), nothing);
+        if (lost) say(lost);
+      }
     }, fail);
   };
 

@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef } from "react";
 import { api, type ForAfdk } from "./api";
 import { useSpeech } from "../lib/language";
-import { ui, type Words } from "../lib/words";
+import type { Words } from "../lib/words";
 import { titleOf } from "./families";
 import type { Board } from "./sheet";
-import { texts } from "./words";
+import { savedFor, texts } from "./words";
 
-/** False means that the person closed a file dialog. */
+/** What to tell the person, or nothing when they closed a file dialog. */
 export async function forAfdk(title: string, files: ForAfdk) {
   if (files.library && !(await api.save(title, "afl", files.library)))
-    return false;
-  return api.save(title, "afp", files.project);
+    return null;
+  if (!(await api.save(title, "afp", files.project))) return null;
+  return savedFor(files.library !== null, files.foreign);
 }
 
 /** How to save elements that AFDK does not have. */
@@ -45,7 +46,7 @@ export function AfdkDialog({
       .forAfdk(board, whole)
       .then((files) => forAfdk(title, files))
       .then((done) => {
-        if (done) onSaid(whole ? texts.libraryFirst : ui.fileSaved);
+        if (done) onSaid(done);
         dialog.current?.close();
       })
       .catch((e: unknown) => {

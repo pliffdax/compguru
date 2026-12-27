@@ -113,6 +113,10 @@ pub struct Own {
     /// Its numbers in a library of AFDK.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
+    /// Which edition of that library it came from. Two of them give the same
+    /// numbers to different elements.
+    #[serde(skip_serializing_if = "none")]
+    pub edition: u32,
     pub shape: Shape,
     pub body: Body,
 }
@@ -133,7 +137,9 @@ impl Own {
     /// All that makes it this element and no other one. Its key does not: every
     /// drawing gives keys of its own.
     fn content(&self) -> String {
-        let all = (&self.name, &self.shape, &self.body);
+        // Of an element that nobody has brought yet only its numbers are known.
+        let number = self.part.filter(|_| matches!(self.body, Body::Shape));
+        let all = (&self.name, &self.shape, &self.body, self.edition, number);
         serde_json::to_string(&all).expect("numbers, texts and lists")
     }
 
@@ -259,6 +265,18 @@ struct All {
     /// The numbers given to elements that have none from AFDK.
     given: HashMap<String, Part>,
     taken: HashSet<Part>,
+    /// Elements that came with their library.
+    brought: Vec<Brought>,
+    /// The numbers in AFDK of all that belong to a library there.
+    theirs: HashMap<Part, Part>,
+}
+
+#[derive(Debug)]
+struct Brought {
+    part: Part,
+    edition: u32,
+    shape: Shape,
+    is: Part,
 }
 
 #[derive(Debug)]
@@ -271,23 +289,59 @@ struct Inside {
 const DEPTH: usize = 8;
 
 impl All {
-    /// Elements with numbers are those of a library of AFDK, which a person may
-    /// open after an element that has them inside.
-    fn numbered(&mut self, board: &Board, depth: usize) {
+    /// Finds the elements of AFDK's libraries. A person may open a library after
+    /// an element that needs it inside, so all drawings are looked through.
+    fn collect(&mut self, board: &Board, depth: usize) {
         for own in &board.library {
             if let Body::Board(inner) = &own.body
                 && depth > 0
             {
-                self.numbered(inner, depth - 1);
+                self.collect(inner, depth - 1);
             }
-            let Some(part) = own.part else { continue };
-            self.taken.insert(part);
-            if !self.parts.contains_key(&part)
-                && let Some(model) = own.model()
-            {
-                self.parts.insert(part, own.element(part, model));
+            let (Some(part), Body::Model(m)) = (own.part, &own.body) else {
+                continue;
+            };
+            let is = self.number(own.content());
+            if self.theirs.insert(is, part).is_none() {
+                self.parts.insert(is, own.element(is, (**m).clone()));
+                self.brought.push(Brought {
+                    part,
+                    edition: own.edition,
+                    shape: own.shape.clone(),
+                    is,
+                });
             }
         }
+    }
+
+    /// What they have inside is of the same edition.
+    fn connect(&mut self) {
+        for b in &self.brought {
+            let element = self.parts.get_mut(&b.is).expect("collected");
+            let Model::Net { elements, .. } = &mut element.model else {
+                continue;
+            };
+            for e in elements {
+                let same = |o: &&Brought| o.part == e.part && o.edition == b.edition;
+                if let Some(o) = self.brought.iter().find(same) {
+                    e.part = o.is;
+                }
+            }
+        }
+    }
+
+    /// The number of an element, whose library may be there by now.
+    fn part(&mut self, own: &Own) -> Part {
+        if let (Some(part), Body::Shape) = (own.part, &own.body) {
+            let real = |b: &&Brought| b.part == part && sheet::alike(&b.shape, &own.shape);
+            if let Some(b) = self.brought.iter().find(real) {
+                return b.is;
+            }
+            let is = self.number(own.content());
+            self.theirs.insert(is, part);
+            return is;
+        }
+        self.number(own.content())
     }
 
     /// The same numbers for the same content. They have 32 bits, so another
@@ -308,7 +362,8 @@ impl All {
 impl Kit {
     pub fn new(board: &Board) -> Self {
         let mut all = All::default();
-        all.numbered(board, DEPTH);
+        all.collect(board, DEPTH);
+        all.connect();
         let mut kit = Self {
             keys: HashMap::new(),
             all: Rc::new(all),
@@ -324,10 +379,7 @@ impl Kit {
     /// The keys of the drawing, and the elements behind them.
     fn add(&mut self, board: &Board, depth: usize) {
         for own in &board.library {
-            let part = match own.part {
-                Some(part) => part,
-                None => self.all().number(own.content()),
-            };
+            let part = self.all().part(own);
             self.keys.entry(own.key.clone()).or_insert(part);
             if self.all.parts.contains_key(&part) {
                 continue;
@@ -402,6 +454,12 @@ impl Kit {
             keys: inside.keys.clone(),
             all: self.all.clone(),
         })
+    }
+
+    /// The numbers in AFDK of an element that belongs to somebody else's
+    /// library.
+    pub fn theirs(&self, part: Part) -> Option<Part> {
+        self.all.theirs.get(&part).copied()
     }
 
     pub fn part(&self, key: &str) -> Option<Part> {
