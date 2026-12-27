@@ -5,3 +5,5 @@ node_modules/
 /out/
 .DS_Store
 .env*
+/page/test-results/
+/page/playwright-report/

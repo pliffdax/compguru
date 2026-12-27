@@ -10,6 +10,8 @@ crates/net         gates and their network
 app/               windows, menus, files         Tauri
 ```
 
+*`crates/project` is not there yet, and `app` is one plain window so far.*
+
 Each part knows only those below it. The page and `editor` speak JSON.
 
 - **One process owns everything.** Windows and tabs only show it. A closed tab loses nothing.

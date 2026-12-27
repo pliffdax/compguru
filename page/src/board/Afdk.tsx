@@ -1,0 +1,84 @@
+import { useEffect, useId, useRef } from "react";
+import { api, type ForAfdk } from "./api";
+import { useSpeech } from "../lib/language";
+import { ui, type Words } from "../lib/words";
+import { titleOf } from "./families";
+import type { Board } from "./sheet";
+import { texts } from "./words";
+
+/** False means that the person closed a file dialog. */
+export async function forAfdk(title: string, files: ForAfdk) {
+  if (files.library && !(await api.save(title, "afl", files.library)))
+    return false;
+  return api.save(title, "afp", files.project);
+}
+
+/** How to save elements that AFDK does not have. */
+export function AfdkDialog({
+  board,
+  standard,
+  title,
+  onClose,
+  onSaid,
+  onFail,
+}: {
+  board: Board;
+  standard: ReadonlySet<string> | null;
+  title: string;
+  onClose: () => void;
+  onSaid: (words: Words) => void;
+  onFail: (cause: unknown) => void;
+}) {
+  const { t } = useSpeech();
+  const heading = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const lacking = new Set(
+    board.elements
+      .filter((e) => !standard?.has(e.part))
+      .map((e) => titleOf(e.part, board.library, t)),
+  );
+  const save = (whole: boolean) => {
+    api
+      .forAfdk(board, whole)
+      .then((files) => forAfdk(title, files))
+      .then((done) => {
+        if (done) onSaid(whole ? texts.libraryFirst : ui.fileSaved);
+        dialog.current?.close();
+      })
+      .catch((e: unknown) => {
+        dialog.current?.close();
+        onFail(e);
+      });
+  };
+  return (
+    <dialog
+      ref={dialog}
+      className="ask ways"
+      aria-labelledby={heading}
+      onClose={onClose}
+    >
+      <h1 id={heading}>{t(texts.lacking)}</h1>
+      <p>{[...lacking].join(", ")}</p>
+      <button type="button" autoFocus onClick={() => save(false)}>
+        <strong>{t(texts.bySplit)}</strong>
+        <small>{t(texts.bySplitHint)}</small>
+      </button>
+      <button type="button" onClick={() => save(true)}>
+        <strong>{t(texts.byLibrary)}</strong>
+        <small>{t(texts.byLibraryHint)}</small>
+      </button>
+      <div className="row">
+        <button
+          type="button"
+          className="button"
+          onClick={() => dialog.current?.close()}
+        >
+          {t(texts.cancel)}
+        </button>
+      </div>
+    </dialog>
+  );
+}

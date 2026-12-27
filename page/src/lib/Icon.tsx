@@ -1,0 +1,31 @@
+/** Line icons of one size and one weight. */
+const paths = {
+  side: "M2.5 3.5h11v9h-11zM6.5 3.5v9",
+  undo: "M6 3L2.5 6.5L6 10M3 6.5H10A3.5 3.5 0 0 1 10 13.5H7",
+  redo: "M10 3L13.5 6.5L10 10M13 6.5H6A3.5 3.5 0 0 0 6 13.5H9",
+  more: "M3.2 8h.01M8 8h.01M12.8 8h.01",
+  start: "M4 3.5v9M12.5 3.5L6.5 8l6 4.5z",
+  play: "M5 3.5l7.5 4.5L5 12.5z",
+  pause: "M5.5 3.5v9M10.5 3.5v9",
+  plus: "M8 3.5v9M3.5 8h9",
+  minus: "M3.5 8h9",
+  search: "M7 11.5a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9zM10.3 10.3L13.5 13.5",
+  fit: "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10",
+  close: "M4 4l8 8M12 4l-8 8",
+  up: "M8 13V3.5M4 7.5l4-4l4 4",
+  down: "M8 3v9.5M4 8.5l4 4l4-4",
+  opens: "M4 6l4 4l4-4",
+  done: "M3.5 8.5l3 3l6-7",
+  copy: "M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z",
+  doc: "M4 2.5h5.5L12.5 5.5v8H4zM6.5 8.5h4M6.5 11h4",
+  bin: "M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9",
+  // The two blocks of a flowchart.
+  action: "M2.5 4.5h11v7h-11z",
+  condition: "M8 3l6 5l-6 5l-6-5z",
+} as const;
+
+export const Icon = ({ is }: { is: keyof typeof paths }) => (
+  <svg className="icon-line" viewBox="0 0 16 16" aria-hidden>
+    <path d={paths[is]} strokeWidth={is === "more" ? 2.4 : undefined} />
+  </svg>
+);

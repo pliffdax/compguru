@@ -1,0 +1,525 @@
+//! Elements of any size and own ones: what they compute, and what is left of
+//! them in a project of AFDK, which has only a few sizes.
+use compguru_afdk::file::{Content, Element, Item as Entry, Model, Params};
+use compguru_board::{
+    afp,
+    doc::{Board, Body, Item, Kit, Name, Own, Press, Products},
+    library::{self, STANDARD},
+    run, sheet, write,
+};
+use std::collections::HashMap;
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+/// An element alone, with a signal `i1`, `i2` … or `o1`, `o2` … at each leg.
+fn alone(item: Item, library: Vec<Own>) -> (Board, Vec<String>, Vec<String>) {
+    let mut board = Board {
+        elements: vec![item],
+        library,
+        ..Default::default()
+    };
+    let kit = Kit::new(&board);
+    let item = &board.elements[0];
+    let shape = &kit.get(&item.part).expect("a known element").shape;
+    let left = shape.left.len();
+    let name = |i: usize| match i < left {
+        true => format!("i{}", i + 1),
+        false => format!("o{}", i - left + 1),
+    };
+    let all: Vec<Name> = sheet::ends(shape, item.at)
+        .enumerate()
+        .map(|(i, at)| Name {
+            name: name(i),
+            at,
+            shift: [0, -1],
+        })
+        .collect();
+    let names: Vec<String> = all.iter().map(|n| n.name.clone()).collect();
+    board.names = all;
+    let (inputs, outputs) = names.split_at(left);
+    (board, inputs.to_vec(), outputs.to_vec())
+}
+
+fn part(key: &str) -> Item {
+    Item {
+        part: key.into(),
+        at: [10, 10],
+        ..Default::default()
+    }
+}
+
+/// The values of the signals after the inputs have been like this for long.
+fn values(board: &mut Board, inputs: &[String], word: &str) -> HashMap<String, char> {
+    board.presses = inputs
+        .iter()
+        .zip(word.chars())
+        .map(|(name, c)| Press {
+            at: 0.0,
+            signal: name.clone(),
+            value: c == '1',
+        })
+        .collect();
+    board.time = 1000.0;
+    let run = run::run(board, &|| false).unwrap();
+    assert!(run.quiet && run.problems.is_empty(), "{:?}", run.problems);
+    run.signals.into_iter().map(|s| (s.name, s.value)).collect()
+}
+
+fn word(values: &HashMap<String, char>, names: &[String]) -> String {
+    names.iter().map(|n| values[n]).collect()
+}
+
+fn digits(value: u64, width: usize) -> String {
+    (0..width)
+        .rev()
+        .map(|i| if value >> i & 1 != 0 { '1' } else { '0' })
+        .collect()
+}
+
+fn number(word: &str) -> u64 {
+    word.chars().fold(0, |n, c| n << 1 | u64::from(c == '1'))
+}
+
+/// The outputs for a word at the inputs, both digits of the highest first.
+fn answer(key: &str, n: usize, input: &str) -> Option<String> {
+    let bit = |b: bool| Some(if b { "1" } else { "0" }.to_string());
+    let ones = input.matches('1').count();
+    let name = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    match name {
+        "and" => bit(ones == n),
+        "nand" => bit(ones != n),
+        "or" => bit(ones > 0),
+        "nor" => bit(ones == 0),
+        "parity" => bit(ones % 2 == 1),
+        "xor" => {
+            let (data, f) = input.split_at(n);
+            let flip = |c| if (c == '1') ^ (f == "1") { '1' } else { '0' };
+            Some(data.chars().map(flip).collect())
+        }
+        "adder" => {
+            let [a, b, c] = [&input[..n], &input[n..2 * n], &input[2 * n..]].map(number);
+            Some(digits(a + b + c, n + 1))
+        }
+        "mux" => {
+            let d = n.trailing_zeros() as usize;
+            let chosen = number(&input[n..n + d]) as usize;
+            bit(input.ends_with('1') && input.as_bytes()[chosen] == b'1')
+        }
+        "decoder" => {
+            let chosen = number(&input[..n]) as usize;
+            let on = input.ends_with('1');
+            let out = |i| if on && i == chosen { '1' } else { '0' };
+            Some((0..1 << n).map(out).collect())
+        }
+        _ => None,
+    }
+}
+
+fn check(key: &str, n: usize, random: &mut Random, split: bool) {
+    let (mut board, inputs, outputs) = alone(part(key), vec![]);
+    let mut exported = None;
+    if split {
+        let e = write(&board, 46000.0, false).unwrap();
+        assert!(e.library.is_none() && e.kept.is_empty(), "{key}");
+        let read = compguru_afdk::File::read(&e.file.write().unwrap()).unwrap();
+        let back = afp::read(&read).unwrap();
+        assert!(
+            back.library.is_empty(),
+            "{key} is made of standard elements"
+        );
+        assert_eq!(e.split.is_empty(), library::by_key(key).is_some(), "{key}");
+        exported = Some(back);
+    }
+    for k in 0..12 {
+        let rare = random.next() & random.next() & random.next();
+        let input = match k {
+            0 => 0,
+            1 => u64::MAX,
+            2..=5 => rare,
+            6..=8 => !rare,
+            _ => random.next(),
+        };
+        let long = digits(input, 64) + &digits(random.next(), 64);
+        let input = &long[128 - inputs.len()..];
+        let want = answer(key, n, input).unwrap();
+        let got = word(&values(&mut board, &inputs, input), &outputs);
+        assert_eq!(got, want, "{key} for {input}");
+        if let Some(b) = &mut exported {
+            let got = word(&values(b, &inputs, input), &outputs);
+            assert_eq!(got, want, "{key} of gates for {input}");
+        }
+    }
+}
+
+#[test]
+fn elements_of_any_size_compute_what_they_say() {
+    let mut random = Random(88172645463325252);
+    for name in ["and", "or", "nand", "nor", "parity"] {
+        for n in (2..=13).chain([16, 17, 31, 64]) {
+            check(&format!("{name}{n}"), n, &mut random, true);
+        }
+    }
+    for n in [3, 5, 12, 32] {
+        check(&format!("xor{n}"), n, &mut random, true);
+    }
+    for n in [2, 3, 4, 5, 6, 8, 12, 16] {
+        check(&format!("adder{n}"), n, &mut random, true);
+    }
+    check("adder32", 32, &mut random, false);
+    for d in 1..=5 {
+        check(&format!("mux{}", 1 << d), 1 << d, &mut random, true);
+        check(&format!("decoder{d}"), d, &mut random, true);
+    }
+}
+
+/// Presses one after another, and the outputs after each of them.
+fn play(board: &mut Board, steps: &[&[(&str, char)]], outputs: &[String]) -> Vec<String> {
+    board.presses.clear();
+    let mut all = vec![];
+    for (i, step) in steps.iter().enumerate() {
+        let at = i as f64 * 100.0;
+        board.presses.extend(step.iter().map(|(name, c)| Press {
+            at,
+            signal: (*name).into(),
+            value: *c == '1',
+        }));
+        board.time = at + 99.0;
+        let run = run::run(board, &|| false).unwrap();
+        let values = run.signals.into_iter().map(|s| (s.name, s.value)).collect();
+        all.push(word(&values, outputs));
+    }
+    all
+}
+
+#[test]
+fn registers_and_counters_have_any_width() {
+    for n in [2, 3, 5, 12, 16, 32] {
+        let key = format!("store{n}");
+        let (mut board, inputs, outputs) = alone(part(&key), vec![]);
+        // R, S, the digits and W.
+        let w = inputs.last().unwrap().as_str();
+        let first = inputs[2].as_str();
+        let got = play(
+            &mut board,
+            &[
+                &[("i1", '0')],
+                &[("i1", '1')],
+                &[(w, '0')],
+                &[(w, '1')],
+                &[(w, '0'), (first, '0')],
+                &[(w, '1')],
+                &[("i2", '0')],
+            ],
+            &outputs,
+        );
+        let all = "1".repeat(n);
+        let but = format!("0{}", &all[1..]);
+        let none = "0".repeat(n);
+        let want = [&none, &none, &none, &all, &all, &but, &all];
+        assert_eq!(got.iter().collect::<Vec<_>>(), want, "{key}");
+
+        let key = format!("counter{n}");
+        let (mut board, inputs, outputs) = alone(part(&key), vec![]);
+        let plus = inputs[n + 2].as_str();
+        let minus = inputs[n + 3].as_str();
+        let got = play(
+            &mut board,
+            &[
+                &[("i1", '0')],
+                &[("i1", '1'), (plus, '0')],
+                &[(plus, '1')],
+                &[(plus, '0')],
+                &[(plus, '1')],
+                &[(minus, '0')],
+                &[(minus, '1')],
+            ],
+            &outputs[2..],
+        );
+        let want = [0, 0, 1, 1, 2, 2, 1].map(|v| digits(v, n));
+        assert_eq!(got, want, "{key}");
+    }
+}
+
+#[test]
+fn memories_and_arrays_have_any_size() {
+    let mut rom = part("rom64x12");
+    rom.words = (0..64).map(|i| i * 61 % 4096).collect();
+    let (mut board, inputs, outputs) = alone(rom, vec![]);
+    for a in [0u64, 1, 37, 63] {
+        let word_at = digits(a, 6) + "0";
+        let got = word(&values(&mut board, &inputs, &word_at), &outputs);
+        assert_eq!(number(&got), a * 61 % 4096);
+    }
+
+    let mut pla = part("pla3x2");
+    pla.products = Some(Products {
+        rows: vec!["1-0 01".into(), "011 11".into()],
+        inverted: "10".into(),
+    });
+    let (mut board, inputs, outputs) = alone(pla, vec![]);
+    for x in 0..8u64 {
+        let got = word(
+            &values(&mut board, &inputs, &(digits(x, 3) + "1")),
+            &outputs,
+        );
+        let [a, b] = [x & 5 == 4, x == 3];
+        assert_eq!(number(&got), u64::from(!b) << 1 | u64::from(a || b), "{x}");
+    }
+}
+
+/// A new RAM holds zeros, as the page says. AFDK fills one that nobody has
+/// written with ones, and its projects keep them here.
+#[test]
+fn an_unwritten_memory_is_told_from_a_new_one() {
+    let held = |board: &Board| run::run(board, &|| false).unwrap().memories[0].1.clone();
+    let (new, ..) = alone(part("ram16x4"), vec![]);
+    assert_eq!(held(&new), vec![0; 16]);
+
+    let mut file = write(&new, 46000.0, false).unwrap().file;
+    assert_eq!(held(&afp::read(&file).unwrap()), vec![0; 16]);
+    let Content::Element(sheet) = &mut file.item.content else {
+        unreachable!()
+    };
+    let Model::Net { elements, .. } = &mut sheet.model else {
+        unreachable!()
+    };
+    let Params::Memory(contents, _) = &mut elements[0].params else {
+        unreachable!()
+    };
+    assert!(contents.take().is_some());
+    let old = afp::read(&file).unwrap();
+    assert_eq!(held(&old), vec![15; 16]);
+    let again = write(&old, 46000.0, false).unwrap().file;
+    assert_eq!(held(&afp::read(&again).unwrap()), vec![15; 16]);
+}
+
+/// `1` is a half adder and a full adder is made of two of them.
+fn own_adder() -> Vec<Own> {
+    let shape = |left: usize| {
+        let key = if left == 2 {
+            "half-adder"
+        } else {
+            "full-adder"
+        };
+        library::by_key(key).unwrap().element.shape.clone()
+    };
+    let name = |name: &str, x: i32, y: i32| Name {
+        name: name.into(),
+        at: [x, y],
+        shift: [0, -1],
+    };
+    let item = |part: &str, x: i32, y: i32| Item {
+        part: part.into(),
+        at: [x, y],
+        ..Default::default()
+    };
+    let half = Board {
+        elements: vec![item("parity2", 10, 10), item("and2", 10, 20)],
+        names: vec![
+            name("X", 9, 11),
+            name("Y", 9, 12),
+            name("S", 16, 11),
+            name("X", 9, 21),
+            name("Y", 9, 22),
+            name("P", 16, 21),
+        ],
+        ..Default::default()
+    };
+    let half = Own {
+        key: "half".into(),
+        name: "HA".into(),
+        shape: shape(2),
+        body: Body::Board(Box::new(half)),
+        ..Default::default()
+    };
+    let full = Board {
+        elements: vec![
+            item("half", 10, 10),
+            item("half", 30, 10),
+            item("or2", 50, 10),
+        ],
+        names: vec![
+            name("X", 9, 11),
+            name("Y", 9, 13),
+            name("p", 17, 11),
+            name("s", 17, 13),
+            name("s", 29, 11),
+            name("C", 29, 13),
+            name("q", 37, 11),
+            name("S", 37, 13),
+            name("p", 49, 11),
+            name("q", 49, 12),
+            name("P", 56, 11),
+        ],
+        library: vec![half],
+        ..Default::default()
+    };
+    vec![Own {
+        key: "full".into(),
+        name: "FA".into(),
+        shape: shape(3),
+        body: Body::Board(Box::new(full)),
+        ..Default::default()
+    }]
+}
+
+fn elements<'a>(item: &'a Entry, to: &mut Vec<(&'a str, &'a Element)>) {
+    if let Content::Element(e) = &item.content {
+        to.push((&item.name, e));
+    }
+    item.items.iter().for_each(|i| elements(i, to));
+}
+
+#[test]
+fn a_drawn_circuit_is_an_element() {
+    let (board, inputs, outputs) = alone(part("full"), own_adder());
+    let table = run::table(&board, &|| false).unwrap();
+    assert_eq!([&table.inputs, &table.outputs], [&inputs, &outputs]);
+    let want = [
+        "00000", "00101", "01001", "01110", "10001", "10110", "11010", "11111",
+    ];
+    assert_eq!(table.rows, want);
+
+    // In a project it is the gates that it is made of.
+    let split = write(&board, 46000.0, false).unwrap();
+    assert!(split.library.is_none());
+    let back = afp::read(&split.file).unwrap();
+    assert!(back.library.is_empty());
+    assert_eq!(run::table(&back, &|| false).unwrap().rows, want);
+
+    // Or it stays whole, and a library brings everything it needs.
+    let whole = write(&board, 46000.0, true).unwrap();
+    let library = whole.library.unwrap();
+    let mut all = vec![];
+    elements(&library.item, &mut all);
+    let names: Vec<_> = all.iter().map(|e| e.0).collect();
+    assert_eq!(names, ["FA", "HA", "parity2"]);
+    let Content::Library { id, .. } = library.item.content else {
+        panic!("a library")
+    };
+    let ids: Vec<i32> = all.iter().map(|e| e.1.id).collect();
+    for (name, e) in &all {
+        if let Model::Net { elements, .. } = &e.model {
+            assert!(!elements.is_empty() && !e.symbols.is_empty(), "{name}");
+            for p in elements {
+                assert!(p.part[0] == STANDARD || (p.part[0] == id && ids.contains(&p.part[1])));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_circuit_begins_at_rest() {
+    // The output of a gate is right from the very start.
+    let (mut board, ..) = alone(part("nor2"), vec![]);
+    let run = run::run(&board, &|| false).unwrap();
+    let output = run.signals.iter().find(|s| s.name == "o1").unwrap();
+    assert_eq!(output.changes, [(0.0, '0')]);
+
+    // A ring has no rest, so it swings from the start.
+    board.elements[0].inverted.clear();
+    board.names[1].name = "o1".into();
+    board.presses = vec![Press {
+        at: 0.0,
+        signal: "i1".into(),
+        value: false,
+    }];
+    board.time = 10.0;
+    let run = run::run(&board, &|| false).unwrap();
+    let output = run.signals.iter().find(|s| s.name == "o1").unwrap();
+    assert!(output.changes.len() > 8, "{:?}", output.changes);
+    assert_eq!(run::table(&board, &|| false).unwrap().rows, ["0?", "10"]);
+}
+
+/// An inverter behind a gate, so that a falling input gives a short pulse.
+fn race() -> Board {
+    let named = |name: &str, at| Name {
+        name: name.into(),
+        at,
+        ..Default::default()
+    };
+    let at = |key: &str, at| Item { at, ..part(key) };
+    Board {
+        elements: vec![at("inverter", [6, 3]), at("or2", [16, 3])],
+        wires: vec![[11, 4, 15, 4]],
+        names: vec![named("a", [5, 4]), named("a", [15, 5]), named("y", [22, 4])],
+        presses: vec![Press {
+            at: 10.0,
+            signal: "a".into(),
+            value: false,
+        }],
+        time: 30.0,
+        ..Default::default()
+    }
+}
+
+fn changes(board: &Board, name: &str) -> Vec<(f64, char)> {
+    let mut run = run::run(board, &|| false).unwrap();
+    assert_eq!(run.problems, []);
+    let at = run.signals.iter().position(|s| s.name == name).unwrap();
+    run.signals.swap_remove(at).changes
+}
+
+#[test]
+fn delays_differ_by_no_more_than_the_spread() {
+    let mut board = race();
+    let exact = changes(&board, "y");
+    assert_eq!(exact, [(0.0, '1'), (11.0, '0'), (12.0, '1')]);
+    board.spread = 20.0;
+    let mut seen = vec![];
+    let mut lost = 0;
+    for chance in 0..60 {
+        board.chance = chance;
+        let now = changes(&board, "y");
+        assert_eq!(now, changes(&board, "y"));
+        // An inverter faster than the gate leaves no pulse at all.
+        match now[..] {
+            [(0.0, '1')] => lost += 1,
+            [_, (fall, '0'), (rise, '1')] => {
+                assert!((10.8..=11.2).contains(&fall) && (11.6..=12.4).contains(&rise));
+                if !seen.contains(&fall) {
+                    seen.push(fall);
+                }
+            }
+            _ => panic!("{now:?}"),
+        }
+    }
+    assert!(seen.len() > 10 && lost > 10, "{} {lost}", seen.len());
+    board.spread = 91.0;
+    assert_eq!(board.validate().unwrap_err().code, "board_time");
+}
+
+#[test]
+fn an_output_feeds_only_so_many_inputs() {
+    let mut board = race();
+    board.elements.push(Item {
+        at: [16, 8],
+        ..part("nand3")
+    });
+    // The output of the inverter goes to one leg of the gate and three more.
+    let names = [[13, 4], [15, 9], [15, 10], [15, 11]];
+    board.wires = vec![[11, 4, 13, 4], [13, 4, 15, 4]];
+    board.names.extend(names.map(|at| Name {
+        name: "n".into(),
+        at,
+        ..Default::default()
+    }));
+    let found = |board: &Board| -> Vec<_> {
+        let all = run::run(board, &|| false).unwrap().problems.into_iter();
+        all.map(|p| (p.code, p.element, p.name)).collect()
+    };
+    assert_eq!(found(&board), []);
+    board.load = 4;
+    assert_eq!(found(&board), []);
+    board.load = 3;
+    assert_eq!(found(&board), [("overload", Some(0), "n".to_string())]);
+}

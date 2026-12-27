@@ -35,5 +35,8 @@ On Windows: `.\run.ps1`, `.\check.ps1`.
 A repair starts with a test that fails. A circuit out of an issue goes to `examples/faults/`, made
 as small as it can be.
 
+Tests with files of AFDK are skipped, because the files are not ours to give. Who has AFDK runs
+them with `COMPGURU_AFDK_LIBRARY=…/StandardEng.AFL cargo test -- --include-ignored`.
+
 **Maintainer:** a build runs code. Read a stranger's change first, `Cargo.lock`,
 `package-lock.json` and `build.rs` above all, and build it in a container.

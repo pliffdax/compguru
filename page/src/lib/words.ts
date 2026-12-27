@@ -1,0 +1,101 @@
+export type Language = "uk" | "en";
+/** One text in English and Ukrainian. */
+export type Words = readonly [en: string, uk: string];
+
+export const languages: readonly { id: Language; name: string }[] = [
+  { id: "uk", name: "Українська" },
+  { id: "en", name: "English" },
+];
+
+export const say = (words: Words, language: Language) =>
+  words[language === "en" ? 0 : 1];
+
+export const ui = {
+  fileSaved: ["File saved", "Файл збережено"],
+  copyTable: ["Copy table", "Скопіювати таблицю"],
+  copy: ["Copy", "Скопіювати"],
+  copied: ["Copied", "Скопійовано"],
+  notCopied: [
+    "Not copied: the clipboard is not available",
+    "Не скопійовано: буфер обміну недоступний",
+  ],
+  savePng: ["Save PNG…", "Зберегти PNG…"],
+  saveSvg: ["Save SVG…", "Зберегти SVG…"],
+  close: ["Close", "Закрити"],
+} as const satisfies Record<string, Words>;
+
+/** What a refusal means, with the way out. */
+export const problems: Record<string, Words> = {
+  file_write_failed: [
+    "The file could not be written. Check free space and permissions, then try again.",
+    "Не вдалося записати файл. Перевірте вільне місце та права, потім повторіть.",
+  ],
+  file_read_failed: [
+    "The file could not be read.",
+    "Не вдалося прочитати файл.",
+  ],
+  afdk_size: [
+    "This circuit has more than 250 named signals, and AFDK has no room for them.",
+    "У схемі понад 250 іменованих сигналів, стільки AFDK не вміщує.",
+  ],
+  afdk_library: [
+    "This is a library of AFDK. Open a project, a file ending with .AFP.",
+    "Це бібліотека AFDK. Відкрийте проєкт, файл із закінченням .AFP.",
+  ],
+  afdk_not_a_library: [
+    "This is not a library of AFDK, a file ending with .AFL.",
+    "Це не бібліотека AFDK, тобто не файл із закінченням .AFL.",
+  ],
+  afdk_damaged: [
+    "This is not a file of AFDK 2.0, or it is damaged.",
+    "Це не файл AFDK 2.0 або його пошкоджено.",
+  ],
+  afdk_text: [
+    "AFDK cannot write one of the letters in this circuit.",
+    "Одну з літер цієї схеми AFDK не вміє записати.",
+  ],
+  board_unknown_element: [
+    "AFDK cannot get this circuit, because these elements are not known here:",
+    "Для AFDK схему не записати, бо тут невідомі елементи:",
+  ],
+  board_size: [
+    "The circuit is too large: up to 20,000 elements, lines and names.",
+    "Схема завелика: до 20 000 елементів, ліній і назв.",
+  ],
+  board_place: [
+    "Something stands too far from the middle of the sheet.",
+    "Щось стоїть задалеко від середини аркуша.",
+  ],
+  board_time: [
+    "A time or a delay is out of range: from 0 to 1,000,000.",
+    "Час або затримка поза межами: від 0 до 1 000 000.",
+  ],
+  board_library_key: [
+    "An element of the circuit has a name that belongs to a standard one.",
+    "Елемент схеми має назву, яка належить стандартному.",
+  ],
+  board_depth: [
+    "Circuits stand one inside another more than 8 times.",
+    "Схеми вкладено одна в одну понад 8 разів.",
+  ],
+  fault: [
+    "The program made a mistake here. The circuit is safe. Please report the fault.",
+    "Тут програма помилилася. Схема ціла. Повідомте, будь ласка, про помилку.",
+  ],
+  transport: [
+    "The program does not answer. Start it again.",
+    "Програма не відповідає. Запустіть її ще раз.",
+  ],
+};
+
+/** Refusals that name what they are about. */
+const naming = new Set(["board_unknown_element"]);
+
+export const explain = (
+  code: string,
+  field: string,
+  t: (words: Words) => string,
+): string => {
+  const words = problems[code] ?? problems.fault;
+  return naming.has(code) ? `${t(words)} ${field}` : t(words);
+};

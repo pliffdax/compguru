@@ -1,0 +1,26 @@
+main {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 12px 0;
+  border-block-end: 1px solid var(--edge);
+}
+.tabs button {
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-block-end: 0;
+  border-radius: 7px 7px 0 0;
+  color: var(--pale);
+}
+.tabs button:hover {
+  background: var(--hover);
+}
+.tabs [aria-current] {
+  border-color: var(--edge);
+  background: var(--sheet);
+  color: var(--graphite);
+}

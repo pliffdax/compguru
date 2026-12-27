@@ -1,0 +1,20 @@
+[package]
+name = "compguru-board"
+description = "Circuits, their elements and the simulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compguru-afdk.workspace = true
+compguru-net.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

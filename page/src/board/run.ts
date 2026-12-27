@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { nets } from "./doc";
+import { id, type Board, type Point, type Press } from "./sheet";
+
+export interface Signal {
+  name: string;
+  /** Nothing drives it, so a person does. */
+  input: boolean;
+  value: string;
+  /** The value at the start, and then every change. */
+  changes: [time: number, value: string][];
+  /** The same without pulses that come only from the delays, if there are any. */
+  settled?: [time: number, value: string][];
+}
+export interface Trouble {
+  code: string;
+  element?: number;
+  name: string;
+  time?: number;
+}
+/** What the core says about a circuit at work up to a moment. */
+export interface Run {
+  time: number;
+  signals: Signal[];
+  legs: string[];
+  quiet: boolean;
+  problems: Trouble[];
+  memories: [element: number, words: number[]][];
+}
+/** The table says it in its own place, where the rows would be. */
+export const tooLarge = "too_many_inputs";
+export interface TruthTable {
+  inputs: string[];
+  outputs: string[];
+  rows: string[];
+  problems: Trouble[];
+}
+
+/** The signals that the person has chosen, in their order. */
+export function pick(all: Signal[], wanted: string[]): Signal[] {
+  if (!wanted.length) return all;
+  const byName = new Map(all.map((s) => [s.name, s]));
+  return wanted.flatMap((n) => byName.get(n) ?? []);
+}
+
+export const most = 1e6;
+/** The core counts in parts smaller than anybody can see. */
+export const neat = (time: number) => Math.round(time * 100) / 100;
+
+/** Whether an answer about the first drawing says something of the second. */
+const akin = (a: Board, b: Board) =>
+  a.elements === b.elements && a.wires === b.wires && a.names === b.names;
+
+/**
+ * The answer to the latest question. One question is on its way at a time, so
+ * a fast series of them asks only the first and the last. A question about a
+ * drawing that is not there any more is given up.
+ */
+export function useLatest<A>(
+  question: Board | null,
+  ask: (question: Board, signal: AbortSignal) => Promise<A>,
+): { of: Board; is: A } | null {
+  const [answer, setAnswer] = useState<{ of: Board; is: A } | null>(null);
+  const wanted = useRef<Board | null>(null);
+  const busy = useRef<{ of: Board; stop: AbortController } | null>(null);
+  useEffect(() => {
+    wanted.current = question;
+    if (busy.current) {
+      if (!question || !akin(busy.current.of, question))
+        busy.current.stop.abort();
+      return;
+    }
+    if (question === null) return;
+    const go = async () => {
+      for (let q = wanted.current; q !== null;) {
+        const stop = new AbortController();
+        busy.current = { of: q, stop };
+        const is = await ask(q, stop.signal).catch(() => null);
+        if (is !== null) setAnswer({ of: q, is });
+        q = wanted.current === q ? null : wanted.current;
+      }
+      busy.current = null;
+    };
+    void go();
+    // `ask` never changes what it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question]);
+  return answer;
+}
+
+export const runOf = (board: Board, signal: AbortSignal) =>
+  api.run(board, false, signal);
+export const tableOf = (board: Board, signal: AbortSignal) =>
+  api.table(board, signal);
+
+/** The value at any place of a drawing, taken from the legs around it. */
+export function levels(board: Board, legs: Point[][], run: Run | null) {
+  const { of } = nets(board, legs);
+  const known = new Map<string, string>();
+  if (run) {
+    legs.forEach((all, i) => {
+      const values = run.legs[i] ?? "";
+      if (values.length !== all.length) return;
+      all.forEach((p, k) => {
+        if (values[k] !== " ") known.set(of(p), values[k]);
+      });
+    });
+    for (const s of run.signals) {
+      const at = board.names.find((n) => n.name === s.name);
+      if (at) known.set(of(at.at), s.value);
+    }
+  }
+  const cache = new Map<string, string | undefined>();
+  return (p: Point) => {
+    const key = id(p);
+    if (!cache.has(key)) cache.set(key, known.get(of(p)));
+    return cache.get(key);
+  };
+}
+
+// Presses ---------------------------------------------------------------------
+
+/** In their order, without those that change nothing. */
+export function tidyPresses(all: Press[]): Press[] {
+  const at = new Map<string, Press>();
+  for (const p of all) at.set(`${p.at} ${p.signal}`, p);
+  const now = new Map<string, boolean>();
+  return [...at.values()]
+    .sort((a, b) => a.at - b.at)
+    .filter((p) => {
+      // A line that nobody has touched yet is 1.
+      if ((now.get(p.signal) ?? true) === p.value) return false;
+      now.set(p.signal, p.value);
+      return true;
+    });
+}
+
+export function valueAt(presses: Press[], signal: string, time: number) {
+  const before = presses.filter((p) => p.signal === signal && p.at <= time);
+  return before.at(-1)?.value ?? true;
+}
+
+/** The input gets the other value from a moment on, up to its next change. */
+export const press = (presses: Press[], signal: string, at: number) =>
+  tidyPresses([
+    ...presses,
+    { at, signal, value: !valueAt(presses, signal, at) },
+  ]);
