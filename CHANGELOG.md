@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased: 0.0.2
+## 0.0.2 (28 December 2026)
 
 - The contents of a memory are a table: the address, the number, and the bits under the names of
   the signals they go to. The word that is read now is underlined. Words can be pasted from a report.
