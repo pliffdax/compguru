@@ -13,6 +13,13 @@ fn call(command: &str, body: &Value) -> Value {
     serde_json::from_str(&done.unwrap_or_else(|e| panic!("{command}: {e:?}"))).unwrap()
 }
 
+/// The drawing as an element with these legs.
+fn element(board: &Value, key: &str, name: &str, legs: &Value) -> Value {
+    let board: Board = serde_json::from_value(board.clone()).unwrap();
+    let legs: Vec<String> = serde_json::from_value(legs.clone()).unwrap();
+    json!(own::element(&board, key, name, &legs))
+}
+
 fn code(command: &str, body: &Value) -> String {
     compguru_editor::call(command, &body.to_string(), &|| false)
         .unwrap_err()
@@ -94,10 +101,7 @@ fn a_circuit_becomes_an_element() {
         .map(|s| &s["name"])
         .collect();
     assert_eq!(legs, ["a", "y", "b"]);
-    let own = call(
-        "board_element",
-        &json!({"board": board, "key": "own1", "name": "И", "legs": legs}),
-    );
+    let own = element(board, "own1", "F", &json!(legs));
     assert_eq!(own["shape"]["left"].as_array().unwrap().len(), 2);
 
     let used = json!({
@@ -232,10 +236,7 @@ fn a_circuit_with_flip_flops_becomes_an_element() {
         all.filter(|e| e["part"].as_str().unwrap().starts_with("generator"))
             .count()
     };
-    let element = |legs: Value| {
-        let body = json!({"board": board, "key": "own1", "name": "A", "legs": legs});
-        call("board_element", &body)
-    };
+    let element = |legs: Value| element(board, "own1", "A", &legs);
     // What the person does not take out stays inside.
     assert_eq!(generators(board), 2);
     let own = element(json!(["RST", "x", "y1", "y2"]));

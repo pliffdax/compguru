@@ -90,6 +90,15 @@ pub fn import(bytes: &[u8]) -> Result<Import> {
 }
 
 pub(crate) fn decoded(data: &str) -> Result<Import> {
+    import(&bytes(data)?)
+}
+
+/// Bytes as the page sends them, and as it gets them.
+pub(crate) fn bytes(data: &str) -> Result<Vec<u8>> {
     let bytes = BASE64_STANDARD.decode(data);
-    import(&bytes.map_err(|_| Diagnostic::new("invalid_request", "data"))?)
+    bytes.map_err(|_| Diagnostic::new("invalid_request", "data"))
+}
+
+pub(crate) fn text(bytes: &[u8]) -> String {
+    BASE64_STANDARD.encode(bytes)
 }

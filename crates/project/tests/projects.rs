@@ -235,7 +235,7 @@ fn a_strange_file_gets_a_message() {
     assert!(read(&packed(|_| {})).is_ok());
     assert_eq!(code(b""), "project_foreign");
     assert_eq!(code(b"PK\x03\x04 not really"), "project_foreign");
-    assert_eq!(code(&packed(|f| f.truncate(0))), "project_foreign");
+    assert_eq!(code(&packed(Vec::clear)), "project_foreign");
     let other = packed(|f| *f = vec![("manifest.json".into(), b"{}".to_vec())]);
     assert_eq!(code(&other), "project_other");
     assert_eq!(code(&packed(|f| f.truncate(1))), "project_damaged");

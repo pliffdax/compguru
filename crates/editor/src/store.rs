@@ -1,0 +1,638 @@
+//! Open projects. They live here and nowhere else: a window only shows them,
+//! and names the revision that it has seen when it changes something.
+use crate::Result;
+use compguru_board::doc::{Board, Own, Press};
+use compguru_net::{Diagnostic, fail};
+use compguru_project::{Circuit, HERE, Leg, Project, new_id, read, write};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    time::{Duration, SystemTime},
+};
+
+/// How far back a person can go.
+const STEPS: usize = 200;
+
+/// What a circuit was before and after, for undo.
+#[derive(Debug, Default)]
+struct Track {
+    revision: u64,
+    past: Vec<Circuit>,
+    future: Vec<Circuit>,
+}
+
+#[derive(Debug)]
+struct Open {
+    /// A run takes a copy and leaves the rest to go on.
+    project: Arc<Project>,
+    path: Option<PathBuf>,
+    /// The file as it was when it was read or written.
+    stamp: Option<(SystemTime, u64)>,
+    tracks: HashMap<String, Track>,
+    /// Counts changes. The other two are where it was saved and copied.
+    revision: u64,
+    saved: u64,
+    copied: u64,
+    /// The name of its copy. Numbers begin anew with every start.
+    copy: String,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    version: u64,
+    last: u32,
+    projects: BTreeMap<u32, Open>,
+}
+
+#[derive(Debug, Default)]
+pub struct Store {
+    state: Mutex<State>,
+    changed: Condvar,
+    /// Where copies are kept for the day when the program ends by itself.
+    copies: Option<PathBuf>,
+}
+
+/// A project for the list of a window.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Overview {
+    pub id: u32,
+    pub name: String,
+    pub path: Option<PathBuf>,
+    pub unsaved: bool,
+    pub main: String,
+    pub circuits: Vec<Listed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Listed {
+    pub id: String,
+    pub name: String,
+    pub revision: u64,
+    /// The circuits that have it as an element.
+    pub users: Vec<String>,
+    /// The circuits that it may not have inside, because they have it.
+    pub around: Vec<String>,
+}
+
+/// A circuit for the window that draws it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct View {
+    pub revision: u64,
+    pub name: String,
+    pub legs: Vec<Leg>,
+    pub board: Board,
+    pub undo: bool,
+    pub redo: bool,
+    /// Circuits that look another way now than when the lines were drawn.
+    pub fresh: Vec<Own>,
+}
+
+/// A copy of a project that nobody has saved.
+#[derive(Serialize, Deserialize)]
+struct Copy {
+    path: Option<PathBuf>,
+}
+
+fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+    let of = std::fs::metadata(path).ok()?;
+    Some((of.modified().ok()?, of.len()))
+}
+
+/// The new file is whole before the old one goes.
+fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
+    let failed = |e: std::io::Error| Diagnostic::new("file_write_failed", e.to_string());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let beside = path.with_file_name(format!(".{name}.{}", new_id()));
+    let done = std::fs::File::create(&beside).and_then(|mut file| {
+        std::io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&beside, path)
+    });
+    done.map_err(|e| {
+        let _ = std::fs::remove_file(&beside);
+        failed(e)
+    })
+}
+
+/// The presses of the inputs when `then` has other names in the same places.
+fn renamed(now: &Board, then: &Board) -> Vec<Press> {
+    let known: HashSet<&str> = then.names.iter().map(|n| n.name.as_str()).collect();
+    let to = |signal: &str| {
+        if known.contains(signal) {
+            return None;
+        }
+        let mut places = now.names.iter().filter(|n| n.name == signal);
+        places.find_map(|n| then.names.iter().find(|t| t.at == n.at))
+    };
+    let mut presses = now.presses.clone();
+    for p in &mut presses {
+        if let Some(n) = to(&p.signal) {
+            p.signal.clone_from(&n.name);
+        }
+    }
+    presses
+}
+
+impl Open {
+    fn new(project: Project, path: Option<PathBuf>) -> Self {
+        Self {
+            project: Arc::new(project),
+            stamp: path.as_deref().and_then(stamp),
+            path,
+            tracks: HashMap::new(),
+            revision: 0,
+            saved: 0,
+            copied: 0,
+            copy: new_id(),
+        }
+    }
+
+    /// Changes a circuit and keeps what it was if it is a step of its own.
+    fn change(&mut self, id: &str, step: bool, act: impl FnOnce(&mut Circuit)) -> Result<()> {
+        let circuit = Arc::make_mut(&mut self.project).get_mut(id)?;
+        let before = circuit.clone();
+        act(circuit);
+        if *circuit == before {
+            return Ok(());
+        }
+        let track = self.tracks.entry(id.into()).or_default();
+        track.revision += 1;
+        self.revision += 1;
+        if step {
+            if track.past.len() == STEPS {
+                track.past.remove(0);
+            }
+            track.past.push(before);
+            track.future.clear();
+        }
+        Ok(())
+    }
+
+    fn back(&mut self, id: &str, undo: bool) -> Result<()> {
+        let circuit = Arc::make_mut(&mut self.project).get_mut(id)?;
+        let track = self.tracks.entry(id.into()).or_default();
+        let from = if undo {
+            &mut track.past
+        } else {
+            &mut track.future
+        };
+        let Some(mut then) = from.pop() else {
+            return Ok(());
+        };
+        // What the inputs do is not a part of the drawing.
+        then.board.presses = renamed(&circuit.board, &then.board);
+        let presses = then.board.presses.clone();
+        then.sets.clone_from(&circuit.sets);
+        then.current = circuit.current;
+        if let Some(set) = then.sets.get_mut(then.current) {
+            set.presses = presses;
+        }
+        let now = std::mem::replace(circuit, then);
+        let to = if undo {
+            &mut track.future
+        } else {
+            &mut track.past
+        };
+        to.push(now);
+        track.revision += 1;
+        self.revision += 1;
+        Ok(())
+    }
+
+    fn overview(&self, id: u32) -> Overview {
+        let p = &self.project;
+        let names = |ids: Vec<&str>| {
+            let names = ids.into_iter().filter_map(|id| p.get(id).ok());
+            names.map(|c| c.name.clone()).collect()
+        };
+        let circuits = p.circuits.iter().map(|(id, c)| Listed {
+            id: id.clone(),
+            name: c.name.clone(),
+            revision: self.tracks.get(id).map_or(0, |t| t.revision),
+            users: names(p.users(id)),
+            around: {
+                let others = p.circuits.iter().map(|o| o.0.clone());
+                others.filter(|o| p.way(o, id).is_some()).collect()
+            },
+        });
+        Overview {
+            id,
+            name: p.name.clone(),
+            path: self.path.clone(),
+            unsaved: self.revision != self.saved,
+            main: p.main.clone(),
+            circuits: circuits.collect(),
+        }
+    }
+
+    fn view(&self, id: &str) -> Result<View> {
+        let circuit = self.project.get(id)?;
+        let board = self.project.shown(id)?;
+        let mut fresh = vec![];
+        for own in &board.library {
+            if let Some(used) = own.key.strip_prefix(HERE)
+                && let Ok(mut now) = self.project.element(used)
+            {
+                now.body = Default::default();
+                if now.legs != own.legs || now.shape != own.shape {
+                    fresh.push(now);
+                }
+            }
+        }
+        let track = self.tracks.get(id);
+        Ok(View {
+            revision: track.map_or(0, |t| t.revision),
+            name: circuit.name.clone(),
+            legs: circuit.legs.clone(),
+            board,
+            undo: track.is_some_and(|t| !t.past.is_empty()),
+            redo: track.is_some_and(|t| !t.future.is_empty()),
+            fresh,
+        })
+    }
+}
+
+impl Store {
+    /// Brings back what was not saved when the program ended the last time.
+    pub fn new(copies: Option<PathBuf>) -> Self {
+        let store = Self {
+            copies,
+            ..Default::default()
+        };
+        let Some(folder) = &store.copies else {
+            return store;
+        };
+        let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        for path in files.map(|f| f.path()) {
+            if path.extension().is_none_or(|e| e != "cg") {
+                continue;
+            }
+            let project = std::fs::read(&path).ok().and_then(|b| read(&b).ok());
+            let beside = path.with_extension("json");
+            let copy = std::fs::read(&beside).ok();
+            let copy = copy.and_then(|b| serde_json::from_slice::<Copy>(&b).ok());
+            // A copy that cannot be read stays where it is.
+            let (Some(project), Some(Copy { path: of })) = (project, copy) else {
+                continue;
+            };
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            let open = Open {
+                revision: 1,
+                copied: 1,
+                copy: name.into_owned(),
+                ..Open::new(project, of)
+            };
+            let mut state = store.lock();
+            state.last += 1;
+            let id = state.last;
+            state.projects.insert(id, open);
+        }
+        store
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // A fault while the lock was held is told where it happened.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes the state and tells all windows.
+    fn act<T>(&self, act: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+        let mut state = self.lock();
+        let done = act(&mut state)?;
+        state.version += 1;
+        self.changed.notify_all();
+        Ok(done)
+    }
+
+    fn with<T>(&self, id: u32, act: impl FnOnce(&mut Open) -> Result<T>) -> Result<T> {
+        self.act(|state| act(open(state, id)?))
+    }
+
+    /// The version after `seen`, or the same one if nothing changes in time.
+    pub fn wait(&self, seen: u64, most: Duration) -> u64 {
+        let same = |s: &mut State| s.version == seen;
+        let done = self.changed.wait_timeout_while(self.lock(), most, same);
+        done.unwrap_or_else(PoisonError::into_inner).0.version
+    }
+
+    pub fn list(&self) -> Vec<Overview> {
+        let state = self.lock();
+        state
+            .projects
+            .iter()
+            .map(|(&id, o)| o.overview(id))
+            .collect()
+    }
+
+    pub fn overview(&self, id: u32) -> Result<Overview> {
+        Ok(open(&mut self.lock(), id)?.overview(id))
+    }
+
+    fn insert(&self, new: Open) -> Result<u32> {
+        self.act(|state| {
+            state.last += 1;
+            state.projects.insert(state.last, new);
+            Ok(state.last)
+        })
+    }
+
+    pub fn create(&self, name: &str, circuit: &str) -> Result<u32> {
+        self.insert(Open::new(Project::new(name, circuit), None))
+    }
+
+    /// A project out of bytes, which has no file on this computer.
+    pub fn take(&self, bytes: &[u8]) -> Result<u32> {
+        self.insert(Open::new(read(bytes)?, None))
+    }
+
+    /// The same file is the same project, whoever opens it.
+    pub fn open(&self, path: &Path) -> Result<u32> {
+        let failed = |e: std::io::Error| Diagnostic::new("file_read_failed", e.to_string());
+        let path = path.canonicalize().map_err(failed)?;
+        let known = |s: &State| {
+            let mut all = s.projects.iter();
+            all.find(|p| p.1.path.as_ref() == Some(&path)).map(|p| *p.0)
+        };
+        if let Some(id) = known(&self.lock()) {
+            return Ok(id);
+        }
+        let new = Open::new(
+            read(&std::fs::read(&path).map_err(failed)?)?,
+            Some(path.clone()),
+        );
+        self.act(|state| {
+            if let Some(id) = known(state) {
+                return Ok(id);
+            }
+            state.last += 1;
+            state.projects.insert(state.last, new);
+            Ok(state.last)
+        })
+    }
+
+    pub fn bytes(&self, id: u32) -> Result<Vec<u8>> {
+        let project = open(&mut self.lock(), id)?.project.clone();
+        write(&project)
+    }
+
+    /// `force` goes over a file that somebody else has changed meanwhile.
+    pub fn save(&self, id: u32, to: Option<&Path>, force: bool) -> Result<()> {
+        let (project, revision, path, known) = {
+            let mut state = self.lock();
+            let o = open(&mut state, id)?;
+            (o.project.clone(), o.revision, o.path.clone(), o.stamp)
+        };
+        let Some(path) = to.map(Path::to_owned).or_else(|| path.clone()) else {
+            return fail("project_unnamed", "");
+        };
+        let own = to.is_none_or(|to| {
+            to.canonicalize()
+                .ok()
+                .is_some_and(|to| Some(to) == self.path(id))
+        });
+        if own && !force && known.is_some() && stamp(&path) != known {
+            return fail("project_changed", path.to_string_lossy());
+        }
+        let taken = |s: &State| {
+            let real = path.canonicalize().ok();
+            s.projects
+                .iter()
+                .any(|(&other, o)| other != id && real.is_some() && o.path == real)
+        };
+        if taken(&self.lock()) {
+            return fail("project_taken", path.to_string_lossy());
+        }
+        replace(&path, &write(&project)?)?;
+        self.with(id, |o| {
+            o.stamp = stamp(&path);
+            o.path = Some(path.canonicalize().unwrap_or(path));
+            o.saved = revision;
+            Ok(())
+        })?;
+        self.copy();
+        Ok(())
+    }
+
+    fn path(&self, id: u32) -> Option<PathBuf> {
+        self.lock().projects.get(&id)?.path.clone()
+    }
+
+    /// Unsaved work is let go only when the person has said so.
+    pub fn close(&self, id: u32, force: bool) -> Result<()> {
+        let copy = self.act(|state| {
+            let o = open(state, id)?;
+            if o.revision != o.saved && !force {
+                return fail("project_unsaved", &o.project.name);
+            }
+            let gone = state.projects.remove(&id);
+            Ok(gone.map(|o| o.copy))
+        })?;
+        if let Some(copy) = copy {
+            self.forget(&copy);
+        }
+        Ok(())
+    }
+
+    fn place(&self, copy: &str) -> Option<PathBuf> {
+        Some(self.copies.as_ref()?.join(format!("{copy}.cg")))
+    }
+
+    fn forget(&self, copy: &str) {
+        if let Some(path) = self.place(copy) {
+            let _ = std::fs::remove_file(path.with_extension("json"));
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// Writes a copy of every project that has changed since the last one. The
+    /// program does it every few seconds.
+    pub fn copy(&self) {
+        let Some(folder) = &self.copies else { return };
+        let all: Vec<_> = {
+            let mut state = self.lock();
+            let changed = state
+                .projects
+                .iter_mut()
+                .filter(|(_, o)| o.copied != o.revision || o.saved == o.revision);
+            changed
+                .map(|(&id, o)| {
+                    o.copied = o.revision;
+                    let unsaved = o.saved != o.revision;
+                    let project = unsaved.then(|| o.project.clone());
+                    (id, o.copy.clone(), project, o.path.clone())
+                })
+                .collect()
+        };
+        for (id, copy, project, path) in all {
+            let (Some(project), Some(place)) = (project, self.place(&copy)) else {
+                self.forget(&copy);
+                continue;
+            };
+            let kept = std::fs::create_dir_all(folder)
+                .map_err(|e| Diagnostic::new("file_write_failed", e.to_string()))
+                .and_then(|()| replace(&place, &write(&project)?))
+                .and_then(|()| {
+                    let text = serde_json::to_vec(&Copy { path }).expect("a path");
+                    replace(&place.with_extension("json"), &text)
+                });
+            if kept.is_err()
+                && let Some(o) = self.lock().projects.get_mut(&id)
+            {
+                // The next round tries again.
+                o.copied = o.saved;
+            }
+        }
+    }
+
+    // Circuits ---------------------------------------------------------------
+
+    pub fn view(&self, id: u32, circuit: &str) -> Result<View> {
+        open(&mut self.lock(), id)?.view(circuit)
+    }
+
+    /// `base` is the revision that the person has changed.
+    pub fn change(&self, id: u32, circuit: &str, base: u64, board: Board) -> Result<View> {
+        board.validate()?;
+        self.with(id, |o| {
+            if o.tracks.get(circuit).map_or(0, |t| t.revision) != base {
+                return fail("circuit_changed", circuit);
+            }
+            o.project.allowed(circuit, &board)?;
+            let old = &o.project.get(circuit)?.board;
+            let still = |b: &Board| Board {
+                presses: vec![],
+                time: 0.0,
+                ..b.clone()
+            };
+            let step = still(old) != still(&board);
+            o.change(circuit, step, |c| c.change(board))?;
+            o.view(circuit)
+        })
+    }
+
+    pub fn back(&self, id: u32, circuit: &str, undo: bool) -> Result<View> {
+        self.with(id, |o| {
+            o.back(circuit, undo)?;
+            // Another circuit may have got this one inside since then.
+            let board = &o.project.get(circuit)?.board;
+            if let Err(e) = o.project.allowed(circuit, board) {
+                o.back(circuit, !undo)?;
+                return Err(e);
+            }
+            o.view(circuit)
+        })
+    }
+
+    pub fn add(&self, id: u32, name: &str, board: Option<Board>) -> Result<String> {
+        if let Some(b) = &board {
+            b.validate()?;
+        }
+        self.with(id, |o| {
+            let mut circuit = Circuit::new(name);
+            circuit.change(board.unwrap_or_default());
+            let project = Arc::make_mut(&mut o.project);
+            let id = project.add(circuit);
+            if let Err(e) = project.allowed(&id, &project.get(&id)?.board) {
+                project.circuits.pop();
+                return Err(e);
+            }
+            o.revision += 1;
+            Ok(id)
+        })
+    }
+
+    pub fn rename(&self, id: u32, circuit: Option<&str>, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 100 {
+            return fail("name_length", name);
+        }
+        self.with(id, |o| match circuit {
+            Some(circuit) => o.change(circuit, false, |c| c.name = name.into()),
+            None => {
+                Arc::make_mut(&mut o.project).name = name.into();
+                o.revision += 1;
+                Ok(())
+            }
+        })
+    }
+
+    /// A circuit that others have inside stays, and its users are named.
+    pub fn remove(&self, id: u32, circuit: &str) -> Result<()> {
+        self.with(id, |o| {
+            let p = Arc::make_mut(&mut o.project);
+            let users: Vec<String> = p
+                .users(circuit)
+                .into_iter()
+                .filter_map(|u| Some(p.get(u).ok()?.name.clone()))
+                .collect();
+            if !users.is_empty() {
+                return fail("circuit_used", users.join(", "));
+            }
+            p.get(circuit)?;
+            if p.circuits.len() == 1 {
+                return fail("circuit_last", "");
+            }
+            p.circuits.retain(|c| c.0 != circuit);
+            if p.main == circuit {
+                p.main.clone_from(&p.circuits[0].0);
+            }
+            o.tracks.remove(circuit);
+            o.revision += 1;
+            Ok(())
+        })
+    }
+
+    /// The legs that the person has chosen, in their order. One that was there
+    /// keeps its ID, so that the lines to it stay.
+    pub fn legs(&self, id: u32, circuit: &str, names: &[String]) -> Result<View> {
+        self.with(id, |o| {
+            let mut seen = HashSet::new();
+            if names.len() > compguru_project::MOST_LEGS || !names.iter().all(|n| seen.insert(n)) {
+                return fail("circuit_legs", "");
+            }
+            o.change(circuit, true, |c| {
+                let old = std::mem::take(&mut c.legs);
+                c.legs = names
+                    .iter()
+                    .map(|name| {
+                        let known = old.iter().find(|l| l.name == *name).cloned();
+                        known.unwrap_or_else(|| Leg {
+                            id: new_id(),
+                            name: name.clone(),
+                        })
+                    })
+                    .collect();
+            })?;
+            o.view(circuit)
+        })
+    }
+
+    /// A circuit as an element for a sheet. It gets legs if it has none yet.
+    pub fn element(&self, id: u32, circuit: &str) -> Result<Own> {
+        self.with(id, |o| {
+            if o.project.get(circuit)?.legs.is_empty() {
+                Arc::make_mut(&mut o.project).give_legs(circuit)?;
+                o.revision += 1;
+            }
+            let mut own = o.project.element(circuit)?;
+            if own.legs.is_empty() {
+                return fail("circuit_no_legs", &own.name);
+            }
+            own.body = Default::default();
+            Ok(own)
+        })
+    }
+
+    /// The drawing with all that its elements have inside, for a run.
+    pub fn filled(&self, id: u32, board: &Board) -> Result<Board> {
+        let project = open(&mut self.lock(), id)?.project.clone();
+        project.filled(board)
+    }
+}
+
+fn open(state: &mut State, id: u32) -> Result<&mut Open> {
+    let found = state.projects.get_mut(&id);
+    found.ok_or_else(|| Diagnostic::new("project_missing", id.to_string()))
+}

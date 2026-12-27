@@ -352,6 +352,7 @@ dependencies = [
  "compguru-afdk",
  "compguru-board",
  "compguru-net",
+ "compguru-project",
  "serde",
  "serde_json",
 ]

@@ -5,7 +5,7 @@ use compguru_afdk::{
     File,
     file::{Content, Element, Item, Model, Params},
 };
-use compguru_board::library;
+use compguru_board::{library, own};
 use serde_json::{Value, json};
 
 fn ask(command: &str, body: &Value) -> Result<Value, Value> {
@@ -167,17 +167,14 @@ fn a_library_opened_later_gives_a_project_the_real_element() {
 #[test]
 fn the_number_of_a_library_says_what_is_in_it() {
     let number = |gate: &str| {
-        let element = call(
-            "board_element",
-            &json!({
-                "board": {
-                    "elements": [{"part": gate, "at": [10, 10]}],
-                    "names": [{"name": "a", "at": [9, 11]}, {"name": "b", "at": [9, 12]},
-                        {"name": "y", "at": [16, 11]}],
-                },
-                "key": "own-1", "name": "F", "legs": ["a", "b", "y"],
-            }),
-        );
+        let name = |name: &str, x: i32, y: i32| json!({"name": name, "at": [x, y]});
+        let board = json!({
+            "elements": [{"part": gate, "at": [10, 10]}],
+            "names": [name("a", 9, 11), name("b", 9, 12), name("y", 16, 11)],
+        });
+        let board = serde_json::from_value(board).unwrap();
+        let legs = ["a", "b", "y"].map(String::from);
+        let element = json!(own::element(&board, "own-1", "F", &legs));
         let board = alone("own-1", &element["shape"].clone(), vec![element]);
         let sent = call("board_export", &json!({"board": board, "whole": true}));
         match opened(&sent["library"]).item.content {
