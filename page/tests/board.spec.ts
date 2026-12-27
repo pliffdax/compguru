@@ -1470,6 +1470,11 @@ test("a memory shows the word it gives and where the bits go", async ({
   await page.keyboard.press("Escape");
   await click(page, at[0] + 4, at[1] + 2);
   await expect(words.getByRole("columnheader").nth(2)).toHaveText("y1D4");
+  // Every heading stands over its column.
+  const left = async (role: "columnheader" | "gridcell", n: number) =>
+    (await words.getByRole(role).nth(n).boundingBox())?.x;
+  for (const k of [1, 2, 5])
+    expect(await left("columnheader", k)).toBe(await left("gridcell", k - 1));
   // Free legs are 1: the memory is off, and no word is at its outputs.
   await expect(words.locator("[data-reads]")).toHaveCount(0);
   const bar = page.locator(".placing");

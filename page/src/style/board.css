@@ -864,16 +864,12 @@ svg text.edge {
 }
 /* The words of a memory: the address, the number, and the bits. */
 .contents [role="grid"] {
-  --head: 26px;
   position: relative;
   overflow: auto;
   max-inline-size: min(60vw, 640px);
   border-radius: 6px;
   font: 13px/24px var(--digits);
   scrollbar-width: thin;
-}
-.contents [data-named] {
-  --head: 80px;
 }
 .contents [role="row"] {
   display: grid;
@@ -891,15 +887,14 @@ svg text.edge {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  block-size: var(--head);
   align-items: end;
   background: var(--sheet);
   color: var(--pale);
-  font-size: 11px;
 }
 .contents .heads > span {
   display: grid;
   justify-items: center;
+  font-size: 11px;
 }
 /* Many names are longer than a digit is wide, so they stand upright. */
 .contents .heads b {

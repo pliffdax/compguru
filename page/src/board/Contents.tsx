@@ -102,7 +102,10 @@ export function Contents({
     (_, k) => first + k,
   );
   const names = now?.names.slice(-width) ?? [];
-  const columns = `${Math.max(4, addresses + 1)}ch ${Math.max(4, long + 1)}ch repeat(${width}, 22px)`;
+  // The names stand upright over the legs.
+  const head =
+    26 + Math.min(64, 9 * Math.max(0, ...names.map((n) => n.length)));
+  const columns = `${Math.max(5, addresses + 1)}ch ${Math.max(4, long + 1)}ch repeat(${width}, 22px)`;
   const cell = (row: number, column: number) => ({
     id: `${id}-${row}-${column}`,
     role: "gridcell",
@@ -121,8 +124,7 @@ export function Contents({
         aria-label={t(texts.words)}
         aria-rowcount={most}
         aria-activedescendant={`${id}-${at[0]}-${at[1]}`}
-        style={{ blockSize: `calc(${Math.min(shown, most) * high}px + var(--head))` }} // prettier-ignore
-        data-named={names.some(Boolean) || undefined}
+        style={{ blockSize: Math.min(shown, most) * high + head }}
         onScroll={(e) => setTop(e.currentTarget.scrollTop)}
         onKeyDown={keys}
         onCopy={(e) => {
@@ -139,7 +141,7 @@ export function Contents({
         <div
           role="row"
           className="heads"
-          style={{ gridTemplateColumns: columns }}
+          style={{ gridTemplateColumns: columns, blockSize: head }}
         >
           <span role="columnheader">{t(texts.address)}</span>
           <span role="columnheader">{t(texts.hex)}</span>
