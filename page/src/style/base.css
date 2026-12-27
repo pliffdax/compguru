@@ -123,6 +123,39 @@ button:is(:disabled, [aria-disabled="true"]) {
 .either > [aria-hidden="true"] {
   visibility: hidden;
 }
+/* One of a few short choices. */
+.segments {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.segments label {
+  position: relative;
+  cursor: pointer;
+}
+.segments input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segments span {
+  display: block;
+  padding: 2px 12px;
+  border-radius: 6px;
+  color: var(--pale);
+  font-size: 13.5px;
+  line-height: 24px;
+}
+.segments :checked + span {
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--graphite);
+}
+.segments :focus-visible + span {
+  outline: 2px solid var(--ink);
+}
 .button {
   min-block-size: var(--control);
   padding: 0 14px;
@@ -159,6 +192,9 @@ button:is(:disabled, [aria-disabled="true"]) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
+}
+.warning {
+  color: var(--red);
 }
 .hint {
   color: var(--pale);

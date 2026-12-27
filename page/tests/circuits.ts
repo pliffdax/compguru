@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { empty, type Board, type Name, type Point } from "../src/board/sheet";
+import { boardOf, type Board, type Name, type Point } from "../src/board/sheet";
 
 const name = (name: string, at: Point, side: 1 | -1): Name => ({
   ...{ name, at },
@@ -45,40 +45,52 @@ export const line = (part: string, count: number): Partial<Board> => {
   };
 };
 
-const work = (page: Page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("compguru.work") ?? ""));
-export const circuits = async (page: Page) =>
-  (await work(page)).circuits.length as number;
-/** The circuit that is open, as the program keeps it. */
-export const stored = async (page: Page) => {
-  const { circuits, open } = await work(page);
-  return circuits.find((c: { id: string }) => c.id === open).board;
+export const ask = async (page: Page, command: string, data: object) =>
+  (await page.request.post(`/api/${command}`, { data })).json();
+
+interface Shown {
+  project: number;
+  halves: { tabs: string[]; open: string }[];
+  at: number;
+}
+/** What the window shows, as it remembers it. */
+export const shown = (page: Page): Promise<Shown> =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem("compguru.window") ?? "")); // prettier-ignore
+export const circuits = async (page: Page) => {
+  const { project } = await shown(page);
+  return (await ask(page, "project", { project })).circuits.length as number;
 };
-/** Opens circuits that were not drawn in the page. */
+/** The circuit that the person works with, as the core has it. */
+export const stored = async (page: Page): Promise<Board> => {
+  const { project, halves, at } = await shown(page);
+  const circuit = halves[at].open;
+  return boardOf((await ask(page, "circuit", { project, circuit })).board);
+};
+/** A project with these circuits. Says its number and their IDs. */
+export const project = async (page: Page, ...boards: Partial<Board>[]) => {
+  const id = await ask(page, "project_new", { name: "Проба", names: ["Схема 1"] }); // prettier-ignore
+  const { main } = await ask(page, "project", { project: id });
+  const [first, ...rest] = boards;
+  await ask(page, "circuit_change", { project: id, circuit: main, base: 0, board: first }); // prettier-ignore
+  const ids = [main as string];
+  for (const [i, board] of rest.entries())
+    ids.push(await ask(page, "circuit_add", { project: id, name: `Схема ${i + 2}`, board })); // prettier-ignore
+  return { id: id as number, ids };
+};
+/** Opens circuits that were not drawn in the page, the first one in a tab. */
 export const opened = async (page: Page, ...boards: Partial<Board>[]) => {
-  // The page has written its own beginning by then.
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.evaluate(
-    (boards) =>
-      localStorage.setItem(
-        "compguru.work",
-        JSON.stringify({
-          circuits: boards.map((board, i) => ({ id: `${i}`, name: "", board })),
-          open: "0",
-          views: { diagram: true, table: false, pulses: true },
-        }),
-      ),
-    boards.map((b) => ({ ...empty, ...b })),
-  );
-  await page.reload();
+  const { id, ids } = await project(page, ...boards);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto(`./?project=${id}`);
   await expect(page.locator(".sheet [data-element]").first()).toBeVisible();
   await still(page);
+  return { id, ids };
 };
 /**
  * Waits until the sheet has its place. The diagram comes with the first answer
  * of the core and makes the sheet lower, and the drawing is fitted anew.
  */
-const still = (page: Page) =>
+export const still = (page: Page) =>
   page.locator(".sheet").evaluate(async (sheet) => {
     const place = () => {
       const { width, height } = sheet.getBoundingClientRect();
@@ -92,5 +104,3 @@ const still = (page: Page) =>
       last = now;
     }
   });
-export const ask = async (page: Page, command: string, data: object) =>
-  (await page.request.post(`/api/${command}`, { data })).json();

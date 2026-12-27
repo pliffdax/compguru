@@ -161,10 +161,9 @@ svg text.edge {
 .board-page {
   display: grid;
   grid-template:
-    "head head head" 48px
-    "library desk truth" minmax(160px, 1fr)
-    "library below truth" auto
-    / 212px minmax(0, 1fr) auto;
+    "desk truth" minmax(160px, 1fr)
+    "below truth" auto
+    / minmax(0, 1fr) auto;
   flex: 1;
   min-block-size: 0;
 }
@@ -172,22 +171,33 @@ svg text.edge {
   opacity: 0.35;
 }
 
-.board-head {
-  grid-area: head;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 16px 12px;
-  border-block-end: 1px solid var(--edge);
+/* One panel is the whole window. */
+.board-page[data-only="diagram"] {
+  grid-template: "below" 1fr / minmax(0, 1fr);
+
+  .below {
+    display: flex;
+    flex-direction: column;
+    border: 0;
+    min-block-size: 0;
+  }
+  .below-body {
+    flex: 1;
+    max-block-size: none;
+  }
 }
-.board-head h1 {
-  margin-inline-end: 12px;
-  font-size: 16px;
+.board-page[data-only="table"] {
+  grid-template: "truth" 1fr / 1fr;
+
+  .board-truth {
+    inline-size: auto;
+    max-inline-size: none;
+    border: 0;
+  }
 }
 .board-views {
   display: flex;
   gap: 4px;
-  margin-inline-end: 4px;
 }
 .board-views button {
   block-size: 32px;
@@ -204,27 +214,48 @@ svg text.edge {
   box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--graphite);
 }
-.board-head > button {
+/* Over the sheet: the steps back and forward, and what has just happened. */
+.steps {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--pale);
+}
+.steps button {
   display: grid;
   place-items: center;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: 6px;
-  color: var(--pale);
+  border-radius: 7px;
 }
-.board-head > button:hover:not(:disabled) {
+.steps button:hover:not(:disabled) {
   background: var(--hover);
   color: var(--graphite);
 }
-.board-head [role="status"] {
-  flex: 1;
-  padding-inline: 12px;
-  text-align: end;
+.said {
+  position: absolute;
+  z-index: 2;
+  inset: 12px auto auto 50%;
+  translate: -50%;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 250px);
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--sheet);
   font-size: 14px;
+  text-wrap: balance;
+}
+.said:empty {
+  display: none;
 }
 .menu.board-menu {
-  inset: 44px 12px auto auto;
-  inline-size: 296px;
+  inset: auto;
+  position-area: bottom span-left;
+  inline-size: 288px;
 }
 .board-menu label {
   display: flex;
@@ -243,11 +274,10 @@ svg text.edge {
 
 /* Elements. */
 .library {
-  grid-area: library;
+  block-size: 100%;
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  border-inline-end: 1px solid var(--edge);
 }
 .find {
   display: flex;
@@ -827,7 +857,7 @@ svg text.edge {
 
 .troubles {
   position: absolute;
-  inset: 8px auto auto 10px;
+  inset: 56px auto auto 12px;
   display: grid;
   gap: 4px;
   max-inline-size: min(460px, calc(100% - 140px));
@@ -998,14 +1028,51 @@ svg text.edge {
   background: none;
 }
 .moment > input:hover {
-  border-color: var(--edge);
+  background: var(--hover);
+}
+/* A line under the number, as under what is written by hand. A frame would
+   stand on the letters beside it. */
+.moment > input:focus-visible {
+  border-color: transparent;
+  outline: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: 0 2px var(--ink);
 }
 .below-tools {
   margin-inline-start: auto;
   color: var(--pale);
 }
-.below-tools [aria-pressed="true"] {
-  color: var(--ink);
+.below-bar > :last-child:not(.below-tools) {
+  margin-inline-start: auto;
+}
+.below-tools + .board-views {
+  margin-inline-start: 0;
+}
+/* Without room for all, the tools of the diagram go over the diagram. */
+@container half (max-width: 780px) {
+  .below-bar {
+    column-gap: 8px;
+    padding-block: 4px;
+  }
+  .below-tools {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+  .below-tools + .board-views {
+    margin-inline-start: auto;
+  }
+}
+.below-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+  cursor: pointer;
+}
+.below-tools input {
+  margin: 0;
 }
 .below-body {
   position: relative;
@@ -1145,56 +1212,4 @@ svg text.edge {
 .ask.ways small {
   color: var(--pale);
   font-size: 13px;
-}
-
-/* The elements become one row that scrolls. */
-@media (max-width: 860px) {
-  .board-page {
-    grid-template:
-      "head head" 48px
-      "library library" auto
-      "desk truth" minmax(200px, 1fr)
-      "below below" auto
-      / minmax(0, 1fr) auto;
-  }
-  .library {
-    flex-direction: row;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--edge);
-  }
-  .find {
-    flex: 0 0 176px;
-    border-block-end: 0;
-    border-inline-end: 1px solid var(--edge);
-  }
-  .library-list {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    overflow: auto hidden;
-    padding: 4px 8px;
-  }
-  .library section {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-    padding-inline-start: 8px;
-    border-inline-start: 1px solid var(--edge);
-  }
-  .library section > :is(h2, .hint) {
-    display: none;
-  }
-  .library section > .link,
-  .naming {
-    inline-size: auto;
-    white-space: nowrap;
-  }
-  .tiles {
-    display: flex;
-  }
-  .tile {
-    inline-size: 68px;
-    min-block-size: 60px;
-  }
 }

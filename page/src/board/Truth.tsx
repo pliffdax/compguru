@@ -27,6 +27,7 @@ export function Truth({
   drawn: outside,
   onRow,
   onSignals,
+  onApart,
   onClose,
 }: {
   table: TruthTable | null;
@@ -36,14 +37,18 @@ export function Truth({
   drawn: string | null;
   onRow: (row: string) => void;
   onSignals: () => void;
-  onClose: () => void;
+  /** Neither of them in a window of its own. */
+  onApart?: () => void;
+  onClose?: () => void;
 }) {
   const { t } = useSpeech();
   const title = useId();
   const drawn = useRef<HTMLTableElement>(null);
   const { inputs = [], outputs = [], rows = [], problems = [] } = table ?? {};
   const large = problems.find((p) => p.code === tooLarge);
-  const current = inputs.length ? rows.findIndex((r) => r.startsWith(now)) : -1;
+  // A window of its own has a clock of its own, so no row is the one of now.
+  const current =
+    inputs.length && onClose ? rows.findIndex((r) => r.startsWith(now)) : -1;
   useEffect(() => {
     drawn.current?.tBodies[0].rows
       .item(current)
@@ -70,8 +75,8 @@ export function Truth({
     );
   else
     body = (
-      <Scroll label={t(texts.table)} className="truth-rows">
-        <table ref={drawn} role="grid" aria-label={t(texts.table)}>
+      <Scroll label={t(texts.truth)} className="truth-rows">
+        <table ref={drawn} role="grid" aria-label={t(texts.truth)}>
           <thead>
             <tr>
               {[...inputs, ...outputs].map((name, i) => (
@@ -103,16 +108,29 @@ export function Truth({
   return (
     <aside className="board-truth" aria-labelledby={title}>
       <header>
-        <h2 id={title}>{t(texts.table)}</h2>
-        <button
-          type="button"
-          className="icon"
-          aria-label={`${t(texts.table)}: ${t(ui.close).toLowerCase()}`}
-          title={t(ui.close)}
-          onClick={onClose}
-        >
-          <Icon is="close" />
-        </button>
+        <h2 id={title}>{t(texts.truth)}</h2>
+        {onApart && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={`${t(texts.truth)}: ${t(texts.apart).toLowerCase()}`}
+            title={t(texts.apart)}
+            onClick={onApart}
+          >
+            <Icon is="apart" />
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={`${t(texts.truth)}: ${t(ui.close).toLowerCase()}`}
+            title={t(ui.close)}
+            onClick={onClose}
+          >
+            <Icon is="close" />
+          </button>
+        )}
       </header>
       {body}
       <footer>

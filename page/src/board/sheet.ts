@@ -41,6 +41,7 @@ export type Parts = ReadonlyMap<string, Part>;
 export type Wave = [low: number, high: number, phase: number];
 
 export interface Item {
+  id?: string;
   part: string;
   at: Point;
   /** Legs with an inverter, from 1: the left side, then the right one. */
@@ -64,7 +65,11 @@ export interface Own {
   key: string;
   name: string;
   shape: Shape;
+  /** The legs of a circuit by their IDs, which stay when their names change. */
+  legs?: string[];
 }
+/** Before the ID of a circuit of the project, in the key of an element. */
+export const here = "here/";
 export interface Board {
   elements: Item[];
   wires: Wire[];
@@ -80,13 +85,6 @@ export interface Board {
   chance: number;
   /** How many inputs one output may feed. 0 is any number. */
   load: number;
-}
-
-/** A circuit that others may use. */
-export interface Circuit {
-  id: string;
-  name: string;
-  board: Board;
 }
 
 export const empty: Board = {

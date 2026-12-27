@@ -92,6 +92,7 @@ export function Desk({
   onChange,
   onPress,
   onRename,
+  onInside,
   children,
 }: {
   svg: RefObject<SVGSVGElement | null>;
@@ -110,6 +111,8 @@ export function Desk({
   onPress: (signal: string) => void;
   /** The person wants to type the name that is chosen. */
   onRename: () => void;
+  /** The person wants to see what an element has inside. */
+  onInside: (element: number) => void;
   /**
    * The bar and the card of what is chosen. They stand over the sheet, and
    * here they have taken their places before it looks what they hide.
@@ -596,6 +599,10 @@ export function Desk({
       return;
     }
     const found = hit(place(e));
+    if (found?.as === "element") {
+      onInside(found.i);
+      return;
+    }
     if (found?.as !== "end" || !found.leg) return;
     setDrag(null);
     const [i, k] = found.leg;
@@ -795,7 +802,7 @@ export function Desk({
           ref={svg}
           className="drawn"
           role="application"
-          aria-label={t(texts.board)}
+          aria-label={t(texts.sheet)}
           // An empty sheet has nothing to go to.
           tabIndex={first ? 0 : -1}
           onKeyUp={(e) => {

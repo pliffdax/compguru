@@ -1,7 +1,7 @@
 //! The commands over HTTP for the page in an ordinary browser, as
 //! `./run browser` and the tests of the page need them. It listens on this
 //! computer only and is not a part of the program.
-use compguru_editor::{Result, call};
+use compguru_editor::{Result, Store, ask};
 use std::io::{BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
@@ -40,19 +40,19 @@ fn gone(stream: &TcpStream) -> bool {
     }
 }
 
-fn answer(stream: &TcpStream, command: &str, body: &str) -> Result<String> {
+fn answer(store: &Store, stream: &TcpStream, command: &str, body: &str) -> Result<String> {
     if stream.set_nonblocking(true).is_err() {
-        return call(command, body, &|| false);
+        return ask(store, command, body, &|| false);
     }
-    let done = call(command, body, &|| gone(stream));
+    let done = ask(store, command, body, &|| gone(stream));
     // The answer is written in one piece again.
     let _ = stream.set_nonblocking(false);
     done
 }
 
-fn serve(mut stream: TcpStream) -> std::io::Result<()> {
+fn serve(store: &Store, mut stream: TcpStream) -> std::io::Result<()> {
     let (command, body) = read(&stream)?;
-    let (status, text) = match answer(&stream, &command, &body) {
+    let (status, text) = match answer(store, &stream, &command, &body) {
         Ok(text) => ("200 OK", text),
         Err(refusal) => (
             "422 Unprocessable Content",
@@ -70,9 +70,13 @@ fn main() {
     let port = std::env::args().nth(1).unwrap_or_else(|| "34116".into());
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("a free port");
     println!("ready on {port}");
-    for stream in listener.incoming().flatten() {
-        std::thread::spawn(move || {
-            let _ = serve(stream);
-        });
-    }
+    let store = Store::default();
+    std::thread::scope(|scope| {
+        for stream in listener.incoming().flatten() {
+            let store = &store;
+            scope.spawn(move || {
+                let _ = serve(store, stream);
+            });
+        }
+    });
 }

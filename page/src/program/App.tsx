@@ -1,0 +1,442 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { explain, Icon, Item, Problem, Speaks, useNow, useSpeech, type Board, type Language, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { core, type Overview } from "./core";
+import { NameDialog } from "./Dialog";
+import { Looks } from "./Looks";
+import { Half, Shown as Circuit, type Tabs, type Ways } from "./Half";
+import { keep, kept } from "./kept";
+import type { Shell } from "./shell";
+import { Start } from "./Start";
+import { texts } from "./words";
+
+export interface Settings {
+  language: Language;
+  theme: "system" | "light" | "dark";
+}
+/** What this window shows. It stays when the window is loaded anew. */
+interface Shown {
+  project: number | null;
+  halves: Tabs[];
+  /** The half that the keys are for. */
+  at: number;
+  rail: boolean;
+  /** A window with only the diagram or the table of its one circuit. */
+  panel?: { is: Panel; time: number };
+}
+const nothing: Tabs = { tabs: [], open: null };
+
+function beginning(): Shown {
+  const asked = new URLSearchParams(location.search);
+  const [project, circuit] = [asked.get("project"), asked.get("circuit")];
+  const blank = { project: null, halves: [nothing], at: 0, rail: true };
+  if (!project) return kept("window", blank);
+  // The address is only for the beginning.
+  history.replaceState(null, "", location.pathname);
+  const is = asked.get("panel");
+  const time = Number(asked.get("time"));
+  const kind = (["diagram", "table"] as const).find((k) => k === is);
+  const panel = kind && { is: kind, time };
+  const half = circuit ? { tabs: [circuit], open: circuit } : nothing;
+  return { ...blank, project: Number(project), halves: [half], rail: !circuit, panel }; // prettier-ignore
+}
+
+export function App({ shell }: { shell: Shell }) {
+  const [settings, setSettings] = useState<Settings>(() =>
+    kept("settings", {
+      language: navigator.language.startsWith("uk") ? "uk" : "en",
+      theme: "system",
+    }),
+  );
+  useEffect(() => {
+    keep("settings", settings);
+    const root = document.documentElement;
+    root.lang = settings.language;
+    root.style.colorScheme = settings.theme === "system" ? "" : settings.theme;
+  }, [settings]);
+  return (
+    <Speaks language={settings.language}>
+      <Window shell={shell} settings={settings} onSettings={setSettings} />
+    </Speaks>
+  );
+}
+
+function Window({
+  shell,
+  settings,
+  onSettings,
+}: {
+  shell: Shell;
+  settings: Settings;
+  onSettings: (next: Settings) => void;
+}) {
+  const { t } = useSpeech();
+  const [shown, setShown] = useState(beginning);
+  const [views, setViews] = useState<Views>(() =>
+    kept("views", { diagram: true, table: false, pulses: true }),
+  );
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [said, setSaid] = useState<Words | string | undefined>(() => {
+    const code = new URLSearchParams(location.search).get("refused");
+    return code ? explain(code, "", t) : undefined;
+  });
+  const [naming, setNaming] = useState(false);
+  /** Where the elements stand, for the half that is worked in. */
+  const [side, setSide] = useState<HTMLElement | null>(null);
+  const [asked, setAsked] = useState<{ id: string; byKeys: boolean }>();
+  const { project } = shown;
+  useEffect(() => keep("window", shown), [shown]);
+  useEffect(() => keep("views", views), [views]);
+  const fail = useCallback(
+    (e: unknown) => {
+      const { code, field } = e instanceof Problem ? e : new Problem("fault");
+      if (code !== "stopped") setSaid(explain(code, field, t));
+    },
+    [t],
+  );
+
+  // The project --------------------------------------------------------------
+  const look = useCallback(() => {
+    if (project === null) return;
+    core.project(project).then(setOverview, (e: unknown) => {
+      // It is closed, here or in another window.
+      if (e instanceof Problem && e.code === "project_missing")
+        setShown((s) => ({ ...s, project: null, halves: [nothing], at: 0 }));
+      else fail(e);
+    });
+  }, [project, fail]);
+  useEffect(() => {
+    look();
+    return shell.listen(look);
+  }, [shell, look]);
+  const now = overview?.id === project ? overview : null;
+  // Its first circuit opens by itself, and a deleted one goes.
+  const [checked, setChecked] = useState<Overview | null>(null);
+  if (now && checked !== now) {
+    setChecked(now);
+    const known = new Set(now.circuits.map((c) => c.id));
+    const halves = shown.halves.map(({ tabs, open }) => {
+      const left = tabs.filter((id) => known.has(id));
+      return { tabs: left, open: open && known.has(open) ? open : (left.at(-1) ?? null) }; // prettier-ignore
+    });
+    const first = checked?.id !== now.id && halves.every((h) => !h.tabs.length);
+    if (first) halves[0] = { tabs: [now.main], open: now.main };
+    if (JSON.stringify(halves) !== JSON.stringify(shown.halves))
+      setShown({ ...shown, ...trimmed(halves, shown.at) });
+  }
+  const alone = now?.circuits.find((c) => c.id === shown.halves[0].open);
+  const title = !now
+    ? "CompGuru"
+    : shown.panel
+      ? `${alone?.name}: ${t(texts[shown.panel.is]).toLowerCase()}`
+      : `${now.unsaved ? "• " : ""}${now.name}`;
+  useEffect(() => {
+    void shell.show(project, title, settings.language);
+  }, [shell, project, title, settings.language]);
+
+  const enter = (id: number | null) => {
+    if (id !== null)
+      setShown((s) => ({ ...s, project: id, halves: [nothing], at: 0 }));
+  };
+  const create = () =>
+    core.create(t(texts.untitled), `${t(texts.circuit)} 1`).then(enter, fail);
+  const open = (path?: string) => shell.open(path).then(enter, fail);
+  const save = async (as: boolean) => {
+    if (!now) return;
+    try {
+      if (await shell.store(now.id, now.name, as)) setSaid(texts.saved);
+    } catch (e) {
+      if (!(e instanceof Problem && e.code === "project_changed")) {
+        fail(e);
+        return;
+      }
+      const sure = await shell.ask(t(texts.overwriteSure), t(texts.overwrite), t(texts.cancel)); // prettier-ignore
+      if (sure) await shell.store(now.id, now.name, as, true).catch(fail);
+    }
+  };
+  const leave = async () => {
+    if (!now) return;
+    const sure = !now.unsaved || (await shell.ask(t(texts.closeSure), t(texts.closeYes), t(texts.cancel))); // prettier-ignore
+    if (sure) await core.close(now.id, true).then(look, fail);
+  };
+
+  // Circuits -----------------------------------------------------------------
+  const ways: Ways = {
+    // A circuit is open in one place, and asking for it again goes there.
+    open: (id, half) =>
+      setShown((s) => {
+        const there = s.halves.findIndex((h) => h.tabs.includes(id));
+        const at = there >= 0 ? there : (half ?? s.at);
+        const halves = s.halves.map(
+          (h, i) =>
+          i !== at
+            ? h
+            : { tabs: h.tabs.includes(id) ? h.tabs : [...h.tabs, id], open: id }, // prettier-ignore
+        );
+        return { ...s, halves, at };
+      }),
+    close: (id) =>
+      setShown((s) => ({ ...s, ...trimmed(s.halves.map(without(id)), s.at) })),
+    beside: (id) =>
+      setShown((s) => {
+        const from = s.halves.findIndex((h) => h.tabs.includes(id));
+        const rest = s.halves.map(without(id));
+        const to = from === 0 ? 1 : 0;
+        const other = rest[to] ?? nothing;
+        const halves = [...rest];
+        halves[to] = { tabs: [...other.tabs, id], open: id };
+        return { ...s, halves, at: to };
+      }),
+    window: (id) => {
+      if (!now) return;
+      shell.window(now.id, id).then(() => ways.close(id), fail);
+    },
+    apart: (id, is, time) => {
+      if (now) shell.window(now.id, id, { is, time }).catch(fail);
+    },
+    add: (board?: Board, name?: string, words?: Words) => {
+      if (!now) return;
+      const free = (n: number): string => {
+        const name = `${t(texts.circuit)} ${n}`;
+        return now.circuits.some((c) => c.name === name) ? free(n + 1) : name;
+      };
+      core
+        .add(now.id, name ?? free(now.circuits.length + 1), board)
+        .then((id) => {
+          // The tab waits for the list, which names it.
+          core.project(now.id).then((o) => {
+            setOverview(o);
+            setChecked(o);
+            ways.open(id);
+            if (words) setSaid(words);
+          }, fail);
+        }, fail);
+    },
+    remove: (id) => {
+      if (!now) return;
+      shell
+        .ask(t(texts.removeSure), t(texts.delete), t(texts.cancel))
+        .then((sure) => (sure ? core.remove(now.id, id).then(look) : undefined))
+        .catch(fail);
+    },
+    fail,
+  };
+
+  // The menu of the system and the keys of a browser --------------------------
+  const act = useNow((command: string) => {
+    const acts: Record<string, () => unknown> = {
+      new: create,
+      open: () => open(),
+      save: () => save(false),
+      "save-as": () => save(true),
+      close: leave,
+      // The last window of a project with unsaved work asks first.
+      "close-window": async () => {
+        const sure = await shell.ask(t(texts.closeSure), t(texts.closeYes), t(texts.cancel)); // prettier-ignore
+        if (!sure || !now) return;
+        await core.close(now.id, true);
+        await shell.leave();
+      },
+      circuit: () => ways.add(),
+    };
+    void acts[command]?.();
+  });
+  useEffect(() => shell.menu((command) => act.current(command)), [shell, act]);
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const command = { s: e.shiftKey ? "save-as" : "save", o: "open" }[e.key.toLowerCase()]; // prettier-ignore
+      if (!command) return;
+      e.preventDefault();
+      act.current(command);
+    };
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, [act]);
+
+  const seen = useMemo(
+    () => new Set(shown.halves.flatMap((h) => h.open ?? [])),
+    [shown.halves],
+  );
+  if (project === null)
+    return (
+      <Start
+        shell={shell}
+        settings={settings}
+        onSettings={onSettings}
+        said={said}
+        onNew={create}
+        onOpen={open}
+        onEnter={enter}
+      />
+    );
+  if (!now) return null;
+  const only = shown.panel && shown.halves[0].open;
+  if (only)
+    return (
+      <main className="program panel">
+        <Circuit
+          {...{ overview: now, circuit: only, said, views, ways }}
+          panel={shown.panel}
+          active
+          side={null}
+          bar={null}
+          onViews={setViews}
+        />
+      </main>
+    );
+  return (
+    <main className="program" data-rail={shown.rail || undefined}>
+      <aside className="rail" aria-label={t(texts.more)} hidden={!shown.rail}>
+        <header>
+          <button
+            type="button"
+            className="project"
+            title={now.path ?? t(texts.rename)}
+            onClick={() => setNaming(true)}
+          >
+            {now.name}
+          </button>
+          <button
+            type="button"
+            className="icon save"
+            data-unsaved={now.unsaved || undefined}
+            disabled={!now.unsaved && now.path !== null}
+            aria-label={t(texts.save)}
+            title={t(now.unsaved ? texts.saveNow : texts.save)}
+            onClick={() => void save(false)}
+          >
+            <Icon is="save" />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            popoverTarget="project-menu"
+            aria-label={t(texts.more)}
+            title={t(texts.more)}
+          >
+            <Icon is="more" />
+          </button>
+          <div id="project-menu" popover="auto" className="menu project-menu">
+            <ul>
+              <Item onClick={create}>{t(texts.newProject)}</Item>
+              <Item onClick={() => void open()}>{t(texts.open)}</Item>
+              <Item onClick={() => void save(true)}>{t(texts.saveAs)}</Item>
+              <Item onClick={() => void leave()}>{t(texts.close)}</Item>
+            </ul>
+            <Looks settings={settings} onSettings={onSettings} />
+          </div>
+        </header>
+        <section className="circuits">
+          <h2>
+            {t(texts.circuits)}
+            <button
+              type="button"
+              className="icon"
+              aria-label={t(texts.add)}
+              title={t(texts.add)}
+              onClick={() => ways.add()}
+            >
+              <Icon is="plus" />
+            </button>
+          </h2>
+          <ul>
+            {now.circuits.map((c) => {
+              const here = shown.halves[shown.at]?.open;
+              const own = now.circuits.find((o) => o.id === here);
+              const inside = own?.around.includes(c.id);
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    aria-current={
+                      c.id === here ? "page" : seen.has(c.id) || undefined
+                    }
+                    onClick={() => ways.open(c.id)}
+                  >
+                    {c.name}
+                  </button>
+                  {own && c.id !== here && (
+                    <button
+                      type="button"
+                      className="put"
+                      disabled={inside}
+                      aria-label={`${t(texts.put)}: ${c.name}`}
+                      title={t(inside ? texts.around : texts.put)}
+                      data-draggable
+                      onPointerDown={(e) => {
+                        if (e.button === 0 && e.pointerType === "mouse")
+                          setAsked({ id: c.id, byKeys: false });
+                      }}
+                      onClick={(e) => {
+                        if (e.detail === 0)
+                          setAsked({ id: c.id, byKeys: true });
+                      }}
+                    >
+                      <Icon is="chip" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+        <div ref={setSide} className="elements" />
+      </aside>
+      <button
+        type="button"
+        className="fold"
+        aria-expanded={shown.rail}
+        aria-label={t(texts.list)}
+        title={t(texts.list)}
+        onClick={() => setShown((s) => ({ ...s, rail: !s.rail }))}
+      >
+        <Icon is="side" />
+      </button>
+      <div className="halves">
+        {shown.halves.map((tabs, i) => (
+          <Half
+            key={i}
+            overview={now}
+            tabs={tabs}
+            active={i === shown.at}
+            said={said}
+            asked={asked}
+            plus={!shown.rail}
+            side={side}
+            views={views}
+            onViews={setViews}
+            onFocus={() => {
+              if (i !== shown.at) setShown((s) => ({ ...s, at: i }));
+            }}
+            ways={ways}
+          />
+        ))}
+      </div>
+      {naming && (
+        <NameDialog
+          name={now.name}
+          onName={(name) => core.renameProject(now.id, name).catch(fail)}
+          onClose={() => setNaming(false)}
+        />
+      )}
+    </main>
+  );
+}
+
+const without =
+  (id: string) =>
+  (h: Tabs): Tabs => {
+    const i = h.tabs.indexOf(id);
+    if (i < 0) return h;
+    const tabs = h.tabs.filter((t) => t !== id);
+    return { tabs, open: h.open === id ? (tabs[Math.min(i, tabs.length - 1)] ?? null) : h.open }; // prettier-ignore
+  };
+
+/** A half without tabs goes, unless it is the last one. */
+function trimmed(halves: Tabs[], at: number) {
+  const left = halves.filter((h) => h.tabs.length);
+  return {
+    halves: left.length ? left : [nothing],
+    at: Math.min(at, Math.max(0, left.length - 1)),
+  };
+}

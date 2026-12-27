@@ -13,6 +13,7 @@ import {
   through,
   to,
   type Board,
+  here,
   type Choice,
   type Item,
   type Name,
@@ -193,6 +194,8 @@ function follow(
   next: Board,
   parts: Parts,
   moved: ReadonlyMap<string, Point>,
+  /** The parts as they are afterwards, if some of them look another way. */
+  then: Parts = parts,
 ): Board {
   if (!moved.size) return next;
   const legs = legsOf(old, parts);
@@ -219,9 +222,10 @@ function follow(
   // Lines give way to an element that has come to stand on them.
   const came = next.elements.filter((e, i) => {
     const before = old.elements.at(i);
-    return !before || !same(before.at, e.at) || before.part !== e.part;
+    const other = parts.get(e.part) !== then.get(e.part);
+    return !before || !same(before.at, e.at) || before.part !== e.part || other;
   });
-  const under = new Field({ ...next, elements: came, wires: [], names: [] }, parts); // prettier-ignore
+  const under = new Field({ ...next, elements: came, wires: [], names: [] }, then); // prettier-ignore
   const wires: Wire[] = [];
   const bent: Point[][] = [];
   for (const { points, wires: own } of all) {
@@ -233,7 +237,7 @@ function follow(
       wires.push(...own.map((i) => old.wires[i]));
     else bent.push(stretch(points, a2 ?? a, b2 ?? b));
   }
-  const field = new Field({ ...next, wires }, parts);
+  const field = new Field({ ...next, wires }, then);
   for (const points of bent) {
     const good = field.free(points)
       ? points
@@ -249,7 +253,7 @@ function follow(
     const at = moved.get(id(n.at)) ?? (by && plus(n.at, by));
     return at ? { ...n, at } : n;
   });
-  return settle(old, tidy({ ...next, wires, names }, parts), parts);
+  return settle(old, tidy({ ...next, wires, names }, then), then);
 }
 
 /** The same corners with other ends. */
@@ -465,6 +469,37 @@ export function replace(
   return follow(board, next, parts, moved);
 }
 
+/**
+ * Circuits that have other legs now than when the lines to them were drawn.
+ * Each line follows its leg, and one whose leg is gone ends where it was.
+ */
+export function refreshed(board: Board, parts: Parts, fresh: Own[]): Board {
+  const now = new Map(fresh.map((o) => [o.key, o]));
+  const was = new Map(board.library.map((o) => [o.key, o]));
+  const moved = new Map<string, Point>();
+  const elements = board.elements.map((e) => {
+    const [a, b] = [was.get(e.part), now.get(e.part)];
+    if (!a || !b) return e;
+    const [old, next] = [ends(a.shape, e.at), ends(b.shape, e.at)];
+    const place = (n: number) => b.legs?.indexOf(a.legs?.[n] ?? "") ?? -1;
+    old.forEach((p, n) => {
+      const to = next.at(place(n));
+      if (place(n) >= 0 && to && !same(to, p)) moved.set(id(p), to);
+    });
+    const inverted = e.inverted?.map((n) => place(n - 1) + 1).filter((n) => n);
+    return { ...e, ...(inverted && { inverted }) };
+  });
+  // The lines are laid around the elements as they are now.
+  const next = {
+    ...board,
+    elements,
+    library: board.library.map((o) => now.get(o.key) ?? o),
+  };
+  const seen = new Map(parts);
+  for (const o of fresh) seen.set(o.key, { shape: o.shape, setting: {} });
+  return follow(board, next, parts, moved, seen);
+}
+
 /** A copy of the chosen part of a drawing. */
 export const take = (board: Board, parts: Parts, what: Choice): Board => {
   const legs = legsOf(board, parts);
@@ -510,7 +545,9 @@ export function adopt(
     const same = known.get(is);
     if (same) return same;
     let key = o.key;
-    for (let n = 1; used.has(key) || key === "own"; n++) key = `own-${n}`;
+    // A circuit of the project is itself, however it looks here.
+    if (key.startsWith(here) && used.has(key)) return key;
+    for (let n = 1; used.has(key); n++) key = `own-${n}`;
     all.push({ ...o, key });
     known.set(is, key);
     used.add(key);
@@ -639,20 +676,6 @@ function unlisted(board: Board, names: Name[]): Board {
 }
 
 /** Calls the line at a cell so. An empty text takes the name away. */
-/** The same presses when `then` has other names in the same places. */
-export function renamed(now: Board, then: Board, presses: Board["presses"]) {
-  const names = new Map(then.names.map((n) => [id(n.at), n.name]));
-  const known = new Set(names.values());
-  const to = new Map<string, string>();
-  for (const { at, name } of now.names) {
-    const other = names.get(id(at));
-    if (other !== undefined && !known.has(name)) to.set(name, other);
-  }
-  return to.size
-    ? presses.map((p) => ({ ...p, signal: to.get(p.signal) ?? p.signal }))
-    : presses;
-}
-
 export function rename(
   board: Board,
   parts: Parts,

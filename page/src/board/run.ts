@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
 import { nets } from "./doc";
 import { id, type Board, type Point, type Press } from "./sheet";
 
@@ -83,16 +82,11 @@ export function useLatest<A>(
       busy.current = null;
     };
     void go();
-    // `ask` never changes what it does.
+    // The drawing says all that `ask` depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question]);
   return answer;
 }
-
-export const runOf = (board: Board, signal: AbortSignal) =>
-  api.run(board, false, signal);
-export const tableOf = (board: Board, signal: AbortSignal) =>
-  api.table(board, signal);
 
 /** The value at any place of a drawing, taken from the legs around it. */
 export function levels(board: Board, legs: Point[][], run: Run | null) {

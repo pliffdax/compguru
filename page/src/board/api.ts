@@ -35,21 +35,23 @@ export const api = {
   parts: (keys: string[]) =>
     call<Record<string, Part | null>>("board_parts", { keys }),
   /** The same for elements that a drawing brings along. */
-  own: (library: Own[]) =>
-    call<Record<string, Setting>>("board_own", { board: { library } }),
+  own: (project: number, library: Own[]) =>
+    call<Record<string, Setting>>("board_own", {
+      project,
+      board: { library },
+    }),
   /** Runs on until all elements have reacted if it has to `settle`. */
-  run: (board: Board, settle: boolean, signal?: AbortSignal) =>
-    call<Run>("board", { board, settle }, signal),
-  table: (board: Board, signal?: AbortSignal) =>
-    call<TruthTable>("board_table", { board }, signal),
-  signals: (board: Board) =>
+  run: (project: number, board: Board, settle: boolean, signal?: AbortSignal) =>
+    call<Run>("board", { project, board, settle }, signal),
+  table: (project: number, board: Board, signal?: AbortSignal) =>
+    call<TruthTable>("board_table", { project, board }, signal),
+  signals: (project: number, board: Board) =>
     call<{ name: string; input: boolean; leg: boolean }[]>("board_signals", {
+      project,
       board,
     }),
-  element: (board: Board, key: string, name: string, legs: string[]) =>
-    call<Own>("board_element", { board, key, name, legs }),
-  forAfdk: (board: Board, whole: boolean) =>
-    call<ForAfdk>("board_export", { board, whole }),
+  forAfdk: (project: number, board: Board, whole: boolean) =>
+    call<ForAfdk>("board_export", { project, board, whole }),
   read: async (file: Blob) =>
     call<FromAfdk>("board_import", {
       data: await base64(file),

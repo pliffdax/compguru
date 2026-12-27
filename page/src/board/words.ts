@@ -2,7 +2,6 @@ import { ui, type Words } from "../lib/words";
 import type { Trouble } from "./run";
 
 export const texts = {
-  board: ["Drawing", "Креслення"],
   elements: ["Elements", "Елементи"],
   search: ["Find an element", "Знайти елемент"],
   noElement: [
@@ -10,17 +9,16 @@ export const texts = {
     "Такого елемента немає. Спробуйте «тригер», «суматор» або «&».",
   ],
   signalName: ["Input or output", "Вхід або вихід"],
-  own: ["My own", "Власні"],
-  ownFrom: ["From a circuit…", "Зі схеми…"],
-  noOwn: [
-    "Any other circuit becomes an element here.",
-    "Будь-яка інша схема стає тут елементом.",
-  ],
+  brought: ["From AFDK libraries", "З бібліотек AFDK"],
   ourSize: ["not in AFDK", "немає в AFDK"],
   notInAfdk: [
     "AFDK has no element of this size. For AFDK it is put together from standard ones or goes to a library.",
     "В AFDK елемента такого розміру немає. Для AFDK його буде складено зі стандартних або записано в бібліотеку.",
   ],
+  apart: ["In a window of its own", "Окремим вікном"],
+  copyPicture: ["Copy as a picture", "Скопіювати рисунком"],
+  sheet: ["Drawing", "Креслення"],
+  steps: ["Steps", "Кроки"],
   undo: ["Undo", "Скасувати"],
   redo: ["Redo", "Повторити"],
   fit: ["Show all", "Показати все"],
@@ -89,8 +87,9 @@ export const texts = {
   ],
   products: ["Terms", "Терми"],
   wrongLine: ["Check line", "Перевірте рядок"],
-  diagram: ["Timing diagram", "Часова діаграма"],
-  table: ["Truth table", "Таблиця істинності"],
+  diagram: ["Diagram", "Діаграма"],
+  table: ["Table", "Таблиця"],
+  truth: ["Truth table", "Таблиця істинності"],
   tableHint: [
     "The marked row is on the inputs now. Click another one to try it.",
     "Виділено рядок, який зараз на входах. Натисніть інший, щоб подати його на схему.",
@@ -117,10 +116,10 @@ export const texts = {
     "0 does not check the load.",
     "0\u00a0– навантаження не перевіряється.",
   ],
-  pulses: ["Short pulses", "Короткі імпульси"],
+  pulses: ["Short pulses", "Короткочасні сигнали"],
   pulsesHint: [
-    "Pulses that come only from the delays of the elements. They are there even when they are not drawn.",
-    "Імпульси, які виникають лише через затримки елементів. Вони є, навіть коли їх не накреслено.",
+    "Show the false signals that last only while the elements answer to a change, each with its own delay. The circuit works the same either way.",
+    "Показувати помилкові сигнали, що виникають лише під час перехідного процесу, бо елементи відповідають із затримкою. На роботу схеми це не впливає.",
   ],
   clear: ["Clear", "Очистити"],
   signals: ["Signals…", "Сигнали…"],
@@ -161,20 +160,8 @@ export const texts = {
   down: ["Down", "Нижче"],
   done: ["Done", "Готово"],
   cancel: ["Cancel", "Скасувати"],
-  newElement: ["New element", "Новий елемент"],
   drawing: ["Drawing", "Схема"],
-  from: ["Made from", "Зробити з"],
-  elementName: ["Its name", "Його назва"],
   legs: ["Legs", "Виводи"],
-  addElement: ["Add the element", "Додати елемент"],
-  noDrawings: [
-    "There is no other circuit yet. Draw one, and it can become an element here.",
-    "Іншої схеми ще немає. Накресліть її, і вона зможе стати тут елементом.",
-  ],
-  noLegs: [
-    "This drawing has no named signals yet.",
-    "На цій схемі ще немає підписаних сигналів.",
-  ],
   lacking: ["AFDK does not have these elements", "В AFDK немає цих елементів"],
   bySplit: ["Put together from standard ones", "Скласти зі стандартних"],
   bySplitHint: [

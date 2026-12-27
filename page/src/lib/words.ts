@@ -82,6 +82,53 @@ export const problems: Record<string, Words> = {
     "Circuits stand one inside another more than 8 times.",
     "Схеми вкладено одна в одну понад 8 разів.",
   ],
+  project_foreign: [
+    "This is not a project of CompGuru.",
+    "Це не проєкт CompGuru.",
+  ],
+  project_other: [
+    "This .cg file belongs to another program, not to CompGuru.",
+    "Цей файл .cg належить іншій програмі, а не CompGuru.",
+  ],
+  project_newer: [
+    "A newer CompGuru has made this project. Update the program to open it.",
+    "Цей проєкт створено в новішій версії CompGuru. Оновіть програму, щоб його відкрити.",
+  ],
+  project_damaged: ["The project is damaged:", "Проєкт пошкоджено:"],
+  project_element: [
+    "The project has an element that this program does not know:",
+    "У проєкті є елемент, якого ця програма не знає:",
+  ],
+  project_size: ["The project is too large.", "Проєкт завеликий."],
+  project_circle: [
+    "A circuit cannot have itself inside:",
+    "Схема не може містити саму себе:",
+  ],
+  project_taken: [
+    "This file is open as another project:",
+    "Цей файл відкрито як інший проєкт:",
+  ],
+  project_missing: ["The project is closed.", "Проєкт закрито."],
+  circuit_changed: [
+    "The circuit was changed in another window meanwhile. Here is how it is now.",
+    "Схему тим часом змінили в іншому вікні. Тепер вона така.",
+  ],
+  circuit_used: [
+    "The circuit stays: these have it inside:",
+    "Схема лишається, бо її містять:",
+  ],
+  circuit_last: [
+    "A project has at least one circuit.",
+    "У проєкті має бути хоча б одна схема.",
+  ],
+  circuit_no_legs: [
+    "Name the inputs and outputs of this circuit first:",
+    "Спершу підпишіть входи й виходи цієї схеми:",
+  ],
+  clip_circuits: [
+    "Circuits of another project cannot be pasted. Copy without them.",
+    "Схеми іншого проєкту вставити не можна. Скопіюйте без них.",
+  ],
   fault: [
     "The program made a mistake here. The circuit is safe. Please report the fault.",
     "Тут програма помилилася. Схема ціла. Повідомте, будь ласка, про помилку.",
@@ -93,7 +140,16 @@ export const problems: Record<string, Words> = {
 };
 
 /** Refusals that name what they are about. */
-const naming = new Set(["board_unknown_element", "afdk_editions"]);
+const naming = new Set([
+  "board_unknown_element",
+  "afdk_editions",
+  "project_damaged",
+  "project_element",
+  "project_circle",
+  "project_taken",
+  "circuit_used",
+  "circuit_no_legs",
+]);
 
 export const explain = (
   code: string,

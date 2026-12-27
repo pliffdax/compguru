@@ -44,6 +44,8 @@ struct State {
     version: u64,
     last: u32,
     projects: BTreeMap<u32, Open>,
+    /// What was copied, and the project whose circuits it may have inside.
+    clip: Option<(u32, Board)>,
 }
 
 #[derive(Debug, Default)]
@@ -622,6 +624,32 @@ impl Store {
             }
             own.body = Default::default();
             Ok(own)
+        })
+    }
+
+    pub fn copied(&self, id: u32, board: Board) -> Result<()> {
+        board.validate()?;
+        self.lock().clip = Some((id, board));
+        Ok(())
+    }
+
+    /// What was copied, in this window or in another one. The circuits of
+    /// another project do not come along.
+    pub fn pasted(&self, id: u32) -> Result<Option<Board>> {
+        let Some((from, board)) = self.lock().clip.clone() else {
+            return Ok(None);
+        };
+        if from != id && board.elements.iter().any(|e| e.part.starts_with(HERE)) {
+            return fail("clip_circuits", "");
+        }
+        Ok(Some(board))
+    }
+
+    /// The person has the file by another way than `save`.
+    pub fn saved(&self, id: u32) -> Result<()> {
+        self.with(id, |o| {
+            o.saved = o.revision;
+            Ok(())
         })
     }
 

@@ -1,13 +1,12 @@
 # The `.cg` file
 
-*Format 1, planned for 0.0.1. It may change until 0.1.0; after that every version reads it.*
+*Format 1. It may change until 0.1.0; after that every version reads it.*
 
 A `.cg` file is a ZIP:
 
 ```
 compguru.json                 the manifest
 circuits/full-adder.json      one file for each circuit
-libraries/registers/…         a library in use, whole
 ```
 
 ```json
@@ -16,8 +15,9 @@ libraries/registers/…         a library in use, whole
   "kind": "project",
   "name": "Adder",
   "main": "k2m9x4ta",
-  "circuits": { "k2m9x4ta": "circuits/full-adder.json" },
-  "libraries": { "registers": { "id": "91be…", "version": "1.2.0", "digest": "sha256:…" } }
+  "circuits": [
+    {"id":"k2m9x4ta","file":"circuits/full-adder.json"}
+  ]
 }
 ```
 
@@ -29,9 +29,14 @@ moment shown, so looking at a circuit never changes its file.
 
 | `use` | Means |
 | --- | --- |
-| `std/ram`, `"words": 16` | one of the program |
+| `std/ram`, `"words": 16, "digits": 4` | one of the program |
 | `here/p7d1c8we` | a circuit of this project |
-| `registers/a81kd0zz` | one of a library |
+| `afdk/0abcdef0-00000064` | one of an AFDK library, kept whole in `afdk` |
+
+`looks` says how the circuits in use looked when the lines to them were drawn: size, and the ID, name
+and row of each leg. A line belongs to the ID.
+
+*Planned for 0.0.3: `"kind": "library"`, and libraries in use under `libraries/`.*
 
 **Rules**
 

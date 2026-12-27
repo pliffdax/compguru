@@ -127,6 +127,9 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "project_bytes" => text(&files::text(&store.bytes(id)?)),
         "project_rename" => text(&store.rename(id, None, &a.name)?),
         "project_close" => text(&store.close(id, a.force)?),
+        "project_saved" => text(&store.saved(id)?),
+        "clip_put" => text(&store.copied(id, a.board.unwrap_or_default())?),
+        "clip_get" => text(&store.pasted(id)?),
         "circuit" => text(&store.view(id, a.circuit()?)?),
         "circuit_change" => {
             let board = a.board.clone().unwrap_or_default();

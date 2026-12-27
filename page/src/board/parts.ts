@@ -66,7 +66,7 @@ export function useAfdk(): ReadonlySet<string> | null {
 }
 
 /** Shapes come from the core, each once. Until then an element is a frame. */
-export function useParts(board: Board, more: string[]): Parts {
+export function useParts(project: number, board: Board, more: string[]): Parts {
   const [turn, setTurn] = useState(0);
   const [own, setOwn] = useState<{
     of: Own[];
@@ -94,13 +94,13 @@ export function useParts(board: Board, more: string[]): Parts {
   useEffect(() => {
     if (!library.length) return;
     let current = true;
-    void api.own(library).then((settings) => {
+    void api.own(project, library).then((settings) => {
       if (current) setOwn({ of: library, settings });
     });
     return () => {
       current = false;
     };
-  }, [library]);
+  }, [project, library]);
   return useMemo(() => {
     void turn;
     const parts = new Map<string, Part>();

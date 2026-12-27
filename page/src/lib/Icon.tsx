@@ -18,6 +18,10 @@ const paths = {
   done: "M3.5 8.5l3 3l6-7",
   copy: "M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z",
   doc: "M4 2.5h5.5L12.5 5.5v8H4zM6.5 8.5h4M6.5 11h4",
+  save: "M8 2.5v7.5M5 7l3 3l3-3M2.5 10.5v3h11v-3",
+  apart: "M7 3.5H3.5v9h9V9M9.5 2.5h4v4M13.5 2.5L8 8",
+  // A circuit as an element.
+  chip: "M5 3.5h6v9h-6zM2.5 6h2.5M2.5 10h2.5M11 6h2.5M11 10h2.5",
   bin: "M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9",
   // The two blocks of a flowchart.
   action: "M2.5 4.5h11v7h-11z",

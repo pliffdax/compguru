@@ -16,6 +16,7 @@ export async function forAfdk(title: string, files: ForAfdk) {
 
 /** How to save elements that AFDK does not have. */
 export function AfdkDialog({
+  project,
   board,
   standard,
   title,
@@ -23,6 +24,7 @@ export function AfdkDialog({
   onSaid,
   onFail,
 }: {
+  project: number;
   board: Board;
   standard: ReadonlySet<string> | null;
   title: string;
@@ -43,7 +45,7 @@ export function AfdkDialog({
   );
   const save = (whole: boolean) => {
     api
-      .forAfdk(board, whole)
+      .forAfdk(project, board, whole)
       .then((files) => forAfdk(title, files))
       .then((done) => {
         if (done) onSaid(done);

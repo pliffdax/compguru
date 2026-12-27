@@ -4,36 +4,26 @@ import { useSpeech } from "../lib/language";
 import type { Tool } from "./Desk";
 import { known, titleOf, whole } from "./families";
 import { find } from "./find";
-import { OwnDialog } from "./OwnDialog";
 import { usual } from "./Placing";
-import type { Board, Circuit, Own } from "./sheet";
+import { here, type Board } from "./sheet";
 import { texts } from "./words";
 
 /** The elements as a person draws them, by their kinds. */
 export function Library({
   board,
-  others,
   tool,
   onTool,
-  onOwn,
-  onFail,
 }: {
   board: Board;
-  /** The other circuits. */
-  others: Circuit[];
   tool: Tool | null;
   /** `byKeys` when it is taken with the keyboard. */
   onTool: (tool: Tool, byKeys?: boolean) => void;
-  /** Says the keys that they have in this drawing. */
-  onOwn: (own: Own[]) => string[];
-  onFail: (cause: unknown) => void;
 }) {
   const { t } = useSpeech();
   const [wanted, setWanted] = useState("");
-  const [making, setMaking] = useState(false);
   const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
-  const mine = board.library.filter((o) =>
-    own(titleOf(o.key, board.library, t)),
+  const brought = board.library.filter(
+    (o) => !o.key.startsWith(here) && own(titleOf(o.key, board.library, t)),
   );
   const key = tool?.as === "part" ? tool.key : null;
   const current = key ? known(key)?.family : undefined;
@@ -43,19 +33,24 @@ export function Library({
     <div className="library" role="group" aria-label={t(texts.elements)}>
       <label className="find">
         <Icon is="search" />
+        {/* It keeps its text by itself: a page drawn anew in the very moment
+            of typing would put the old one back. */}
         <input
           type="search"
-          value={wanted}
+          defaultValue=""
           placeholder={t(texts.search)}
           aria-label={t(texts.search)}
           onChange={(e) => setWanted(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setWanted("");
+            if (e.key === "Escape") {
+              e.currentTarget.value = "";
+              setWanted("");
+            }
             if (e.key !== "Enter" || !wanted.trim()) return;
             const first = groups.at(0)?.families.at(0);
             if (signal) onTool({ as: "name" }, true);
             else if (first) pick(usual(first), true);
-            else if (mine.length) pick(mine[0].key, true);
+            else if (brought.length) pick(brought[0].key, true);
           }}
         />
       </label>
@@ -89,14 +84,14 @@ export function Library({
             </div>
           </section>
         ))}
-        {!signal && !groups.length && !mine.length && (
+        {!signal && !groups.length && !brought.length && (
           <p className="hint">{t(texts.noElement)}</p>
         )}
-        <section>
-          <h2>{t(texts.own)}</h2>
-          {mine.length > 0 && (
+        {brought.length > 0 && (
+          <section>
+            <h2>{t(texts.brought)}</h2>
             <div className="tiles">
-              {mine.map((o) => (
+              {brought.map((o) => (
                 <Tile
                   key={o.key}
                   sign={o.shape.title.slice(0, 3)}
@@ -106,32 +101,9 @@ export function Library({
                 />
               ))}
             </div>
-          )}
-          {!board.library.length && <p className="hint">{t(texts.noOwn)}</p>}
-          <button
-            type="button"
-            className="link"
-            onClick={() => setMaking(true)}
-          >
-            {t(texts.ownFrom)}
-          </button>
-        </section>
+          </section>
+        )}
       </div>
-      {making && (
-        <OwnDialog
-          others={others}
-          onClose={() => setMaking(false)}
-          onMade={(own, byKeys) => {
-            setMaking(false);
-            const [key] = onOwn([own]);
-            const take = () => pick(key, byKeys);
-            // The sheet can have the focus only when the window is gone.
-            if (byKeys) requestAnimationFrame(take);
-            else take();
-          }}
-          onFail={onFail}
-        />
-      )}
     </div>
   );
 }

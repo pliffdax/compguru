@@ -2,8 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { groups, known, keyOf } from "../src/board/families";
 import { find } from "../src/board/find";
-import type { Item, Name, Point, Press, Wire } from "../src/board/sheet";
-import { ask, circuits, example, line, opened, stored } from "./circuits";
+import type { Name, Press, Wire } from "../src/board/sheet";
+import {
+  ask,
+  circuits,
+  example,
+  line,
+  opened,
+  still,
+  stored,
+} from "./circuits";
 
 const cell = 13;
 
@@ -104,7 +112,7 @@ test("an element is put, joined and named, and it works", async ({ page }) => {
   await live(page, "x3").click();
   await expect(digit(page, "f")).toHaveText("0");
 
-  await page.getByRole("button", { name: "Таблиця істинності" }).click();
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click();
   const rows = page.getByRole("grid").locator("tbody tr");
   await expect(rows).toHaveCount(32);
   await expect(rows.last()).toHaveText("111111");
@@ -112,7 +120,7 @@ test("an element is put, joined and named, and it works", async ({ page }) => {
 });
 
 test("the truth table and the inputs go together", async ({ page }) => {
-  const open = page.getByRole("button", { name: "Таблиця істинності", exact: true }); // prettier-ignore
+  const open = page.getByRole("button", { name: "Таблиця", exact: true }); // prettier-ignore
   await open.click();
   const rows = page.getByRole("grid").locator("tbody tr");
   const now = page.locator('.board-truth tr[aria-selected="true"]');
@@ -179,7 +187,7 @@ test("a name given by hand gets a column and a line beside the listed ones", asy
 }) => {
   const listed = { table: ["c", "b", "a", "f"], diagram: ["a", "", "f"] };
   await opened(page, { ...(await stored(page)), ...listed });
-  const table = page.getByRole("button", { name: "Таблиця істинності", exact: true }); // prettier-ignore
+  const table = page.getByRole("button", { name: "Таблиця", exact: true }); // prettier-ignore
   await table.click();
   const heads = page.locator(".board-truth thead th");
   await expect(heads).toHaveText(["c", "b", "a", "f"]);
@@ -238,7 +246,7 @@ test("the truth table of a circuit that remembers says so", async ({
       ...[name("Q", [18, 5], 1), name("P", [17, 11], 1)],
     ],
   }); // prettier-ignore
-  await page.getByRole("button", { name: "Таблиця істинності", exact: true }).click(); // prettier-ignore
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click(); // prettier-ignore
   const now = page.locator('.board-truth tr[aria-selected="true"]');
   const keeps = page.getByText("Схема має пам’ять");
   await expect(now).toHaveText("1110");
@@ -262,7 +270,7 @@ test("a table that is too large says it in its own place", async ({ page }) => {
       shift: [-2, 0],
     })),
   });
-  await page.getByRole("button", { name: "Таблиця істинності", exact: true }).click(); // prettier-ignore
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click(); // prettier-ignore
   await expect(page.locator(".board-truth .hint")).toHaveText(
     "Таблиця вміщує до 10 входів, а тут їх 12. Виберіть менше сигналів.",
   );
@@ -284,7 +292,7 @@ test("an output of a ПЛМ has one inversion, the circle", async ({ page }) => 
       { name: "y", at: [23, 6], shift: [2, 0] },
     ],
   });
-  await page.getByRole("button", { name: "Таблиця істинності", exact: true }).click(); // prettier-ignore
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click(); // prettier-ignore
   const rows = page.getByRole("grid").locator("tbody tr");
   await expect(rows).toHaveText(["00z", "011", "10z", "110"]);
   await expect(page.locator(".board-truth")).toContainText(
@@ -304,7 +312,7 @@ test("an output of a ПЛМ has one inversion, the circle", async ({ page }) => 
   await expect(rows).toHaveText(["00z", "010", "10z", "111"]);
   await expect
     .poll(async () => (await stored(page)).elements[0])
-    .toMatchObject({ inverted: [], products: { inverted: "" } });
+    .toMatchObject({ products: { rows: ["1--- 1000"], inverted: "" } });
 });
 
 /** Whether the chosen element is out of the sheet or under its bar or card. */
@@ -368,7 +376,7 @@ test("an element stays clear of its card in a full sheet", async ({ page }) => {
   await bring("генератор");
   await bring("озп на шині");
   await expect(title).toHaveText("RAM");
-  await expect(parts).toHaveCount(6);
+  await expect(page.locator(".sheet .title")).toHaveText(["&", "1", "&", "1", "&", "RAM"]); // prettier-ignore
   await expect.poll(() => covered(page), "RAM").toBe(false);
   answer();
   await expect(parts).toHaveCount(7);
@@ -381,7 +389,7 @@ test("an element stays clear of its card in a full sheet", async ({ page }) => {
   // A panel makes the sheet narrower, and the card comes along with its edge.
   const table = page
     .locator(".board-views")
-    .getByRole("button", { name: "Таблиця істинності" });
+    .getByRole("button", { name: "Таблиця", exact: true });
   for (const open of [1, 0]) {
     await table.click();
     await expect(page.locator(".board-truth")).toHaveCount(open);
@@ -429,7 +437,7 @@ test("an element that the arrows move stays clear of its card", async ({
 
 test("a card leaves the bar of its element free", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.getByRole("button", { name: "Таблиця істинності", exact: true }).click(); // prettier-ignore
+  await page.getByRole("button", { name: "Таблиця", exact: true }).click(); // prettier-ignore
   const search = page.getByRole("searchbox", { name: "Знайти елемент" });
   for (const typed of ["плм", "озп"]) {
     await search.fill(typed);
@@ -519,7 +527,7 @@ test("a typed name is taken wherever the person goes next", async ({
   page,
 }) => {
   const field = page.getByLabel("Сигнал", { exact: true });
-  const last = async () => (await stored(page)).names.at(-1).name;
+  const last = async () => (await stored(page)).names.slice(-1)[0].name;
   const type = async (old: string, name: string) => {
     await page.locator(".sheet .name").filter({ hasText: old }).dblclick();
     await expect(field).toBeFocused();
@@ -890,6 +898,7 @@ test("undo and redo, copy and delete", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(page.locator(".sheet [data-element]")).toHaveCount(3);
   await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".sheet [data-element]")).toHaveCount(4);
 
   await page.keyboard.press("ControlOrMeta+a");
   await expect(page.locator(".placing")).toContainText("Вибрано елементів: 4");
@@ -938,7 +947,7 @@ test("time goes on, and the diagram shows the wrong pulse", async ({
   const path = page.locator('.timing [data-row="f"] .signal');
   await expect(path).toHaveAttribute("d", /H.*H.*H/);
   // Who does not want to see it takes it away. The drawing works as before.
-  const pulses = page.getByRole("button", { name: "Короткі імпульси" });
+  const pulses = page.getByRole("checkbox", { name: "Короткочасні сигнали" });
   await pulses.click();
   await expect(path).toHaveAttribute("d", /^M[^V]*H[^HV]*$/);
   await pulses.click();
@@ -993,22 +1002,18 @@ test("the circuit runs by itself with a generator", async ({ page }) => {
   expect((await path.getAttribute("d"))?.match(/H/g)?.length).toBeGreaterThan(
     2,
   );
-  await expect.poll(async () => (await stored(page)).time).toBeGreaterThan(45);
+  expect(Number(await moment(page).inputValue())).toBeGreaterThan(45);
 });
 
-test("a drawing becomes an element of another one", async ({ page }) => {
-  await menu(page, "Зробити копію");
+test("a circuit becomes an element of another one", async ({ page }) => {
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
   await expect.poll(() => circuits(page)).toBe(2);
-  await wipe(page);
-  await page.getByRole("button", { name: "Зі схеми…" }).click();
-  const dialog = page.getByRole("dialog");
-  const name = dialog.getByLabel("Його назва");
-  await expect(name).toBeFocused();
-  await name.fill("MUX");
-  await dialog.getByRole("button", { name: "Додати елемент" }).click();
-  await click(page, 14, 8);
-  await expect(page.locator(".sheet [data-element]")).toHaveCount(1);
-  await expect(page.locator(".sheet .title")).toHaveText("MUX");
+  await expect(page.locator(".sheet [data-element]")).toHaveCount(0);
+  await still(page);
+  await page.getByRole("button", { name: "Поставити у відкриту схему: Схема 1" }).click(); // prettier-ignore
+  await expect(page.locator(".placing")).toContainText("Схема 1");
+  await put(page, 14, 8);
+  await expect(page.locator(".sheet .title")).toHaveText("Схема 1");
   let now = await stored(page);
   await expect
     .poll(async () => (now = await stored(page)).elements)
@@ -1024,8 +1029,19 @@ test("a drawing becomes an element of another one", async ({ page }) => {
   await click(page, at[0] + width + 1, at[1] + 1);
   await page.keyboard.press("Enter");
   await expect(digit(page, "y1")).toHaveText("1");
+  // a, b and c from the top: without b nothing is left of a·b.
   await live(page, "x2").click();
   await expect(digit(page, "y1")).toHaveText("0");
+
+  // It cannot be put into itself, however deep.
+  await click(page, at[0] + 2, at[1] + 2);
+  await page.keyboard.press("Escape");
+  const p = await spot(page, at[0] + 2, at[1] + 2);
+  await page.mouse.dblclick(p.x, p.y);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Схема.1$/); // prettier-ignore
+  await expect(page.locator(".rail .put")).toHaveCount(1);
+  await expect(page.locator(".rail .put")).toBeDisabled();
+  await page.locator(".tabs button", { hasText: "Схема 2" }).click();
 
   // AFDK has no such element, so the person says how to give it.
   await menu(page, "Зберегти для AFDK…");
@@ -1043,83 +1059,15 @@ test("a drawing becomes an element of another one", async ({ page }) => {
   await expect(page.locator(".sheet [data-element]")).toHaveCount(4);
 });
 
-test("a pasted element stays itself where its key means another", async ({
+test("a circuit as an element comes with the keyboard as well", async ({
   page,
 }) => {
-  /** A drawing with an element of its own, which has one gate inside. */
-  const drawing = async (gate: string, name: string) => {
-    const at = (name: string, x: number, y: number): Name => ({
-      name,
-      at: [x, y],
-    });
-    const elements: Item[] = [{ part: gate, at: [10, 10] }];
-    const names = [at("a", 9, 11), at("b", 9, 12), at("y", 16, 11)];
-    const legs = ["a", "b", "y"];
-    const own = await ask(page, "board_element", { board: { elements, names }, key: "own-1", name, legs }); // prettier-ignore
-    const right = 11 + own.shape.size[0];
-    return {
-      elements: [{ part: "own-1", at: [10, 10] as Point }],
-      names: [at("y", right, 11)],
-      library: [own],
-    };
-  };
-  // With 1 at both inputs AND gives 1 and XOR gives 0.
-  await opened(
-    page,
-    await drawing("and2", "AND"),
-    await drawing("parity2", "XOR"),
-  );
-  const tasks = page.locator(".tabs button");
-  const titles = page.locator(".sheet .title");
-  await tasks.nth(0).click();
-  await expect(titles).toHaveText(["AND"]);
-  await click(page, 12, 11);
-  await expect(page.locator(".sheet .part[data-chosen]")).toHaveCount(1);
-  await page.keyboard.press("ControlOrMeta+c");
-  await tasks.nth(1).click();
-  await expect(titles).toHaveText(["XOR"]);
-  await expect(digit(page, "y")).toHaveText("0");
-  await page.locator(".sheet svg.drawn").focus();
-  await page.keyboard.press("ControlOrMeta+v");
-  await expect(titles).toHaveText(["XOR", "AND"]);
-  await expect(digit(page, "y2")).toHaveText("1");
-  await expect(digit(page, "y")).toHaveText("0");
-  // The second copy is the same element.
-  await page.keyboard.press("ControlOrMeta+v");
-  await expect(titles).toHaveText(["XOR", "AND", "AND"]);
-  await expect(digit(page, "y3")).toHaveText("1");
-  await expect
-    .poll(async () => {
-      const { elements, library } = await stored(page);
-      const keys = library.map((o: { key: string }) => o.key);
-      return [elements.map((e: { part: string }) => e.part), keys];
-    })
-    .toEqual([
-      ["own-1", "own-2", "own-2"],
-      ["own-1", "own-2"],
-    ]);
-});
-
-test("the same element made twice is one", async ({ page }) => {
-  await menu(page, "Зробити копію");
-  await expect.poll(() => circuits(page)).toBe(2);
-  const make = async (name: string) => {
-    await page.getByRole("button", { name: "Зі схеми…" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Його назва").fill(name);
-    await dialog.getByRole("button", { name: "Додати елемент" }).click();
-    await page.keyboard.press("Escape");
-  };
-  const names = async () =>
-    (await stored(page)).library?.map((o: Named) => o.name);
-  await make("MUX");
-  await expect.poll(names).toEqual(["MUX"]);
-  // What is read again has its fields in another order.
-  await page.reload();
-  await expect(page.locator(".sheet [data-element]")).toHaveCount(4);
-  await make("MUX");
-  await make("M2");
-  await expect.poll(names).toEqual(["MUX", "M2"]);
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  await expect(page.locator(".sheet [data-element]")).toHaveCount(0);
+  await page.locator(".rail .put").press("Enter");
+  await expect(page.locator(".sheet .title")).toHaveText("Схема 1");
+  await expect(page.locator(".placing")).toContainText("Схема 1");
+  await expect(page.locator(".sheet svg.drawn")).toBeFocused();
 });
 
 test("a memory and a clock have their own settings", async ({ page }) => {
@@ -1220,7 +1168,7 @@ test("a panel does not cover the drawing", async ({ page }) => {
     });
   const table = page
     .locator(".board-views")
-    .getByRole("button", { name: "Таблиця істинності" });
+    .getByRole("button", { name: "Таблиця", exact: true });
   await page.locator(".sheet .part").first().click();
   await table.click();
   await expect(page.locator(".board-truth")).toBeVisible();
@@ -1228,7 +1176,7 @@ test("a panel does not cover the drawing", async ({ page }) => {
   // Also when the person has drawn something in between.
   await table.click();
   await expect(page.locator(".board-truth")).toHaveCount(0);
-  const [x, y] = (await stored(page)).elements.at(-1).at;
+  const [x, y] = (await stored(page)).elements.slice(-1)[0].at;
   await pull(page, [x + 2, y + 2], [x + 2, y + 4]);
   await table.click();
   await expect.poll(covered).toBe(0);
@@ -1270,28 +1218,10 @@ test("many signals do not push the first hint out of sight", async ({
   expect(hint.y + hint.height).toBeLessThan(panel.y + panel.height);
 });
 
-test("an element of one's own comes with the keyboard as well", async ({
-  page,
-}) => {
-  await menu(page, "Зробити копію");
-  await expect.poll(() => circuits(page)).toBe(2);
-  await wipe(page);
-  await page.getByRole("button", { name: "Зі схеми…" }).press("Enter");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Зробити з")).toContainText("Схема 1");
-  await expect(dialog.locator("fieldset label:has(:checked)")).toHaveText(["a", "f", "b", "c"]); // prettier-ignore
-  await dialog.getByLabel("Його назва").fill("M2");
-  await expect(dialog.getByRole("button", { name: "Додати елемент" })).toBeEnabled(); // prettier-ignore
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".sheet .title")).toHaveText("M2");
-  await expect(page.locator(".placing")).toContainText("M2");
-  await expect(page.locator(".sheet svg.drawn")).toBeFocused();
-});
-
 test("a circuit is tried with other delays and a limit", async ({ page }) => {
   await moment(page).fill("25");
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await stored(page)).time).toBe(25);
+  await expect(moment(page)).toHaveValue("25");
 
   await menu(page, "Моделювання…");
   const dialog = page.getByRole("dialog");
