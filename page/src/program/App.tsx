@@ -213,9 +213,11 @@ function Window({
         }, fail);
     },
     remove: (id) => {
-      if (!now) return;
+      const name = now?.circuits.find((c) => c.id === id)?.name;
+      if (!now || !name) return;
+      const question = t(texts.removeSure).replace("%", () => name);
       shell
-        .ask(t(texts.removeSure), t(texts.delete), t(texts.cancel))
+        .ask(question, t(texts.delete), t(texts.cancel))
         .then((sure) => (sure ? core.remove(now.id, id).then(look) : undefined))
         .catch(fail);
     },
@@ -359,6 +361,17 @@ function Window({
                   >
                     {c.name}
                   </button>
+                  {now.circuits.length > 1 && (
+                    <button
+                      type="button"
+                      className="drop"
+                      aria-label={`${t(texts.drop)}: ${c.name}`}
+                      title={t(texts.drop)}
+                      onClick={() => ways.remove(c.id)}
+                    >
+                      <Icon is="bin" />
+                    </button>
+                  )}
                   {own && c.id !== here && (
                     <button
                       type="button"

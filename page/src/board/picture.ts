@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import { Problem, program } from "../lib/host";
 import { png, standalone } from "../lib/picture";
 import { problems, ui, type Words } from "../lib/words";
@@ -6,13 +5,15 @@ import { fileName } from "./api";
 
 /** Puts a drawing on the clipboard or into a file. */
 export function usePicture(
-  of: RefObject<SVGSVGElement | null>,
+  of: () => SVGSVGElement | null,
   name: string,
   say: (words: Words) => void,
 ) {
-  const now = async () => of.current && standalone(of.current);
+  const now = async () => {
+    const drawing = of();
+    return drawing && standalone(drawing);
+  };
   const copy = async () => {
-    if (!of.current) return;
     let cause: unknown;
     try {
       // WebKit gives the clipboard only to the click itself, so the picture is
@@ -32,7 +33,6 @@ export function usePicture(
     }
   };
   const save = async (kind: "png" | "svg") => {
-    if (!of.current) return;
     try {
       const picture = await now();
       if (!picture) throw new Error("no picture");

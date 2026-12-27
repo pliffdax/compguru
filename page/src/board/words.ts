@@ -207,6 +207,7 @@ export const texts = {
   actions: ["More", "Ще"],
   copyDrawing: ["Copy the drawing", "Скопіювати схему"],
   copyDiagram: ["Copy the timing diagram", "Скопіювати діаграму"], // prettier-ignore
+  copyDiagramFor: ["Enlarged: only the part in sight", "Збільшену: лише видимий відрізок"], // prettier-ignore
   saveDiagram: ["Save the diagram as PNG…", "Зберегти діаграму як PNG…"], // prettier-ignore
   step: ["Step", "Крок"],
   up: ["Up", "Вище"],

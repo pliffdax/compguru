@@ -14,6 +14,10 @@
   "bundle": {
     "active": true,
     "category": "Education",
+    "publisher": "CompGuru",
+    "homepage": "https://github.com/pliffdax/compguru",
+    "shortDescription": "Draw digital circuits and run them",
+    "copyright": "MIT License",
     "icon": [
       "../brand/icons/32x32.png",
       "../brand/icons/128x128.png",
@@ -23,14 +27,18 @@
     ],
     "fileAssociations": [
       {
-        "ext": [
-          "cg"
-        ],
+        "ext": ["cg"],
         "name": "CompGuru project",
         "description": "CompGuru project",
         "role": "Editor",
         "mimeType": "application/x-compguru"
       }
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "../brand/icons/compguru.ico",
+        "languages": ["English", "Ukrainian"]
+      }
+    }
   }
 }

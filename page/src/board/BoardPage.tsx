@@ -67,7 +67,7 @@ import {
 } from "./sheet";
 import { SetsMenu } from "./SetsMenu";
 import { SignalsDialog } from "./SignalsDialog";
-import { Timing } from "./Timing";
+import { Timing, type Take } from "./Timing";
 import { Truth } from "./Truth";
 import { texts, troubleOf } from "./words";
 
@@ -236,7 +236,7 @@ export function BoardPage({
     setSaid(first ?? null);
   }
   const svg = useRef<SVGSVGElement>(null);
-  const waves = useRef<SVGSVGElement>(null);
+  const waves = useRef<Take>(null);
   const standard = useAfdk();
   const parts = useParts(project, board, tool?.as === "part" ? [tool.key] : []);
 
@@ -652,9 +652,9 @@ export function BoardPage({
   }, [heard, active]);
 
   // AFDK -------------------------------------------------------------------
-  const picture = usePicture(svg, title, say);
+  const picture = usePicture(() => svg.current, title, say);
   const diagram = usePicture(
-    waves,
+    () => waves.current?.() ?? null,
     `${title}, ${t(texts.diagram).toLowerCase()}`,
     say,
   );
@@ -760,7 +760,10 @@ export function BoardPage({
                 </Item>
                 {views.diagram && signals.length > 0 && (
                   <>
-                    <Item onClick={() => void diagram.copy()}>
+                    <Item
+                      hint={t(texts.copyDiagramFor)}
+                      onClick={() => void diagram.copy()}
+                    >
                       {t(texts.copyDiagram)}
                     </Item>
                     <Item onClick={() => void diagram.save("png")}>
@@ -1028,7 +1031,7 @@ export function BoardPage({
                 style={only ? undefined : pulled(views.low)}
               >
                 <Timing
-                  svg={waves}
+                  picture={waves}
                   signals={signals}
                   presses={board.presses}
                   time={time}
