@@ -1,0 +1,242 @@
+//! Circuits that belong together.
+use crate::{Circuit, HERE, Leg, MOST_LEGS, new_id};
+use compguru_board::{
+    doc::{Board, Body, Own},
+    own,
+};
+use compguru_net::{Diagnostic, Result, fail};
+use std::{
+    cell::Cell,
+    collections::{BTreeMap, BTreeSet},
+};
+
+/// Circuits inside of circuits.
+const DEPTH: usize = 8;
+/// Elements, lines and names of a drawing with all that is inside of it. A file
+/// of a few lines can ask for more than any memory holds.
+const UNFOLDED: usize = 2_000_000;
+
+/// How much deeper and how much larger it may still get.
+#[derive(Clone, Copy)]
+struct Room<'a> {
+    depth: usize,
+    left: &'a Cell<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Project {
+    pub name: String,
+    /// The circuit that opens first.
+    pub main: String,
+    /// In the order of the list, each with its ID.
+    pub circuits: Vec<(String, Circuit)>,
+}
+
+impl<'a> Room<'a> {
+    fn new(left: &'a Cell<usize>) -> Self {
+        Self { depth: DEPTH, left }
+    }
+
+    fn with(self, board: &Board) -> Result<Self> {
+        let size = 1 + board.elements.len() + board.wires.len() + board.names.len();
+        let Some(left) = self.left.get().checked_sub(size) else {
+            return fail("board_size", "library");
+        };
+        let Some(depth) = self.depth.checked_sub(1) else {
+            return fail("board_depth", "library");
+        };
+        self.left.set(left);
+        Ok(Self { depth, ..self })
+    }
+}
+
+/// The circuits whose elements a drawing has.
+fn used(board: &Board) -> BTreeSet<&str> {
+    let parts = board.elements.iter();
+    parts.filter_map(|e| e.part.strip_prefix(HERE)).collect()
+}
+
+impl Project {
+    /// With one empty circuit.
+    pub fn new(name: &str, circuit: &str) -> Self {
+        let id = new_id();
+        Self {
+            name: name.into(),
+            main: id.clone(),
+            circuits: vec![(id, Circuit::new(circuit))],
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Result<&Circuit> {
+        let found = self.circuits.iter().find(|c| c.0 == id);
+        found
+            .map(|c| &c.1)
+            .ok_or_else(|| Diagnostic::new("circuit_missing", id))
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Result<&mut Circuit> {
+        let found = self.circuits.iter_mut().find(|c| c.0 == id);
+        found
+            .map(|c| &mut c.1)
+            .ok_or_else(|| Diagnostic::new("circuit_missing", id))
+    }
+
+    pub fn add(&mut self, circuit: Circuit) -> String {
+        let id = loop {
+            let id = new_id();
+            if self.get(&id).is_err() {
+                break id;
+            }
+        };
+        self.circuits.push((id.clone(), circuit));
+        id
+    }
+
+    /// The circuits that have this one as an element.
+    pub fn users(&self, id: &str) -> Vec<&str> {
+        let has = |c: &&(String, Circuit)| used(&c.1.board).contains(id);
+        self.circuits
+            .iter()
+            .filter(has)
+            .map(|c| c.0.as_str())
+            .collect()
+    }
+
+    /// The names of the circuits on the way from one to another that it has
+    /// inside, however deep, both of them included.
+    pub fn way(&self, from: &str, to: &str) -> Option<Vec<String>> {
+        let mut seen = BTreeSet::new();
+        let mut ways = vec![vec![from.to_owned()]];
+        while let Some(way) = ways.pop() {
+            let last = way.last()?.clone();
+            let names = || {
+                way.iter()
+                    .filter_map(|id| Some(self.get(id).ok()?.name.clone()))
+            };
+            if last == to {
+                return Some(names().collect());
+            }
+            if !seen.insert(last.clone()) {
+                continue;
+            }
+            if let Ok(circuit) = self.get(&last) {
+                ways.extend(used(&circuit.board).into_iter().map(|next| {
+                    let mut way = way.clone();
+                    way.push(next.into());
+                    way
+                }));
+            }
+        }
+        None
+    }
+
+    /// A drawing may not have an element that has the drawing itself inside.
+    pub fn allowed(&self, id: &str, board: &Board) -> Result<()> {
+        for next in used(board) {
+            if let Some(mut way) = self.way(next, id) {
+                way.insert(0, self.get(id)?.name.clone());
+                return fail("project_circle", way.join(" → "));
+            }
+        }
+        Ok(())
+    }
+
+    /// Nobody can save a project whose circuits hold one another.
+    pub(crate) fn check(&self) -> Result<()> {
+        for (id, circuit) in &self.circuits {
+            self.allowed(id, &circuit.board)?;
+        }
+        if self.get(&self.main).is_err() {
+            return fail("project_damaged", "main");
+        }
+        Ok(())
+    }
+
+    /// The circuit gets legs when it is used for the first time: its inputs and
+    /// the outputs that lead nowhere else.
+    pub fn give_legs(&mut self, id: &str) -> Result<()> {
+        if !self.get(id)?.legs.is_empty() {
+            return Ok(());
+        }
+        let board = self.filled(&self.get(id)?.board)?;
+        let mut legs = own::signals(&board);
+        legs.retain(|s| s.leg);
+        legs.sort_by_key(|s| !s.input);
+        let legs = legs.into_iter().take(MOST_LEGS).map(|s| Leg {
+            id: new_id(),
+            name: s.name,
+        });
+        self.get_mut(id)?.legs = legs.collect();
+        Ok(())
+    }
+
+    /// A circuit as an element, as it looks now.
+    pub fn element(&self, id: &str) -> Result<Own> {
+        self.inside(id, Room::new(&Cell::new(UNFOLDED)))
+    }
+
+    fn inside(&self, id: &str, room: Room) -> Result<Own> {
+        let circuit = self.get(id)?;
+        let names: Vec<String> = circuit.legs.iter().map(|l| l.name.clone()).collect();
+        let board = self.fill(&circuit.board, room)?;
+        let mut own = own::element(&board, &format!("{HERE}{id}"), &circuit.name, &names);
+        let shown = own.shape.left.iter().chain(&own.shape.right);
+        // A name that no signal has any more is not a leg.
+        let ids = shown.filter_map(|l| circuit.legs.iter().find(|c| c.name == l.label));
+        own.legs = ids.map(|l| l.id.clone()).collect();
+        Ok(own)
+    }
+
+    /// The drawing with everything that its elements have inside.
+    pub fn filled(&self, board: &Board) -> Result<Board> {
+        self.fill(board, Room::new(&Cell::new(UNFOLDED)))
+    }
+
+    fn fill(&self, board: &Board, room: Room) -> Result<Board> {
+        let room = room.with(board)?;
+        let mut board = board.clone();
+        for look in &mut board.library {
+            let Some(id) = look.key.strip_prefix(HERE) else {
+                continue;
+            };
+            // Without its circuit it stays unknown, and the run says so.
+            if self.get(id).is_err() {
+                continue;
+            }
+            let now = self.inside(id, room)?;
+            let names = self.names(id)?;
+            let shape = &mut look.shape;
+            for (leg, id) in shape
+                .left
+                .iter_mut()
+                .chain(&mut shape.right)
+                .zip(&look.legs)
+            {
+                leg.label = names
+                    .get(id.as_str())
+                    .map_or(String::new(), |n| (*n).into());
+            }
+            look.name.clone_from(&now.name);
+            look.shape.title.clone_from(&now.shape.title);
+            look.body = now.body;
+        }
+        Ok(board)
+    }
+
+    fn names(&self, id: &str) -> Result<BTreeMap<&str, &str>> {
+        let legs = self.get(id)?.legs.iter();
+        Ok(legs.map(|l| (l.id.as_str(), l.name.as_str())).collect())
+    }
+
+    /// The drawing as a person sees it: names of legs as they are now, and
+    /// nothing of what is inside.
+    pub fn shown(&self, id: &str) -> Result<Board> {
+        let mut board = self.filled(&self.get(id)?.board)?;
+        for own in &mut board.library {
+            if own.key.starts_with(HERE) {
+                own.body = Body::Shape;
+            }
+        }
+        Ok(board)
+    }
+}

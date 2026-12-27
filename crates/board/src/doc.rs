@@ -51,6 +51,9 @@ fn none<T: Default + PartialEq>(value: &T) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Item {
+    /// Tells it from the others while they come and go.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     /// `nand3`, `register8`, `or12`, or the key of an element in `library`.
     pub part: String,
     /// The left top corner of the frame.
@@ -119,6 +122,10 @@ pub struct Own {
     pub edition: u32,
     pub shape: Shape,
     pub body: Body,
+    /// What the legs are called for ever, down the left side and then the
+    /// right one. Their names may change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub legs: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
