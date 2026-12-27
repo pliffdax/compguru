@@ -55,6 +55,9 @@ pub fn build(app: &AppHandle, language: &str) -> tauri::Result<()> {
         menu.append(submenu)?;
     }
     app.set_menu(menu)?;
+    // The system then lists the open windows in it.
+    #[cfg(target_os = "macos")]
+    window.set_as_windows_menu_for_nsapp()?;
     Ok(())
 }
 
