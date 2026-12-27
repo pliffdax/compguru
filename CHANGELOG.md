@@ -8,5 +8,5 @@
 - AFDK's projects and libraries open; circuits can be saved for it.
 - The timing diagram and the truth table in windows of their own.
 - Unsaved work comes back after the program has ended by itself.
-- Long runs, with a stop. Pulses that come only from the delays can be left out of the diagram.
+- Long runs, with a stop.
 - Ukrainian and English, a light and a dark theme.

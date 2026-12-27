@@ -946,12 +946,6 @@ test("time goes on, and the diagram shows the wrong pulse", async ({
   await expect(moment(page)).toHaveValue("14");
   const path = page.locator('.timing [data-row="f"] .signal');
   await expect(path).toHaveAttribute("d", /H.*H.*H/);
-  // Who does not want to see it takes it away. The drawing works as before.
-  const pulses = page.getByRole("checkbox", { name: "Короткочасні сигнали" });
-  await pulses.click();
-  await expect(path).toHaveAttribute("d", /^M[^V]*H[^HV]*$/);
-  await pulses.click();
-  await expect(path).toHaveAttribute("d", /H.*H.*H/);
 
   // The scale moves the time back, and the drawing shows that moment.
   const box = await page.locator(".timing svg").boundingBox();

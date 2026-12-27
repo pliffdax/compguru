@@ -72,7 +72,7 @@ function Window({
   const { t } = useSpeech();
   const [shown, setShown] = useState(beginning);
   const [views, setViews] = useState<Views>(() =>
-    kept("views", { diagram: true, table: false, pulses: true }),
+    kept("views", { diagram: true, table: false }),
   );
   const [overview, setOverview] = useState<Overview | null>(null);
   const [said, setSaid] = useState<Words | string | undefined>(() => {

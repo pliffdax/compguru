@@ -1064,16 +1064,6 @@ svg text.edge {
     margin-inline-start: auto;
   }
 }
-.below-tools label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-inline: 8px;
-  cursor: pointer;
-}
-.below-tools input {
-  margin: 0;
-}
 .below-body {
   position: relative;
   max-block-size: min(30dvh, 280px);

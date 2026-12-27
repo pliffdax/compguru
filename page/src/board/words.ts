@@ -116,11 +116,6 @@ export const texts = {
     "0 does not check the load.",
     "0\u00a0– навантаження не перевіряється.",
   ],
-  pulses: ["Short pulses", "Короткочасні сигнали"],
-  pulsesHint: [
-    "Show the false signals that last only while the elements answer to a change, each with its own delay. The circuit works the same either way.",
-    "Показувати помилкові сигнали, що виникають лише під час перехідного процесу, бо елементи відповідають із затримкою. На роботу схеми це не впливає.",
-  ],
   clear: ["Clear", "Очистити"],
   signals: ["Signals…", "Сигнали…"],
   onDiagram: ["Signals on the diagram", "Сигнали на діаграмі"],

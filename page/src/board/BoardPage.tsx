@@ -80,8 +80,6 @@ export type Panel = "diagram" | "table";
 export interface Views {
   diagram: boolean;
   table: boolean;
-  /** Pulses that come only from the delays are drawn as well. */
-  pulses: boolean;
 }
 
 export function BoardPage({
@@ -213,16 +211,9 @@ export function BoardPage({
   const known = useLatest(whole, ask);
   const run = shown?.is ?? null;
   const later = whole && known ? known.is : run;
-  const all = useMemo(
+  const signals = useMemo(
     () => pick(later?.signals ?? [], board.diagram),
     [later, board.diagram],
-  );
-  const signals = useMemo(
-    () =>
-      views.pulses
-        ? all
-        : all.map((s) => ({ ...s, changes: s.settled ?? s.changes })),
-    [all, views.pulses],
   );
   const asked = useMemo(
     () => (views.table ? { ...board, presses: [], time: 0 } : null),
@@ -796,16 +787,6 @@ export function BoardPage({
             </div>
             {views.diagram && (
               <div className="below-tools">
-                {all.some((s) => s.settled) && (
-                  <label title={t(texts.pulsesHint)}>
-                    <input
-                      type="checkbox"
-                      checked={views.pulses}
-                      onChange={() => show("pulses")}
-                    />
-                    {t(texts.pulses)}
-                  </label>
-                )}
                 <button type="button" onClick={() => setAsking("diagram")}>
                   {t(texts.signals)}
                 </button>

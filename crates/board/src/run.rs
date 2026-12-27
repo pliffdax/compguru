@@ -28,10 +28,6 @@ pub struct Signal {
     pub value: char,
     /// The value at the start, and then every change.
     pub changes: Vec<(f64, char)>,
-    /// The same without pulses that come only from the delays, if there are
-    /// any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub settled: Option<Vec<(f64, char)>>,
 }
 
 /// What a person has to know about a circuit. `code` says what it is.
@@ -296,7 +292,6 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
         input: !sim.driven(line),
         value: letter(sim.state(line)),
         changes: seen(sim.history(line)),
-        settled: sim.settled(line).map(seen),
     };
     let legs = |legs: &Vec<Option<usize>>| {
         let leg = |l: &Option<usize>| l.map_or(' ', |l| letter(sim.state(l)));

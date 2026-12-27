@@ -1,13 +1,14 @@
-//! Pulses that come only from the delays of the elements.
+//! False pulses that come only from the delays, and the way to be rid of them.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
-    run::{self, Signal},
+    run,
 };
 
-/// `s = (a ⊕ b) ⊕ c`, where c has a shorter way than a and b.
-fn parity() -> Board {
-    let gate = |at| Item {
-        part: "xor2".into(),
+/// `s = (a ⊕ b) ⊕ c`, where c has a shorter way than a and b. Then s and the
+/// same s after an element that does not invert go together into `last`.
+fn filtered(last: &str, rest: bool) -> Board {
+    let gate = |part: &str, at| Item {
+        part: part.into(),
         at,
         ..Default::default()
     };
@@ -16,8 +17,18 @@ fn parity() -> Board {
         at,
         ..Default::default()
     };
+    let press = |at: f64, signal: &str, value| Press {
+        at,
+        signal: signal.into(),
+        value,
+    };
     Board {
-        elements: vec![gate([0, 0]), gate([20, 0])],
+        elements: vec![
+            gate("xor2", [0, 0]),
+            gate("xor2", [20, 0]),
+            gate("and2", [40, 0]),
+            gate(last, [60, 0]),
+        ],
         names: vec![
             name("a", [-1, 1]),
             name("b", [-1, 2]),
@@ -25,67 +36,45 @@ fn parity() -> Board {
             name("ab", [19, 1]),
             name("c", [19, 2]),
             name("s", [26, 1]),
+            name("s", [39, 1]),
+            name("s", [39, 2]),
+            name("late", [46, 1]),
+            name("s", [59, 1]),
+            name("late", [59, 2]),
+            name("clean", [66, 1]),
         ],
+        presses: vec![
+            press(0.0, "a", false),
+            press(0.0, "b", false),
+            press(0.0, "c", rest),
+            // Both at once: s should stay as it is.
+            press(10.0, "b", true),
+            press(10.0, "c", !rest),
+            press(20.0, "c", rest),
+        ],
+        time: 30.0,
         ..Default::default()
     }
 }
 
-fn press(at: f64, signal: &str, value: bool) -> Press {
-    Press {
-        at,
-        signal: signal.into(),
-        value,
-    }
-}
-
-fn signal(board: &Board, name: &str) -> Signal {
+fn changes(board: &Board, name: &str) -> Vec<(f64, char)> {
     let run = run::run(board, &|| false).unwrap();
-    run.signals.into_iter().find(|s| s.name == name).unwrap()
+    let signal = run.signals.into_iter().find(|s| s.name == name);
+    signal.unwrap().changes
 }
 
 #[test]
-fn a_pulse_between_two_rests_is_told_from_a_change() {
-    let mut board = parity();
-    board.presses = vec![
-        press(0.0, "a", false),
-        press(0.0, "b", false),
-        // Both at once: s should stay 1.
-        press(10.0, "b", true),
-        press(10.0, "c", false),
-        press(20.0, "c", true),
-    ];
-    board.time = 30.0;
-    let s = signal(&board, "s");
-    assert_eq!(
-        s.changes,
-        [(0.0, '1'), (11.0, '0'), (12.0, '1'), (21.0, '0')]
-    );
-    assert_eq!(s.settled.unwrap(), [(0.0, '1'), (21.0, '0')]);
-    // What a person or one element does has no such pulses.
-    assert!(signal(&board, "c").settled.is_none());
-    assert!(signal(&board, "ab").settled.is_none());
+fn a_delay_and_an_and_take_away_a_false_one() {
+    let board = filtered("and2", false);
+    let s = [(0.0, '0'), (11.0, '1'), (12.0, '0'), (21.0, '1')];
+    assert_eq!(changes(&board, "s"), s);
+    assert_eq!(changes(&board, "clean"), [(0.0, '0'), (23.0, '1')]);
 }
 
 #[test]
-fn a_pulse_that_has_not_ended_is_shown() {
-    let mut board = parity();
-    board.presses = vec![
-        press(0.0, "a", false),
-        press(0.0, "b", false),
-        press(10.0, "b", true),
-        press(10.0, "c", false),
-    ];
-    board.time = 11.0;
-    let s = signal(&board, "s");
-    assert_eq!((s.value, s.settled), ('0', None));
-}
-
-#[test]
-fn a_circuit_that_never_rests_keeps_all_its_changes() {
-    let mut board = parity();
-    // The first gate reads itself: with b = 1 it swings.
-    board.names[0].name = "ab".into();
-    board.time = 50.0;
-    let s = signal(&board, "s");
-    assert!(s.changes.len() > 40 && s.settled.is_none(), "{s:?}");
+fn a_delay_and_an_or_take_away_a_false_zero() {
+    let board = filtered("or2", true);
+    let s = [(0.0, '1'), (11.0, '0'), (12.0, '1'), (21.0, '0')];
+    assert_eq!(changes(&board, "s"), s);
+    assert_eq!(changes(&board, "clean"), [(0.0, '1'), (23.0, '0')]);
 }

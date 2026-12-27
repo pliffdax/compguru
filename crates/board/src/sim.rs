@@ -198,14 +198,9 @@ pub struct Sim {
     /// The line that a line of the sheet is a part of.
     roots: Vec<(usize, bool)>,
     drivers: Vec<Driver>,
-    /// Which of the drivers are generators.
-    given: Vec<bool>,
     queue: BinaryHeap<Reverse<Event>>,
-    /// Events that are not of generators, and which of them are a person's.
+    /// Events that are not of generators.
     waiting: usize,
-    pressed: usize,
-    /// When all elements had answered to what had changed.
-    rests: Vec<f64>,
     order: u64,
     pub time: f64,
     pub events: usize,
@@ -559,22 +554,13 @@ impl Sim {
         for &(root, _) in &roots[..lines] {
             all[root].watched = true;
         }
-        let mut given = vec![false; drivers.len()];
-        for leaf in &leaves {
-            if let (Kind::Generator(waves), Some(first)) = (&leaf.kind, leaf.ports[0].drives) {
-                given[first..first + waves.len()].fill(true);
-            }
-        }
         let mut sim = Self {
             leaves,
             lines: all,
             roots,
             drivers,
-            given,
             queue: BinaryHeap::new(),
             waiting: 0,
-            pressed: 0,
-            rests: vec![],
             order: 0,
             time: 0.0,
             events: 0,
@@ -646,7 +632,6 @@ impl Sim {
         self.moment = (0.0, 0);
         self.asked = 0;
         self.changes = 0;
-        self.rests = vec![0.0];
         for line in &mut self.lines {
             let on = line.drivers.iter().filter(|&&d| self.drivers[d].on);
             line.clash = (on.count() > 1).then_some(0.0);
@@ -684,7 +669,6 @@ impl Sim {
     pub fn press(&mut self, line: usize, value: bool, time: f64) {
         let (root, opposite) = self.roots[line];
         self.waiting += 1;
-        self.pressed += 1;
         self.push(Event {
             time: time.max(self.time),
             order: 0,
@@ -732,37 +716,6 @@ impl Sim {
             }
         }
         all
-    }
-
-    /// The same without the pulses that come while the elements still answer to
-    /// one another: from one rest to the next a line changes once or not at
-    /// all. Nothing if there are none, or if a person or a generator alone
-    /// gives the line its value.
-    pub fn settled(&self, line: usize) -> Option<Vec<(f64, State)>> {
-        let mut drivers = self.lines[self.roots[line].0].drivers.iter();
-        if drivers.all(|&d| self.given[d]) {
-            return None;
-        }
-        let all = self.history(line);
-        let mut kept = vec![*all.first()?];
-        let mut rests = self.rests.iter().peekable();
-        let mut changes = all[1..].iter().peekable();
-        while let Some(&&(time, state)) = changes.peek() {
-            while rests.next_if(|&&rest| rest < time).is_some() {}
-            let before = kept.last()?.1;
-            let mut last = (time, state);
-            changes.next();
-            // Without a rest after it the circuit is still at work.
-            if let Some(&&rest) = rests.peek() {
-                while let Some(&next) = changes.next_if(|c| c.0 <= rest) {
-                    last = next;
-                }
-            }
-            if last.1 != before {
-                kept.push(last);
-            }
-        }
-        (kept.len() < all.len()).then_some(kept)
     }
 
     /// The words that a memory on the sheet holds now.
@@ -833,7 +786,6 @@ impl Sim {
             self.events += 1;
             if e.leaf == usize::MAX {
                 self.waiting -= 1;
-                self.pressed -= 1;
                 let line = &mut self.lines[e.slot];
                 if line.drivers.is_empty() && line.value != (e.value != 0) {
                     line.value = e.value != 0;
@@ -857,9 +809,6 @@ impl Sim {
         leaves.dedup();
         for i in leaves {
             self.react(i);
-        }
-        if self.waiting == self.pressed {
-            self.rests.push(self.time);
         }
     }
 

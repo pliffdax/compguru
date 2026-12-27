@@ -9,8 +9,6 @@ export interface Signal {
   value: string;
   /** The value at the start, and then every change. */
   changes: [time: number, value: string][];
-  /** The same without pulses that come only from the delays, if there are any. */
-  settled?: [time: number, value: string][];
 }
 export interface Trouble {
   code: string;
