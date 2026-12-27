@@ -370,3 +370,62 @@ test("without delays there is no false signal", async ({ page }) => {
   await page.getByRole("button", { name: "без затримок" }).click();
   await expect(dialog.getByLabel("Без затримок")).toBeChecked();
 });
+
+test("a circuit is found again as the person has left it", async ({ page }) => {
+  await opened(page, example);
+  const view = page.locator(".sheet [data-view]");
+  const now = () => view.getAttribute("transform");
+  const first = page.locator(".circuits li").first().getByRole("button").first(); // prettier-ignore
+  const away = async () => {
+    await page.locator(".circuits li").last().getByRole("button").first().click(); // prettier-ignore
+    await expect(page.locator(".sheet .part")).toHaveCount(0);
+    await first.click();
+    await expect(page.locator(".sheet .part")).toHaveCount(4);
+    await still(page);
+  };
+  const whole = await now();
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  await expect(page.locator(".sheet .part")).toHaveCount(0);
+  await first.click();
+  await expect(page.locator(".sheet .part")).toHaveCount(4);
+  await still(page);
+  // Enlarged with a button, and moved with the wheel.
+  await page.getByRole("button", { name: "Збільшити" }).click();
+  await page.locator(".sheet svg.drawn").hover();
+  await page.mouse.wheel(40, 60);
+  await expect.poll(now).not.toBe(whole);
+  await still(page);
+  const own = await now();
+  await away();
+  expect(await now()).toBe(own);
+  // The whole drawing is asked for, and so it opens as a whole.
+  await page.getByRole("button", { name: "Показати все" }).click();
+  await still(page);
+  expect(await now()).toBe(whole);
+  await away();
+  expect(await now()).toBe(whole);
+});
+
+test("either half closes, and the other gets the window", async ({ page }) => {
+  await opened(page, example);
+  const shut = page.getByRole("button", { name: "Закрити цю половину" });
+  await expect(shut).toHaveCount(0);
+  await page.getByRole("button", { name: "Нова схема", exact: true }).click();
+  await expect(page.locator(".tabs > span")).toHaveCount(2);
+  for (const gone of [0, 1]) {
+    await menu(page, 0, "Відкрити поруч");
+    await expect(half(page, 1).locator(".sheet")).toBeVisible();
+    const stays = await half(page, 1 - gone)
+      .locator("[aria-current]")
+      .innerText();
+    await half(page, gone).getByRole("button", { name: "Закрити цю половину" }).click(); // prettier-ignore
+    await expect(page.locator(".half")).toHaveCount(1);
+    await expect(page.locator(".tabs [aria-current]")).toHaveText(stays);
+    await expect(shut).toHaveCount(0);
+    // Nothing but the view has gone.
+    await expect(page.locator(".circuits li")).toHaveCount(2);
+    const other = page.locator(".circuits li").filter({ hasNotText: stays });
+    await other.getByRole("button").first().click();
+    await expect(page.locator(".tabs > span")).toHaveCount(2);
+  }
+});

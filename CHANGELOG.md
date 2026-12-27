@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased: 0.0.3
+
+- A circuit that you moved or enlarged is found so when you come back to it.
+- Each of two circuits side by side has a cross that gives the window to the other one.
+
 ## 0.0.2 (28 December 2026)
 
 - The contents of a memory are a table: the address, the number, and the bits under the names of

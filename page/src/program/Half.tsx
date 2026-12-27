@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { api, BoardPage, Item, lowered, useSpeech, type Board, type Panel, type Press, type Views, type Words } from "../board"; // prettier-ignore
+import { api, BoardPage, Icon, Item, lowered, useSpeech, type Board, type Panel, type Press, type Views, type Words } from "../board"; // prettier-ignore
 import { core, type InputSet, type Overview } from "./core";
 import { LegsDialog, NameDialog, type Signal } from "./Dialog";
 import { useCircuit } from "./useCircuit";
@@ -39,6 +39,7 @@ export function Half({
   views,
   onViews,
   onFocus,
+  onShut,
   ways,
 }: {
   overview: Overview;
@@ -53,6 +54,8 @@ export function Half({
   views: Views;
   onViews: (views: Views) => void;
   onFocus: () => void;
+  /** The other half gets the whole window. */
+  onShut?: () => void;
   ways: Ways;
 }) {
   const { t } = useSpeech();
@@ -101,6 +104,17 @@ export function Half({
           </button>
         )}
         <div ref={setBar} className="bar" />
+        {onShut && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={t(texts.closeHalf)}
+            title={t(texts.closeHalf)}
+            onClick={onShut}
+          >
+            <Icon is="close" />
+          </button>
+        )}
       </nav>
       {open && named.some((c) => c.id === open) ? (
         <Shown
@@ -177,6 +191,7 @@ export function Shown({
     <>
       <BoardPage
         project={project}
+        circuit={circuit}
         drawing={board}
         fresh={view.fresh}
         name={lowered(name)}
