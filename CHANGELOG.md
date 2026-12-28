@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased: 0.0.6
+
+- An automaton out of a library of AFDK works. Before, it was read and stood still.
+
 ## 0.0.5 (28 December 2026)
 
 - Files for Windows and Linux under the new name; 0.0.4 had only macOS. Nothing else changed.
