@@ -11,6 +11,7 @@ import {
   legsOf,
   plus,
   same,
+  sameLegs,
   through,
   to,
   type Board,
@@ -462,9 +463,9 @@ export function replace(
   if (!old || !now) return next;
   const [was, is] = [ends(old.shape, board.elements[i].at), ends(now.shape, item.at)]; // prettier-ignore
   const moved = new Map<string, Point>();
+  const places = sameLegs(old.shape, now.shape);
   was.forEach((p, k) => {
-    const [a, b] = [old.shape.left.length, now.shape.left.length];
-    const to = k < a ? (k < b ? is[k] : undefined) : is[b + k - a];
+    const to = is.at(places[k] ?? is.length);
     if (to && !same(to, p)) moved.set(id(p), to);
   });
   return follow(board, next, parts, moved);

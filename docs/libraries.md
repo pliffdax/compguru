@@ -13,8 +13,8 @@ inputs can be tried there; the drawing is changed in the library itself.
 
 A library goes with the sign beside its name, unless a circuit uses it.
 
-**An `.AFL` of AFDK** is chosen in the same place. Its elements go into the circuit that is open, and
-only there.
+**An `.AFL` of AFDK** is chosen in the same place. Its elements are kept in the circuit that is open, and
+all circuits of the project can take them.
 
 ## Update one
 
@@ -51,5 +51,4 @@ bring two versions of a third, and both work.
 
 ## Later
 
-- The elements of an `.AFL` for all circuits of the project.
 - Elements with a behaviour of their own, as WebAssembly without files or network.

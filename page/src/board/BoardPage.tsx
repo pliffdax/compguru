@@ -66,6 +66,7 @@ import {
   type Own,
   type Point,
   type Press,
+  type Brought,
   type Shelf,
 } from "./sheet";
 import { SetsMenu } from "./SetsMenu";
@@ -139,6 +140,8 @@ export function BoardPage({
   onStep,
   onCircuit,
   onDropLibrary,
+  afdk = [],
+  onAfdk,
   brought,
   onBrought,
   onInside,
@@ -182,6 +185,9 @@ export function BoardPage({
   /** Another circuit as an element, by its ID or by the key in a library. */
   onCircuit: (circuit: string) => Promise<Own>;
   onDropLibrary: (library: Shelf) => void;
+  /** Elements out of AFDK's libraries that some circuit of the project has. */
+  afdk?: Brought[];
+  onAfdk: (key: string) => Promise<Own[]>;
   /** Elements out of a library of AFDK for this circuit. */
   brought?: Own[];
   /** They are there, and no other circuit gets them. */
@@ -507,10 +513,10 @@ export function BoardPage({
   /** How many elements the keyboard has asked for. */
   const wanted = useRef(0);
   /** Without a mouse an element comes to a free place in sight. */
-  const bring = async (key: string, own?: Own) => {
+  const bring = async (key: string, more: Own[] = []) => {
     const turn = ++wanted.current;
-    const part = own
-      ? { shape: own.shape, setting: {} }
+    const part = more.length
+      ? { shape: more[0].shape, setting: {} }
       : (newest.current.parts.get(key) ?? (await partOf(key)));
     const box = svg.current?.getBoundingClientRect();
     const view = svg.current
@@ -534,8 +540,8 @@ export function BoardPage({
     const near = cellAt((box.x + right) / 2, (box.y + low) / 2);
     const at = roomFor(now.board, all, size, near, seen);
     const { library } = now.board;
-    const there = !own || library.some((o) => o.key === own.key);
-    const board = there ? now.board : { ...now.board, library: [...library, own] }; // prettier-ignore
+    const own = more.filter((m) => library.every((o) => o.key !== m.key));
+    const board = own.length ? { ...now.board, library: [...library, ...own] } : now.board; // prettier-ignore
     const next = add(board, all, key, at);
     // Its shape may come after that of an element asked for later.
     now.change(next.board, turn === wanted.current ? next.chosen : undefined);
@@ -575,16 +581,19 @@ export function BoardPage({
       setTool(null);
       return;
     }
-    onCircuit(id).then((own) => {
-      setTaken((all) => [...all.filter((o) => o.key !== own.key), own]);
-      if (!byKeys) hold({ as: "part", key: own.key });
-      else {
-        setKeyed(true);
-        toSheet();
-        setTool(null);
-        bring(own.key, own).catch(fail);
-      }
-    }, fail);
+    onCircuit(id).then((own) => come([own], byKeys), fail);
+  };
+  /** The first of them goes to the hand. The others are inside of it. */
+  const come = (all: Own[], byKeys: boolean) => {
+    const keys = new Set(all.map((o) => o.key));
+    setTaken((before) => [...before.filter((o) => !keys.has(o.key)), ...all]);
+    if (!byKeys) hold({ as: "part", key: all[0].key });
+    else {
+      setKeyed(true);
+      toSheet();
+      setTool(null);
+      bring(all[0].key, all).catch(fail);
+    }
   };
   const wish = useNow((id: string, byKeys: boolean) => {
     circuit(id, byKeys);
@@ -845,6 +854,10 @@ export function BoardPage({
               tool={tool}
               onTool={hold}
               onCircuit={circuit}
+              afdk={afdk}
+              onAfdk={(key, byKeys) =>
+                onAfdk(key).then((all) => come(all, byKeys), fail)
+              }
               onDrop={onDropLibrary}
             />
           ),
@@ -983,7 +996,7 @@ export function BoardPage({
                 <Icon is={goes ? "pause" : "play"} />
                 {t(goes ? texts.pause : texts.play)}
               </button>
-              {[1, 10].map((n) => (
+              {[1, 10, 100].map((n) => (
                 <button
                   key={n}
                   type="button"

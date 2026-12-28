@@ -211,6 +211,65 @@ fn register(n: usize, shifts: bool) -> Shape {
     shape("RG", [width, height, 2, column], lines, &left, &side("Q"))
 }
 
+/// The control legs that a register may have: a shift to the left and to the
+/// right, a count up and down, a reset (zeros) and a set.
+const CONTROLS: &str = "lrudzs";
+
+/// A register with any of `CONTROLS`, laid out as the usual ones are.
+fn controlled(n: usize, legs: &str) -> Shape {
+    let has = |c: char| legs.contains(c);
+    let side = |name, from| match n {
+        ..=4 => bits(name, n, 1, from),
+        _ => up(name, n, from),
+    };
+    let row = |on: bool, text: &str, y: &mut usize| match on {
+        true => {
+            *y += 1;
+            format!("{} ", text.replacen('#', &(*y - 1).to_string(), 1))
+        }
+        false => String::new(),
+    };
+    let mut y = 1;
+    let mut left = row(has('z'), "R@#o", &mut y) + &row(has('s'), "S@#o", &mut y);
+    let mut p = 1;
+    let mut right = row(has('u'), "P+@#o", &mut p) + &row(has('d'), "P-@#o", &mut p);
+    // A line goes under what is above the digits, on the side that has it.
+    let top = y.max(p);
+    let above = |on: bool| on.then_some(top);
+    let (over, over_right) = (above(y > 1), above(p > 1));
+    y = if top > 1 { top + 1 } else { 1 };
+    if has('r') {
+        left += &row(true, "DR@#", &mut y);
+        y += 1;
+    }
+    left += &side("D", y);
+    right += &side("Q", y);
+    y += n;
+    if has('l') {
+        y += 1;
+        left += &row(true, "DL@#", &mut y);
+    }
+    let under = y;
+    y += 1;
+    left += &row(true, "W@#/", &mut y);
+    for (c, text) in [('u', "+1@#/"), ('d', "-1@#/"), ('r', ">@#/"), ('l', "<@#/")] {
+        left += &row(has(c), text, &mut y);
+    }
+    let left_lines: Vec<usize> = over.into_iter().chain([under]).collect();
+    let right_lines: Vec<usize> = over_right.into_iter().collect();
+    let (width, column) = wide(n);
+    let size = [width, y, 2, column];
+    shape("RG", size, [&left_lines, &right_lines], &left, &right)
+}
+
+/// A gate whose output is off while its CS is 0.
+fn switched(name: &str, n: usize) -> Shape {
+    let mut shape = gate(name, n);
+    shape.left.extend(legs(&format!("CS@{}", n + 2)));
+    shape.size = [6, n as i32 + 3];
+    shape
+}
+
 fn adder(n: usize) -> Shape {
     let [a, b] = [bits("A", n, 1, 1), bits("B", n, 1, n + 2)];
     let left = format!("{a}{b}C@{}", 2 * n + 3);
@@ -230,9 +289,13 @@ fn lines(n: usize) -> Shape {
     shape("BF", size, [&[v - 1], &[]], &left, &side)
 }
 
-fn matrix(n: usize, m: usize) -> Shape {
-    let left = format!("{}CS@{}", bits("X", n - 1, 0, 1), n + 2);
-    let size = [8, (n + 3).max(m + 1), 2, 3];
+fn matrix(n: usize, m: usize, select: bool) -> Shape {
+    let (cs, more) = match select {
+        true => (format!("CS@{}", n + 2), 2),
+        false => (String::new(), 0),
+    };
+    let left = format!("{}{cs}", bits("X", n - 1, 0, 1));
+    let size = [8, (n + 1 + more).max(m + 1), 2, 3];
     shape("PLM", size, [&[], &[]], &left, &bits("Y", m - 1, 0, 1))
 }
 
@@ -346,8 +409,25 @@ fn sized(key: &str) -> Option<(Shape, Option<Model>)> {
     if let Some(size) = key.strip_prefix("pla")
         && size.contains('x')
     {
-        let (n, m) = pair(size)?;
-        return (n <= 32 && m <= 32).then(|| (matrix(n, m), None));
+        let always = size.strip_suffix("-always");
+        let (n, m) = pair(always.unwrap_or(size))?;
+        return (n <= 32 && m <= 32).then(|| (matrix(n, m, always.is_none()), None));
+    }
+    if let Some(size) = key.strip_prefix("rg") {
+        let (size, legs) = size.split_once('-').unwrap_or((size, ""));
+        let (_, n) = numbered(size).filter(|n| n.0.is_empty())?;
+        // Each combination has one key: the letters go in their order, and
+        // the usual ones have names of their own.
+        let known: String = CONTROLS.chars().filter(|&c| legs.contains(c)).collect();
+        let usual = matches!(legs, "zs" | "lrzs" | "udz");
+        let one = known == legs && !usual && legs.is_empty() != key.contains('-');
+        return ((2..=32).contains(&n) && one).then(|| (controlled(n, legs), None));
+    }
+    if let Some(gate) = key.strip_suffix("-cs") {
+        let (name, n) = numbered(gate)?;
+        let gates = ["and", "or", "nand", "nor", "parity"];
+        let fits = gates.contains(&name) && (2..=WIDEST).contains(&n);
+        return fits.then(|| (switched(name, n), None));
     }
     if let Some(size) = key.strip_prefix("and-or-") {
         let (width, count) = pair(size)?;
@@ -394,7 +474,7 @@ fn sized(key: &str) -> Option<(Shape, Option<Model>)> {
         "store" => (register(n, false), None),
         "adder" => (adder(n), None),
         "buffer" => (lines(n), Some(buffer(n, "!CS"))),
-        "pla" => (matrix(n, n), None),
+        "pla" => (matrix(n, n, true), None),
         "generator" => {
             let right: String = (1..=n).map(|i| format!("@{i} ")).collect();
             let size = [4, n + 1, 0, 3];

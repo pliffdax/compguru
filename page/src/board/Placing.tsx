@@ -1,5 +1,5 @@
 import { useSpeech } from "../lib/language";
-import { keyOf, known, titleOf, whole, type Family } from "./families";
+import { keyOf, known, titleOf, whole, type Family, type Known } from "./families"; // prettier-ignore
 import { Bar } from "./Inspector";
 import type { Own } from "./sheet";
 import { grown, Stepper } from "./Stepper";
@@ -9,9 +9,9 @@ import { texts } from "./words";
 const last = new Map<string, number[]>();
 export const usual = (f: Family) =>
   keyOf(f, last.get(f.id) ?? f.sizes.map((s) => s.start));
-const sized = (f: Family, sizes: number[]) => {
-  last.set(f.id, sizes);
-  return keyOf(f, sizes);
+const sized = ({ family, legs }: Known, sizes: number[]) => {
+  last.set(family.id, sizes);
+  return keyOf(family, sizes, legs);
 };
 /** The same element one size larger or smaller, for the keys + and −. */
 export function next(key: string, up: boolean): string {
@@ -19,7 +19,7 @@ export function next(key: string, up: boolean): string {
   const [size] = found?.family.sizes ?? [];
   if (!found || !size) return key;
   const [first, ...rest] = found.sizes;
-  return sized(found.family, [grown(size, first, up), ...rest]);
+  return sized(found, [grown(size, first, up), ...rest]);
 }
 
 /** The element in the hand of the person and how large it is. */
@@ -52,7 +52,7 @@ export function Placing({
             onChange={(n) =>
               onPart(
                 sized(
-                  found.family,
+                  found,
                   found.sizes.map((v, k) => (k === i ? n : v)),
                 ),
               )

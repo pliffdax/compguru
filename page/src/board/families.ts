@@ -12,6 +12,12 @@ export interface Size {
   /** What a button adds, if it is not 1. */
   step?: number;
 }
+/** A leg that an element of this kind may have or not. */
+export interface Extra {
+  /** What the drawing calls it. */
+  leg: string;
+  for: Words;
+}
 /** Elements of one kind and of any size. */
 export interface Family {
   id: string;
@@ -24,7 +30,29 @@ export interface Family {
   key: (...sizes: number[]) => string;
   sizes: Size[];
   search?: string;
+  extras?: Extra[];
 }
+
+const cs: Extra = {
+  leg: "CS",
+  for: ["Without a 1 here the output is off", "Без 1 тут вихід вимкнено"],
+};
+/** Their letters in a key are these, in this order. */
+const letters = "lrudzs";
+const controls: Extra[] = [
+  { leg: "<", for: ["Shift to the left", "Зсув вліво"] },
+  { leg: ">", for: ["Shift to the right", "Зсув вправо"] },
+  { leg: "+1", for: ["Count up", "Додати 1"] },
+  { leg: "-1", for: ["Count down", "Відняти 1"] },
+  { leg: "R", for: ["Reset to zeros", "Скинути в нулі"] },
+  { leg: "S", for: ["Set to ones", "Установити одиниці"] },
+];
+/** The legs of the registers that have a name of their own. */
+const usualLegs = [
+  ["store", "zs"],
+  ["register", "lrzs"],
+  ["counter", "udz"],
+] as const;
 
 const inputs = (start: number, max = 64): Size => ({
   name: ["inputs", "входів"],
@@ -61,12 +89,12 @@ export const groups: Group[] = [
     name: ["Gates", "Логічні"],
     search: "логічний елемент gate вентиль",
     families: [
-      { id: "and", name: ["AND", "І"], sign: "&", key: (n) => `and${n}`, sizes: [inputs(2)], search: "кон’юнктор логічне множення" },
-      { id: "or", name: ["OR", "АБО"], sign: "1", key: (n) => `or${n}`, sizes: [inputs(2)], search: "диз’юнктор логічне додавання" },
+      { id: "and", name: ["AND", "І"], sign: "&", key: (n) => `and${n}`, sizes: [inputs(2)], search: "кон’юнктор логічне множення", extras: [cs] },
+      { id: "or", name: ["OR", "АБО"], sign: "1", key: (n) => `or${n}`, sizes: [inputs(2)], search: "диз’юнктор логічне додавання", extras: [cs] },
       { id: "inverter", legs: [1, 1], name: ["NOT", "НЕ"], sign: "1", not: true, key: () => "inverter", sizes: [], search: "інвертор заперечення" },
-      { id: "nand", name: ["NAND", "І-НЕ"], sign: "&", not: true, key: (n) => `nand${n}`, sizes: [inputs(2)] },
-      { id: "nor", name: ["NOR", "АБО-НЕ"], sign: "1", not: true, key: (n) => `nor${n}`, sizes: [inputs(2)] },
-      { id: "parity", name: ["XOR", "Викл. АБО"], sign: "=1", key: (n) => (n === 2 ? "xor2" : `parity${n}`), sizes: [inputs(2)], search: "виключне exclusive or xor сума за модулем 2 нерівнозначність" },
+      { id: "nand", name: ["NAND", "І-НЕ"], sign: "&", not: true, key: (n) => `nand${n}`, sizes: [inputs(2)], extras: [cs] },
+      { id: "nor", name: ["NOR", "АБО-НЕ"], sign: "1", not: true, key: (n) => `nor${n}`, sizes: [inputs(2)], extras: [cs] },
+      { id: "parity", name: ["XOR", "Викл. АБО"], sign: "=1", key: (n) => (n === 2 ? "xor2" : `parity${n}`), sizes: [inputs(2)], search: "виключне exclusive or xor сума за модулем 2 нерівнозначність", extras: [cs] },
       { id: "xor", legs: [3, 2], name: ["Con\u00ADtrolled NOT", "Керо\u00ADваний НЕ"], sign: "=1", key: (n) => `xor${n}`, sizes: [digits(4, 32, 3)], search: "інвертор inverter обернений код" },
       { id: "and-or", legs: [4, 1], name: ["AND-OR", "І-АБО"], sign: "&1", key: (w, n) => `and-or-${w}x${n}`, sizes: [inputs(2, 8), { name: ["ANDs", "елементів І"], start: 2, min: 2, max: 16 }] },
       { id: "repeater", legs: [1, 1], name: ["Repeater", "Повто\u00ADрювач"], sign: "1", key: () => "repeater", sizes: [], search: "буфер третій стан z tri-state buffer" },
@@ -90,9 +118,9 @@ export const groups: Group[] = [
     id: "registers",
     name: ["Registers and a counter", "Регістри й лічильник"],
     families: [
-      { id: "store", legs: [3, 3], name: ["Register", "Регістр"], sign: "RG", key: (n) => `store${n}`, sizes: [digits(4, 32)], search: "рг" },
-      { id: "register", legs: [3, 3], name: ["Shift register", "Регістр зсуву"], sign: "RG", key: (n) => `register${n}`, sizes: [digits(4, 32)], search: "рг зсувний" },
-      { id: "counter", legs: [3, 3], name: ["Counter", "Лічильник"], sign: "RG", key: (n) => `counter${n}`, sizes: [digits(4, 32)], search: "ct ст реверсивний" },
+      { id: "store", legs: [3, 3], name: ["Register", "Регістр"], sign: "RG", key: (n) => `store${n}`, sizes: [digits(4, 32)], search: "рг", extras: controls },
+      { id: "register", legs: [3, 3], name: ["Shift register", "Регістр зсуву"], sign: "RG", key: (n) => `register${n}`, sizes: [digits(4, 32)], search: "рг зсувний", extras: controls },
+      { id: "counter", legs: [3, 3], name: ["Counter", "Лічильник"], sign: "RG", key: (n) => `counter${n}`, sizes: [digits(4, 32)], search: "ct ст реверсивний", extras: controls },
     ],
   },
   {
@@ -124,7 +152,7 @@ export const groups: Group[] = [
           w === 256 && n === 8 ? "ram256x8-separate" : `ram${w}x${n}`, sizes: [cells(16), width(4)], search: "оперативний" },
       { id: "ram-shared", legs: [3, 3], name: ["RAM on a bus", "ОЗП на шині"], sign: "RAM", key: (w, n) =>
           w === 256 && n === 8 ? "ram256x8" : `ram${w}x${n}-shared`, sizes: [cells(16), width(4)], search: "оперативний шина" },
-      { id: "pla", legs: [3, 3], name: ["PLA", "ПЛМ"], sign: "PLM", key: (n, m) => (n === m ? `pla${n}` : `pla${n}x${m}`), sizes: [{ ...inputs(4, 32), min: 1 }, { name: ["outputs", "виходів"], start: 4, min: 1, max: 32 }], search: "програмована логічна матриця" },
+      { id: "pla", legs: [3, 3], name: ["PLA", "ПЛМ"], sign: "PLM", key: (n, m) => (n === m ? `pla${n}` : `pla${n}x${m}`), sizes: [{ ...inputs(4, 32), min: 1 }, { name: ["outputs", "виходів"], start: 4, min: 1, max: 32 }], search: "програмована логічна матриця", extras: [cs] },
       { id: "buffer", legs: [3, 3], name: ["Bus buffer", "Шинний формувач"], sign: "BF", key: (n) => `buffer${n}`, sizes: [digits(4, 32)], search: "шина буфер" },
     ],
   },
@@ -135,12 +163,14 @@ const families = groups.flatMap((g) => g.families);
 export interface Known {
   family: Family;
   sizes: number[];
+  /** Those of its extra legs that it has. */
+  legs: string[];
 }
 /** A name without the places where the list may break it. */
 export const whole = (name: string) => name.replaceAll("\u00AD", "");
 
 /** The kind and the sizes behind a key such as `nand12` or `rom64x12`. */
-export function known(key: string): Known | undefined {
+function sized(key: string): Known | undefined {
   const numbers = key.match(/\d+/g)?.map(Number) ?? [];
   for (const family of families) {
     const { sizes } = family;
@@ -154,12 +184,57 @@ export function known(key: string): Known | undefined {
     const found = tries.find(
       (n) => n.length === sizes.length && family.key(...n) === key,
     );
-    if (found) return { family, sizes: found };
+    if (found) return { family, sizes: found, legs: legsAs(family) };
   }
   return undefined;
 }
 
-export const keyOf = (family: Family, sizes: number[]) => family.key(...sizes);
+/** Which of its extra legs an element has when nobody has said it. */
+const legsAs = ({ id }: Family): string[] => {
+  const usual = usualLegs.find(([name]) => name === id)?.[1] ?? "";
+  if (id === "pla") return [cs.leg];
+  return controls
+    .filter((_, i) => usual.includes(letters[i]))
+    .map((c) => c.leg);
+};
+
+/** The same with the legs that `nand3-cs` and `rg8-lz` have. */
+export function known(key: string): Known | undefined {
+  const register = /^rg(\d+)(?:-([lrudzs]+))?$/.exec(key);
+  if (register) {
+    const found = sized(`store${register[1]}`);
+    const legs = controls.filter((_, i) => register[2]?.includes(letters[i]));
+    return found && { ...found, legs: legs.map((c) => c.leg) };
+  }
+  if (key.endsWith("-cs")) {
+    const plain = key.slice(0, -3);
+    const found = sized(plain === "parity2" ? "xor2" : plain);
+    return found && { ...found, legs: [cs.leg] };
+  }
+  if (key.endsWith("-always")) {
+    const found = sized(key.slice(0, -7).replace(/^pla(\d+)x\1$/, "pla$1"));
+    return found && { ...found, legs: [] };
+  }
+  return sized(key);
+}
+
+export function keyOf(
+  family: Family,
+  sizes: number[],
+  legs: string[] = legsAs(family),
+): string {
+  const { id, extras } = family;
+  const key = family.key(...sizes);
+  if (!extras) return key;
+  if (id === "pla") return legs.length ? key : `pla${sizes.join("x")}-always`;
+  if (extras !== controls)
+    return legs.length ? `${key.replace("xor2", "parity2")}-cs` : key;
+  const has = [...letters].filter((_, i) => legs.includes(controls[i].leg));
+  const word = has.join("");
+  const usual = usualLegs.find(([, all]) => all === word)?.[0];
+  if (usual) return `${usual}${sizes[0]}`;
+  return `rg${sizes[0]}${word && "-"}${word}`;
+}
 
 /** `NAND 3` for one element, or the name that its author gave it. */
 export function titleOf(

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { clock, replace } from "./doc";
-import type { Board, Own, Part, Parts, Setting, Wave } from "./sheet";
+import { sameLegs, type Board, type Own, type Part, type Parts, type Setting, type Wave } from "./sheet"; // prettier-ignore
 
 const loaded = new Map<string, Part>();
 let standard: Promise<Set<string>> | undefined;
@@ -32,12 +32,10 @@ export async function resized(
   const old = parts.get(now.part);
   const part = await partOf(key);
   if (!old || !part) return board;
-  const [a, b] = [old.shape.left.length, part.shape.left.length];
-  const last = b + part.shape.right.length;
-  // The legs of the left side come first, so the others get new numbers.
+  const places = sameLegs(old.shape, part.shape);
   const inverted = now.inverted
-    ?.map((n) => (n <= a ? (n <= b ? n : 0) : n + b - a))
-    .filter((n) => n > 0 && n <= last);
+    ?.map((n) => (places[n - 1] ?? -1) + 1)
+    .filter((n) => n > 0);
   const waves = now.waves && clocked(now.waves, part.setting.waves ?? 0);
   const changed = { ...(inverted && { inverted }), ...(waves && { waves }) };
   const next = { ...now, part: key, ...changed };

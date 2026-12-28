@@ -2,6 +2,57 @@
 //! sizes. The simulator knows the same element by a short key, `and5`.
 use serde::{Deserialize, Serialize};
 
+/// The control legs of a register, each with its letter in the key.
+const CONTROLS: [(&str, char); 6] = [
+    ("left", 'l'),
+    ("right", 'r'),
+    ("up", 'u'),
+    ("down", 'd'),
+    ("reset", 'z'),
+    ("set", 's'),
+];
+
+/// Which control legs a register has. A file lists their names in this order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Controls(u8);
+
+impl Controls {
+    fn has(self, i: usize) -> bool {
+        self.0 >> i & 1 != 0
+    }
+
+    fn of(letters: &str) -> Self {
+        let all = CONTROLS.iter().enumerate();
+        Self(all.fold(0, |set, (i, c)| set | u8::from(letters.contains(c.1)) << i))
+    }
+
+    fn letters(self) -> String {
+        let all = CONTROLS.iter().enumerate();
+        all.filter(|&(i, _)| self.has(i))
+            .map(|(_, c)| c.1)
+            .collect()
+    }
+}
+
+impl Serialize for Controls {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let all = CONTROLS.iter().enumerate();
+        to.collect_seq(all.filter(|&(i, _)| self.has(i)).map(|(_, c)| c.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Controls {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let mut set = 0;
+        for name in Vec::<String>::deserialize(from)? {
+            let i = CONTROLS.iter().position(|c| c.0 == name);
+            let i = i.ok_or_else(|| serde::de::Error::custom(format!("no leg {name:?}")))?;
+            set |= 1 << i;
+        }
+        Ok(Self(set))
+    }
+}
+
 /// The sizes that an element may have. Each kind takes some of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,6 +68,9 @@ pub struct Sizes {
     pub words: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub digits: Option<u32>,
+    /// Of a register with other control legs than the usual ones have.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controls: Option<Controls>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +84,7 @@ enum Size {
 use Size::{Digits, Groups, Inputs, Outputs, Words};
 
 /// The name in a file, the sizes it takes, and the key: `#` stands for a size.
-const KINDS: [(&str, &[Size], &str); 31] = [
+const KINDS: [(&str, &[Size], &str); 37] = [
     ("and", &[Inputs], "and#"),
     ("or", &[Inputs], "or#"),
     ("nand", &[Inputs], "nand#"),
@@ -62,7 +116,21 @@ const KINDS: [(&str, &[Size], &str); 31] = [
     ("ram-shared", &[Words, Digits], "ram#x#-shared"),
     ("pla", &[Inputs, Outputs], "pla#x#"),
     ("buffer", &[Digits], "buffer#"),
+    ("and-cs", &[Inputs], "and#-cs"),
+    ("or-cs", &[Inputs], "or#-cs"),
+    ("nand-cs", &[Inputs], "nand#-cs"),
+    ("nor-cs", &[Inputs], "nor#-cs"),
+    ("xor-cs", &[Inputs], "parity#-cs"),
+    ("pla-always", &[Inputs, Outputs], "pla#x#-always"),
 ];
+
+/// A register that says which control legs it has.
+const REGISTER: &str = "register";
+
+/// Whether a program before format 3 does not know the element.
+pub(crate) fn recent(key: &str) -> bool {
+    key.starts_with("rg") || key.ends_with("-cs") || key.ends_with("-always")
+}
 
 /// Keys of AFDK's own sizes that do not follow the rule.
 const ODD: [(&str, &str, &[u32]); 4] = [
@@ -123,6 +191,13 @@ pub fn name_of(key: &str) -> Option<(&'static str, Sizes)> {
     if let Some(&(_, name, values)) = ODD.iter().find(|o| o.0 == key) {
         return Some((name, Sizes::of(kind(name)?.0, values)));
     }
+    if let Some(rest) = key.strip_prefix("rg") {
+        let (digits, letters) = rest.split_once('-').unwrap_or((rest, ""));
+        let mut sizes = Sizes::of(&[Digits], &numbers("#", digits)?);
+        sizes.controls = Some(Controls::of(letters));
+        // The same legs in another order are not a second name.
+        return (key_of(REGISTER, sizes).as_deref() == Some(key)).then_some((REGISTER, sizes));
+    }
     // A square array has one number in its key.
     if let Some(n) = numbers("pla#", key) {
         return Some(("pla", Sizes::of(&[Inputs, Outputs], &[n[0], n[0]])));
@@ -135,6 +210,20 @@ pub fn name_of(key: &str) -> Option<(&'static str, Sizes)> {
 
 /// The key of an element, if there is one of this name and these sizes.
 pub fn key_of(name: &str, sizes: Sizes) -> Option<String> {
+    if let (REGISTER, Some(controls)) = (name, sizes.controls) {
+        let digits = sizes.digits?;
+        let only = Sizes {
+            digits: sizes.digits,
+            controls: sizes.controls,
+            ..Sizes::default()
+        };
+        let key = match controls.letters() {
+            none if none.is_empty() => format!("rg{digits}"),
+            letters => format!("rg{digits}-{letters}"),
+        };
+        let known = compguru_board::library::make(&key).is_some();
+        return (sizes == only && known).then_some(key);
+    }
     let (wanted, pattern) = kind(name)?;
     let mut left = sizes;
     let mut values = vec![];
@@ -174,7 +263,8 @@ mod tests {
             .collect();
         let more = "and64 or12 nand5 nor9 parity7 xor32 and-or-8x16 generator8 store32 register2 \
             counter17 mux64 mux2x1 decoder6 decoder1-inv adder32 rom4096x32 ram2x1 ram64x4-shared \
-            ram256x8-separate pla1x32 pla32 buffer3";
+            ram256x8-separate pla1x32 pla32 buffer3 and2-cs or64-cs nand3-cs nor8-cs parity2-cs \
+            pla4x4-always pla1x32-always rg8 rg8-l rg2-lrudzs rg32-ud rg4-z";
         keys.extend(more.split_whitespace().map(Into::into));
         let mut names = std::collections::HashSet::new();
         for key in &keys {
@@ -198,7 +288,10 @@ mod tests {
         assert_eq!(of(r#"{"inputs": 5, "words": 4}"#)("and"), None);
         assert_eq!(of(r#"{"words": 5, "digits": 4}"#)("rom"), None);
         assert_eq!(of("{}")("magic"), None);
-        for key in ["and05", "and", "and5x", "own-1", ""] {
+        for key in [
+            "and05", "and", "and5x", "own-1", "", "rg8-", "rg8-rl", "rg8-zs", "rg8-udz", "rg08-l",
+            "rg",
+        ] {
             assert_eq!(name_of(key), None, "{key}");
         }
     }

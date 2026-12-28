@@ -7,13 +7,21 @@
 - A newer file of the same library says first what it changes in your circuits. Undo brings the old
   one back.
 - "Save as a library…" writes a file for others with a version, an author and a licence.
-- CompGuru 0.0.2 cannot open a project that has a library, a version, or was begun from an example
-  in 0.0.3. All other projects open in both.
+- A register can have any of the control legs: shifts, +1, -1, R and S. A gate can have a CS and with it
+  a third state, and a PLA can do without its CS.
+- Elements out of a library of AFDK are offered in all circuits of the project.
+- A RAM that nobody has written holds ones, as in AFDK, and not zeros.
+- CompGuru 0.0.2 cannot open a project that has a library, a version, one of the new control legs, or
+  was begun from an example in 0.0.3. All other projects open in both.
 - The name of a signal in a circuit out of AFDK no longer lies on an element, on another name or on
   the line of another signal where there is a free place beside it.
+- The sheet stays where it is while you name one leg after another in a circuit that has just opened.
+- A line at the W of a register, and at other legs like it, stays there when the register gets another
+  size.
 - A circuit that was put into another one is not in the hand once more when a third one opens, and
   Esc puts it down on Windows as well.
 - A circuit that you moved or enlarged is found so when you come back to it.
+- A button for 100 units of time.
 - The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
 - Undo goes on past the moment when a circuit inside of another one got other inputs or outputs.

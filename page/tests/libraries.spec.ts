@@ -215,7 +215,9 @@ test("a strange file is refused with a message", async ({ page }) => {
   await expect(shelf(page)).toHaveCount(0);
 });
 
-test("elements of AFDK go into the circuit that is open", async ({ page }) => {
+test("elements of AFDK are for all circuits of the project", async ({
+  page,
+}) => {
   const library = await workshop(page, "Вентилі", "Мій вентиль");
   const own = await ask(page, "circuit_element", { project: library.id, circuit: library.ids[0] }); // prettier-ignore
   const board = { elements: [{ part: own.key, at: [0, 0] }], library: [own] };
@@ -226,14 +228,19 @@ test("elements of AFDK go into the circuit that is open", async ({ page }) => {
     mimeType: "",
     buffer: Buffer.from(files.library, "base64"),
   });
-  await expect(said(page)).toContainText("додано в цю схему");
+  await expect(said(page)).toContainText("додано в проєкт");
   const brought = page.locator(".library").getByText("З бібліотек AFDK");
   await expect(brought).toBeVisible();
   await expect.poll(async () => (await stored(page)).library.length).toBe(1);
-  // The next one that is opened gets nothing.
+  // Another circuit offers it as well, and has it once it is put there.
   await page.locator(".circuits li").nth(1).getByRole("button").first().click();
   await expect(page.locator(".sheet .title")).toHaveText("&");
   await still(page);
-  await expect(brought).toHaveCount(0);
+  await expect(brought).toBeVisible();
   expect((await stored(page)).library).toHaveLength(0);
+  await page.locator(".library").getByRole("button", { name: "Мій вентиль" }).click(); // prettier-ignore
+  await page.locator(".sheet svg.drawn").click({ position: { x: 500, y: 90 } });
+  await expect.poll(async () => (await stored(page)).library.length).toBe(1);
+  const { elements, library: has } = await stored(page);
+  expect(elements.at(-1)?.part).toBe(has[0].key);
 });

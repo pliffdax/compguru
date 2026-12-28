@@ -191,11 +191,23 @@ export function Desk({
   // The same goes for a drawing that comes to an empty sheet at once, for a
   // copy that is put out of sight, for what is chosen when the sheet gets
   // lower, and for a drawing that a panel would cover.
-  const now = { count: board.elements.length, size };
+  // Whoever gives names has the next leg in sight, so the sheet stays then. The
+  // diagram, which opens with the first one, still finds room.
+  const [naming, setNaming] = useState(false);
+  const now = {
+    count: board.elements.length,
+    names: board.names.length,
+    size,
+  };
   const [before, setBefore] = useState(now);
-  if (before.count !== now.count || !same(before.size, size)) {
+  if (
+    before.count !== now.count ||
+    before.names !== now.names ||
+    !same(before.size, size)
+  ) {
     setBefore(now);
     const more = now.count > before.count;
+    const named = now.names > before.names;
     const first = more && !before.count && now.count > 1;
     const inside = (box: number[], sheet: Point) =>
       box.every((n, i) => {
@@ -214,9 +226,11 @@ export function Desk({
     const seen = all && ((panel && !own) || inside(all, before.size));
     const cut = seen && !inside(all, size);
     if (first) setOwn(false);
-    if (first || cut || (out && (more || size[1] < before.size[1])))
+    const opens = panel && naming && !own;
+    if (first || cut || opens || (out && (more || size[1] < before.size[1])))
       setFitted([-1, -1]);
-    else if (more) setFitted(null);
+    else if (more || named) setFitted(null);
+    if (more || named) setNaming(named && !more && (naming || fitted !== null));
   }
   if (fitted && size[0] > 0 && known && !same(fitted, size)) {
     setFitted(size);

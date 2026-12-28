@@ -6,7 +6,7 @@ use crate::{
 };
 use compguru_afdk::{
     File, Result, fail,
-    file::{self, Column, Content, Element, Model, Params, Part, Shape, Views},
+    file::{self, Bits, Column, Content, Element, Model, Params, Part, Shape, Views},
 };
 use std::collections::HashMap;
 
@@ -30,14 +30,20 @@ fn number(v: f32) -> f64 {
     }
 }
 
-/// What AFDK reads from a RAM that nobody has written: ones everywhere.
-fn unwritten(shape: &Shape) -> Vec<u32> {
-    match model::understand(shape) {
-        Some(Model::Memory { flags, .. }) => {
+/// The words of a memory. AFDK reads ones from one that nobody has written,
+/// and a RAM without words means that here as well.
+fn words(contents: Option<&Bits>, shape: &Shape) -> Vec<u32> {
+    let Some(Model::Memory { flags, .. }) = model::understand(shape) else {
+        return contents.map(unpack).unwrap_or_default();
+    };
+    match (contents.map(unpack), flags[0] != 0) {
+        (Some(words), false) if words.is_empty() => vec![0],
+        (Some(words), _) => words,
+        (None, false) => vec![],
+        (None, true) => {
             let ones = u32::MAX.checked_shr(32 - u32::from(flags[2]).min(32));
             vec![ones.unwrap_or(0); 1 << flags[1].min(15)]
         }
-        _ => vec![],
     }
 }
 
@@ -52,7 +58,7 @@ fn changed(item: &mut Item, params: &Params, shape: &Shape) {
             &[]
         }
         Params::Memory(contents, d) => {
-            item.words = contents.as_ref().map_or_else(|| unwritten(shape), unpack);
+            item.words = words(contents.as_ref(), shape);
             d
         }
         Params::Matrix {

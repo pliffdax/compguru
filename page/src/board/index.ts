@@ -5,6 +5,7 @@ export {
   empty,
   shelved,
   type Board,
+  type Brought,
   type Own,
   type Press,
   type Shelf,
