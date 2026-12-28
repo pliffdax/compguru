@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { groups, known, keyOf } from "../src/board/families";
 import { find } from "../src/board/find";
-import type { Name, Press, Wire } from "../src/board/sheet";
+import type { Board, Name, Press, Wire } from "../src/board/sheet";
 import {
   ask,
   circuits,
@@ -523,6 +523,28 @@ test("names go on from leg to leg", async ({ page }) => {
   await expect(page.locator(".placing")).toHaveCount(0);
   await expect.poll(names).toEqual(["a", "b", "x1"]);
   await expect(page.getByRole("button", { name: "Вхід або вихід" })).toHaveAttribute("aria-pressed", "false"); // prettier-ignore
+});
+
+test("the sheet stays while the legs are named one after another", async ({
+  page,
+}) => {
+  const elements = [0, 5, 10].map((y): Board["elements"][number] => ({
+    ...{ part: "and3", at: [0, y] },
+  }));
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await opened(page, { elements });
+  await pick(page, "Вхід або вихід");
+  const view = page.locator(".sheet [data-view]");
+  // The first name opens the diagram, which may need room. The rows that come
+  // after it only make the sheet a little lower.
+  let place: string | null = null;
+  for (const y of [1, 2, 3, 6, 7, 8]) {
+    await click(page, -1, y);
+    await expect(page.locator(".sheet .name")).toHaveCount(y > 3 ? y - 2 : y);
+    await still(page);
+    place ??= await view.getAttribute("transform");
+    expect(await view.getAttribute("transform")).toBe(place);
+  }
 });
 
 test("a typed name is taken wherever the person goes next", async ({
