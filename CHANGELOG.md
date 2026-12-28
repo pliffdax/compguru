@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- On Windows the installer removes the old "CompGuru" first, so `.cg` files keep opening.
+
 ## 0.0.5 (28 December 2026)
 
 - Files for Windows and Linux under the new name; 0.0.4 had only macOS. Nothing else changed.
