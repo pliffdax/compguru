@@ -5,17 +5,28 @@ import type { Tool } from "./Desk";
 import { known, titleOf, whole } from "./families";
 import { find } from "./find";
 import { usual } from "./Placing";
-import { here, type Board } from "./sheet";
+import { linked, type Board, type Shelf } from "./sheet";
 import { texts } from "./words";
+
+/** Libraries that the person has folded, for as long as the window is open. */
+const folded = new Set<string>();
 
 /** The elements as a person draws them, by their kinds. */
 export function Library({
   board,
+  libraries,
   tool,
+  onCircuit,
+  onDrop: onLeave,
   onTool,
 }: {
   board: Board;
+  libraries: Shelf[];
   tool: Tool | null;
+  /** Takes an element of a library into the hand. */
+  onCircuit: (key: string, byKeys: boolean) => void;
+  /** The project does not need a library any more. */
+  onDrop: (library: Shelf) => void;
   /** `byKeys` when it is taken with the keyboard. */
   onTool: (tool: Tool | null, byKeys?: boolean) => void;
 }) {
@@ -23,8 +34,13 @@ export function Library({
   const [wanted, setWanted] = useState("");
   const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
   const brought = board.library.filter(
-    (o) => !o.key.startsWith(here) && own(titleOf(o.key, board.library, t)),
+    (o) => !linked(o.key) && own(titleOf(o.key, board.library, t)),
   );
+  // The name of a library brings all of it.
+  const shelves = libraries.flatMap((l) => {
+    const elements = l.elements.filter((e) => own(`${l.name} ${e.name}`));
+    return elements.length ? [{ ...l, elements }] : [];
+  });
   const key = tool?.as === "part" ? tool.key : null;
   const current = key ? known(key)?.family : undefined;
   const pick = (next: string, byKeys = false) =>
@@ -51,6 +67,8 @@ export function Library({
             const first = groups.at(0)?.families.at(0);
             if (signal) onTool({ as: "name" }, true);
             else if (first) pick(usual(first), true);
+            else if (shelves.length)
+              onCircuit(shelves[0].elements[0].key, true); // prettier-ignore
             else if (brought.length) pick(brought[0].key, true);
           }}
         />
@@ -71,6 +89,16 @@ export function Library({
             {t(texts.signalName)}
           </button>
         )}
+        {shelves.map((l) => (
+          <Shelved
+            key={l.id}
+            library={l}
+            searched={Boolean(wanted.trim())}
+            current={key}
+            onPick={onCircuit}
+            onDrop={() => onLeave(l)}
+          />
+        ))}
         {groups.map((g) => (
           <section key={g.id}>
             <h2>{t(g.name)}</h2>
@@ -90,7 +118,7 @@ export function Library({
             </div>
           </section>
         ))}
-        {!signal && !groups.length && !brought.length && (
+        {!signal && !groups.length && !brought.length && !shelves.length && (
           <p className="hint">{t(texts.noElement)}</p>
         )}
         {brought.length > 0 && (
@@ -112,6 +140,77 @@ export function Library({
         )}
       </div>
     </div>
+  );
+}
+
+/** The elements of one library. Their names are longer than those of parts. */
+function Shelved({
+  library: { id, name, version, author, licence, elements },
+  searched,
+  current,
+  onPick,
+  onDrop,
+}: {
+  library: Shelf;
+  /** What was found is seen in any case. */
+  searched: boolean;
+  current: string | null;
+  onPick: (key: string, byKeys: boolean) => void;
+  onDrop: () => void;
+}) {
+  const { t } = useSpeech();
+  const [shut, setShut] = useState(folded.has(id));
+  const by = [author, licence].filter(Boolean).join(", ");
+  return (
+    <section className="shelf">
+      <details open={searched || !shut}>
+        <summary
+          title={[name, by].filter(Boolean).join("\n")}
+          onClick={(e) => {
+            e.preventDefault();
+            if (searched) return;
+            if (shut) folded.delete(id);
+            else folded.add(id);
+            setShut(!shut);
+          }}
+        >
+          <Icon is="opens" />
+          <h2>{name}</h2>
+          {version}
+        </summary>
+        <ul>
+          {elements.map((e) => (
+            <li key={e.key}>
+              <button
+                type="button"
+                title={e.name}
+                aria-pressed={current === e.key}
+                data-draggable
+                onPointerDown={(p) => {
+                  if (p.button === 0 && p.pointerType === "mouse")
+                    onPick(e.key, false);
+                }}
+                onClick={(p) => {
+                  // The keyboard clicks without a number.
+                  if (p.detail === 0) onPick(e.key, true);
+                }}
+              >
+                {e.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <button
+        type="button"
+        className="drop"
+        aria-label={`${t(texts.dropLibrary)}: ${name}`}
+        title={t(texts.dropLibrary)}
+        onClick={onDrop}
+      >
+        <Icon is="bin" />
+      </button>
+    </section>
   );
 }
 

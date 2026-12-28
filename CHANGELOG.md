@@ -4,6 +4,12 @@
 
 - A circuit that you moved or enlarged is found so when you come back to it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
+- Libraries: circuits of one project are elements in another one. "Add a library…" in the menu of the
+  project takes a `.cg` file and keeps a copy of it, so the project still opens on any computer.
+- A newer file of the same library says first what it changes in your circuits. Undo brings the old
+  one back.
+- "Save as a library…" writes a file for others with a version, an author and a licence.
+- Undo goes on past the moment when a circuit inside of another one got other inputs or outputs.
 
 ## 0.0.2 (28 December 2026)
 

@@ -264,18 +264,16 @@ svg text.edge {
   inline-size: 320px;
   max-block-size: calc(100dvh - 56px);
 }
-.board-menu label {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
+.menu li label {
+  display: block;
   padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
-.board-menu label:hover {
+.menu li label:hover {
   background: var(--hover);
 }
-.board-menu label:focus-within {
+.menu li label:focus-within {
   outline: 2px solid var(--ink);
 }
 
@@ -321,6 +319,81 @@ svg text.edge {
   color: var(--pale);
   font-size: 13px;
   font-weight: 400;
+}
+/* A library of the project: its elements have names and no signs. */
+.shelf {
+  position: relative;
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: 32px;
+    margin-block-start: 8px;
+    padding-inline: 8px 36px;
+    border-radius: 6px;
+    color: var(--pale);
+    font-size: 13px;
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    color: var(--graphite);
+  }
+  summary .icon-line {
+    flex: none;
+    inline-size: 12px;
+    margin-inline-start: -2px;
+  }
+  details:not([open]) .icon-line {
+    transform: rotate(-90deg);
+  }
+  h2 {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  li button {
+    display: block;
+    inline-size: 100%;
+    block-size: 30px;
+    padding-inline: 24px 8px;
+    border-radius: 6px;
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  li button:hover {
+    background: var(--hover);
+  }
+  li [aria-pressed="true"] {
+    background: linear-gradient(var(--ink) 0 0) 24px 100% / calc(100% - 32px)
+      2px no-repeat;
+    color: var(--ink);
+  }
+  > .drop {
+    position: absolute;
+    inset: 0 0 auto auto;
+    block-size: 32px;
+  }
+}
+@media (hover: hover) {
+  .shelf:not(:hover) .drop:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+.aside {
+  padding: 16px;
 }
 .naming {
   display: flex;

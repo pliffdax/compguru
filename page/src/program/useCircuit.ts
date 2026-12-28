@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { boardOf, Problem, type Board } from "../board";
+import { boardOf, Problem, shelved, type Board } from "../board";
 import { core, type Overview, type View } from "./core";
 
 /** Without what the core fills in by itself. */
@@ -15,10 +15,14 @@ export function useCircuit(
   onFail: (cause: unknown) => void,
 ) {
   const project = overview.id;
+  /** One of a library. What its inputs do stays in this window. */
+  const closed = circuit.startsWith(shelved);
   const [view, setView] = useState<View | null>(null);
   const [drawn, setDrawn] = useState<Board | null>(null);
   const latest = useRef<View | null>(null);
   const waiting = useRef<Board | null>(null);
+  /** The person has done nothing in it: only the lines were laid anew. */
+  const laid = useRef(false);
   /** What waits for the changes before it: steps back, other inputs. */
   const steps = useRef<(() => Promise<View>)[]>([]);
   const busy = useRef(false);
@@ -45,6 +49,7 @@ export function useCircuit(
           circuit,
           latest.current.revision,
           board,
+          laid.current,
         );
         if (waiting.current === board) waiting.current = null;
         take(next);
@@ -59,14 +64,18 @@ export function useCircuit(
     }
     busy.current = false;
   }, [project, circuit, take, onFail]);
-  const change = useCallback(
-    (next: Board) => {
-      waiting.current = next;
+  const put = useCallback(
+    (next: Board, anew: boolean) => {
       setDrawn(next);
+      if (closed) return;
+      laid.current = anew && (laid.current || !waiting.current);
+      waiting.current = next;
       void send();
     },
-    [send],
+    [send, closed],
   );
+  const change = useCallback((next: Board) => put(next, false), [put]);
+  const lay = useCallback((next: Board) => put(next, true), [put]);
   /** Something else that the core does to the circuit, in its turn. */
   const act = useCallback(
     (does: () => Promise<View>) => {
@@ -83,7 +92,9 @@ export function useCircuit(
   // Another window or another circuit may have changed something of it.
   const own = overview.circuits.find((c) => c.id === circuit);
   const news = overview.circuits.map((c) => `${c.id} ${c.revision} ${c.name}`);
-  const others = news.filter((n) => !n.startsWith(circuit)).join();
+  const others = closed
+    ? JSON.stringify(overview.libraries)
+    : news.filter((n) => !n.startsWith(circuit)).join();
   const revision = own?.revision;
   const seen = useRef("");
   useEffect(() => {
@@ -105,5 +116,5 @@ export function useCircuit(
       current = false;
     };
   }, [project, circuit, revision, others, take, onFail]);
-  return { view, board: drawn ?? view?.board ?? null, change, step, act };
+  return { view, board: drawn ?? view?.board ?? null, change, lay, step, act };
 }

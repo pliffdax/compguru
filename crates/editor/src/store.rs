@@ -1,9 +1,15 @@
 //! Open projects. They live here and nowhere else: a window only shows them,
 //! and names the revision that it has seen when it changes something.
+mod libraries;
+
 use crate::Result;
 use compguru_board::doc::{Board, Own, Press};
 use compguru_net::{Diagnostic, fail};
-use compguru_project::{Circuit, HERE, InputSet, Leg, Project, new_id, read, write};
+use compguru_project::{
+    Circuit, HERE, InputSet, LIBRARY, Leg, Project, linked, new_id, read, write,
+};
+use libraries::Update;
+pub use libraries::{Element, Label, Shelf, Taken};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -21,8 +27,25 @@ const SETS: usize = 1000;
 #[derive(Debug, Default)]
 struct Track {
     revision: u64,
-    past: Vec<Circuit>,
-    future: Vec<Circuit>,
+    past: Vec<Step>,
+    future: Vec<Step>,
+}
+
+#[derive(Debug)]
+struct Step {
+    circuit: Circuit,
+    /// What changed was a library and not the drawing.
+    update: Option<Arc<Update>>,
+}
+
+impl Track {
+    fn remember(&mut self, step: Step) {
+        if self.past.len() == STEPS {
+            self.past.remove(0);
+        }
+        self.past.push(step);
+        self.future.clear();
+    }
 }
 
 #[derive(Debug)]
@@ -39,6 +62,8 @@ struct Open {
     copied: u64,
     /// The name of its copy. Numbers begin anew with every start.
     copy: String,
+    /// Libraries that were taken away. An undone step may need them.
+    dropped: Vec<Arc<Project>>,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +92,9 @@ pub struct Overview {
     pub unsaved: bool,
     pub main: String,
     pub circuits: Vec<Listed>,
+    pub libraries: Vec<Shelf>,
+    /// Nothing until the project was given to others.
+    pub given: Option<Label>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -153,6 +181,17 @@ impl Open {
             saved: 0,
             copied: 0,
             copy: new_id(),
+            dropped: vec![],
+        }
+    }
+
+    /// The project is not as it was saved, nor as it was given to others.
+    fn touch(&mut self) {
+        self.revision += 1;
+        if self.project.given.as_ref().is_some_and(|g| !g.draft)
+            && let Some(given) = &mut Arc::make_mut(&mut self.project).given
+        {
+            given.draft = true;
         }
     }
 
@@ -166,18 +205,28 @@ impl Open {
         }
         let track = self.tracks.entry(id.into()).or_default();
         track.revision += 1;
-        self.revision += 1;
         if step {
-            if track.past.len() == STEPS {
-                track.past.remove(0);
-            }
-            track.past.push(before);
-            track.future.clear();
+            track.remember(Step {
+                circuit: before,
+                update: None,
+            });
         }
+        self.touch();
         Ok(())
     }
 
     fn back(&mut self, id: &str, undo: bool) -> Result<()> {
+        if let Some(update) = self.step(id, undo)?
+            && let Err(e) = self.turn(id, &update, undo)
+        {
+            self.step(id, !undo)?;
+            return Err(e);
+        }
+        self.recall(id)
+    }
+
+    /// One circuit goes one step. Says whether that step was an update.
+    fn step(&mut self, id: &str, undo: bool) -> Result<Option<Arc<Update>>> {
         let circuit = Arc::make_mut(&mut self.project).get_mut(id)?;
         let track = self.tracks.entry(id.into()).or_default();
         let from = if undo {
@@ -185,8 +234,12 @@ impl Open {
         } else {
             &mut track.future
         };
-        let Some(mut then) = from.pop() else {
-            return Ok(());
+        let Some(Step {
+            circuit: mut then,
+            update,
+        }) = from.pop()
+        else {
+            return Ok(None);
         };
         // What the inputs do is not a part of the drawing.
         then.board.presses = renamed(&circuit.board, &then.board);
@@ -202,10 +255,13 @@ impl Open {
         } else {
             &mut track.past
         };
-        to.push(now);
+        to.push(Step {
+            circuit: now,
+            update: update.clone(),
+        });
         track.revision += 1;
-        self.revision += 1;
-        Ok(())
+        self.touch();
+        Ok(update)
     }
 
     fn overview(&self, id: u32) -> Overview {
@@ -231,15 +287,20 @@ impl Open {
             unsaved: self.revision != self.saved,
             main: p.main.clone(),
             circuits: circuits.collect(),
+            libraries: self.shelves(),
+            given: self.label(),
         }
     }
 
     fn view(&self, id: &str) -> Result<View> {
-        let circuit = self.project.get(id)?;
+        let circuit = self.project.seen(id)?;
         let board = self.project.shown(id)?;
+        let closed = id.starts_with(LIBRARY);
         let mut fresh = vec![];
         for own in &board.library {
-            if let Some(used) = own.key.strip_prefix(HERE)
+            let used = own.key.strip_prefix(HERE).unwrap_or(&own.key);
+            if linked(&own.key)
+                && !closed
                 && let Ok(mut now) = self.project.element(used)
             {
                 now.body = Default::default();
@@ -254,8 +315,12 @@ impl Open {
             name: circuit.name.clone(),
             legs: circuit.legs.clone(),
             board,
-            sets: circuit.sets.iter().map(|s| s.name.clone()).collect(),
-            current: circuit.current,
+            // The inside of a library is only looked at, with its present set.
+            sets: match closed {
+                true => vec![String::new()],
+                false => circuit.sets.iter().map(|s| s.name.clone()).collect(),
+            },
+            current: if closed { 0 } else { circuit.current },
             undo: track.is_some_and(|t| !t.past.is_empty()),
             redo: track.is_some_and(|t| !t.future.is_empty()),
             fresh,
@@ -352,7 +417,9 @@ impl Store {
     }
 
     /// One that comes with the program.
-    pub(crate) fn begin(&self, project: Project) -> Result<u32> {
+    pub(crate) fn begin(&self, mut project: Project) -> Result<u32> {
+        // What everybody begins from is not one library in many hands.
+        project.id = new_id();
         self.insert(Open::new(project, None))
     }
 
@@ -508,6 +575,16 @@ impl Store {
 
     /// `base` is the revision that the person has changed.
     pub fn change(&self, id: u32, circuit: &str, base: u64, board: Board) -> Result<View> {
+        self.changed(id, circuit, base, board, true)
+    }
+
+    /// The same drawing with its lines laid anew for elements that look another
+    /// way now. That is no step: undo would only ask for it again.
+    pub fn lay(&self, id: u32, circuit: &str, base: u64, board: Board) -> Result<View> {
+        self.changed(id, circuit, base, board, false)
+    }
+
+    fn changed(&self, id: u32, circuit: &str, base: u64, board: Board, own: bool) -> Result<View> {
         board.validate()?;
         self.with(id, |o| {
             if o.tracks.get(circuit).map_or(0, |t| t.revision) != base {
@@ -520,7 +597,7 @@ impl Store {
                 time: 0.0,
                 ..b.clone()
             };
-            let step = still(old) != still(&board);
+            let step = own && still(old) != still(&board);
             o.change(circuit, step, |c| c.change(board))?;
             o.view(circuit)
         })
@@ -552,7 +629,7 @@ impl Store {
                 project.circuits.pop();
                 return Err(e);
             }
-            o.revision += 1;
+            o.touch();
             Ok(id)
         })
     }
@@ -566,7 +643,7 @@ impl Store {
             Some(circuit) => o.change(circuit, false, |c| c.name = name.into()),
             None => {
                 Arc::make_mut(&mut o.project).name = name.into();
-                o.revision += 1;
+                o.touch();
                 Ok(())
             }
         })
@@ -593,7 +670,7 @@ impl Store {
                 p.main.clone_from(&p.circuits[0].0);
             }
             o.tracks.remove(circuit);
-            o.revision += 1;
+            o.touch();
             Ok(())
         })
     }
@@ -607,17 +684,7 @@ impl Store {
                 return fail("circuit_legs", "");
             }
             o.change(circuit, true, |c| {
-                let old = std::mem::take(&mut c.legs);
-                c.legs = names
-                    .iter()
-                    .map(|name| {
-                        let known = old.iter().find(|l| l.name == *name).cloned();
-                        known.unwrap_or_else(|| Leg {
-                            id: new_id(),
-                            name: name.clone(),
-                        })
-                    })
-                    .collect();
+                c.put_legs(circuit, names.iter().cloned());
             })?;
             o.view(circuit)
         })
@@ -705,12 +772,13 @@ impl Store {
         })
     }
 
-    /// A circuit as an element for a sheet. It gets legs if it has none yet.
+    /// A circuit as an element for a sheet, one of the project or of a library.
+    /// It gets legs if it has none yet.
     pub fn element(&self, id: u32, circuit: &str) -> Result<Own> {
         self.with(id, |o| {
-            if o.project.get(circuit)?.legs.is_empty() {
+            if !circuit.starts_with(LIBRARY) && o.project.get(circuit)?.legs.is_empty() {
                 Arc::make_mut(&mut o.project).give_legs(circuit)?;
-                o.revision += 1;
+                o.touch();
             }
             let mut own = o.project.element(circuit)?;
             if own.legs.is_empty() {
@@ -730,9 +798,18 @@ impl Store {
     /// What was copied, in this window or in another one. The circuits of
     /// another project do not come along.
     pub fn pasted(&self, id: u32) -> Result<Option<Board>> {
-        let Some((from, board)) = self.lock().clip.clone() else {
+        let mut state = self.lock();
+        let Some((from, board)) = state.clip.clone() else {
             return Ok(None);
         };
+        // Those of a library do if it is there too.
+        let mut parts = board.elements.iter().map(|e| &*e.part);
+        let project = &open(&mut state, id)?.project;
+        if parts
+            .any(|p| p.starts_with(LIBRARY) && (p.matches(LIBRARY).count() > 1 || !project.has(p)))
+        {
+            return fail("clip_library", "");
+        }
         if from != id && board.elements.iter().any(|e| e.part.starts_with(HERE)) {
             return fail("clip_circuits", "");
         }

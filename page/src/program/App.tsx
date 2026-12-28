@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { explain, Icon, Item, Problem, Speaks, useNow, useSpeech, type Language, type Panel, type Views, type Words } from "../board"; // prettier-ignore
-import { core, type Overview } from "./core";
-import { NameDialog } from "./Dialog";
+import { api, base64, explain, fileName, Icon, Item, Problem, program, shelved, Speaks, useNow, useSpeech, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { circuitOf, core, type Label, type Overview, type Taken } from "./core";
+import { GiveDialog, NameDialog, UpdateDialog, type Offer } from "./Dialog";
 import { Looks } from "./Looks";
 import { Half, Shown as Circuit, type Tabs, type Ways } from "./Half";
 import { keep, kept } from "./kept";
@@ -80,6 +80,9 @@ function Window({
     return code ? explain(code, "", t) : undefined;
   });
   const [naming, setNaming] = useState(false);
+  const [giving, setGiving] = useState(false);
+  const [offer, setOffer] = useState<{ is: Offer; data: string }>();
+  const [brought, setBrought] = useState<Own[]>();
   /** Where the elements stand, for the half that is worked in. */
   const [side, setSide] = useState<HTMLElement | null>(null);
   const [asked, setAsked] = useState<{ id: string; byKeys: boolean }>();
@@ -113,7 +116,7 @@ function Window({
   const [checked, setChecked] = useState<Overview | null>(null);
   if (now && checked !== now) {
     setChecked(now);
-    const known = new Set(now.circuits.map((c) => c.id));
+    const known = { has: (id: string) => circuitOf(now, id) !== undefined };
     const halves = shown.halves.map(({ tabs, open }) => {
       const left = tabs.filter((id) => known.has(id));
       return { tabs: left, open: open && known.has(open) ? open : (left.at(-1) ?? null) }; // prettier-ignore
@@ -123,7 +126,8 @@ function Window({
     if (JSON.stringify(halves) !== JSON.stringify(shown.halves))
       setShown({ ...shown, ...trimmed(halves, shown.at) });
   }
-  const alone = now?.circuits.find((c) => c.id === shown.halves[0].open);
+  const first = shown.halves[0].open;
+  const alone = now && first ? circuitOf(now, first) : undefined;
   const title = !now
     ? "CompGuru"
     : shown.panel
@@ -221,7 +225,56 @@ function Window({
         .then((sure) => (sure ? core.remove(now.id, id).then(look) : undefined))
         .catch(fail);
     },
+    dropLibrary: ({ id, name }) => {
+      if (!now) return;
+      const question = t(texts.dropSure).replace("%", () => name);
+      shell
+        .ask(question, t(texts.dropYes), t(texts.cancel))
+        .then((sure) => (sure ? core.dropLibrary(now.id, id) : undefined))
+        .catch(fail);
+    },
     fail,
+  };
+
+  // Libraries ----------------------------------------------------------------
+  const tell = (words: Words, name: string) =>
+    setSaid([words[0].replace("%", () => name), words[1].replace("%", () => name)]); // prettier-ignore
+  const taken = (data: string, what: Taken) => {
+    if (what.done === "offer") setOffer({ is: what, data });
+    else if (what.done === "updated") {
+      const [en, uk] = texts.libraryUpdated;
+      const [back, last] = what.used ? texts.libraryBack : ["", ""];
+      tell([`${en} ${back}`, `${uk} ${last}`], what.name);
+    } else
+      tell(what.done === "added" ? texts.libraryAdded : texts.librarySame, what.name); // prettier-ignore
+  };
+  const takeLibrary = async (file: File) => {
+    if (!now) return;
+    if (/\.afl$/i.test(file.name)) {
+      const found = await api.read(file);
+      const open = shown.halves[shown.at].open;
+      if (!("library" in found)) setSaid(texts.notLibrary);
+      else if (!open || open.startsWith(shelved)) setSaid(texts.noCircuit);
+      else setBrought(found.library);
+      return;
+    }
+    const data = await base64(file);
+    taken(data, await core.takeLibrary(now.id, data));
+  };
+  /** Says what is wrong with the label, and leaves other faults to all. */
+  const give = async (label: Label) => {
+    if (!now) return null;
+    try {
+      const data = await core.giveLibrary(now.id, label);
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const name = fileName(`${now.name} ${label.version.trim()}`, "cg");
+      if (await program().save(name, new Blob([bytes]))) setSaid(texts.given);
+    } catch (e) {
+      if (e instanceof Problem && e.code.startsWith("version"))
+        return explain(e.code, e.field, t);
+      fail(e);
+    }
+    return null;
   };
 
   // The menu of the system and the keys of a browser --------------------------
@@ -329,6 +382,31 @@ function Window({
               <Item onClick={() => void save(true)}>{t(texts.saveAs)}</Item>
               <Item onClick={() => void leave()}>{t(texts.close)}</Item>
             </ul>
+            <ul>
+              <li>
+                <label>
+                  {t(texts.addLibrary)}
+                  <small>{t(texts.addLibraryFor)}</small>
+                  <input
+                    type="file"
+                    className="unseen"
+                    accept=".cg,.afl,.CG,.AFL"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      e.target.closest<HTMLElement>("[popover]")?.hidePopover();
+                      if (file) takeLibrary(file).catch(fail);
+                    }}
+                  />
+                </label>
+              </li>
+              <Item
+                hint={t(texts.giveLibraryFor)}
+                onClick={() => setGiving(true)}
+              >
+                {t(texts.giveLibrary)}
+              </Item>
+            </ul>
             <Looks settings={settings} onSettings={onSettings} />
           </div>
         </header>
@@ -418,6 +496,7 @@ function Window({
             active={i === shown.at}
             said={said}
             asked={asked}
+            brought={brought}
             plus={!shown.rail}
             side={side}
             views={views}
@@ -444,6 +523,24 @@ function Window({
           name={now.name}
           onName={(name) => core.renameProject(now.id, name).catch(fail)}
           onClose={() => setNaming(false)}
+        />
+      )}
+      {giving && (
+        <GiveDialog
+          given={now.given}
+          onGive={give}
+          onClose={() => setGiving(false)}
+        />
+      )}
+      {offer && (
+        <UpdateDialog
+          offer={offer.is}
+          onUpdate={() => {
+            core
+              .takeLibrary(now.id, offer.data, true)
+              .then((what) => taken(offer.data, what), fail);
+          }}
+          onClose={() => setOffer(undefined)}
         />
       )}
     </main>

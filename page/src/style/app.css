@@ -467,3 +467,22 @@
     border-block-start: 1px solid var(--edge);
   }
 }
+/* What an update of a library changes, element by element. */
+.changes {
+  display: grid;
+  gap: 10px;
+  max-block-size: 40dvh;
+  overflow-y: auto;
+
+  strong {
+    font-weight: 500;
+  }
+  li {
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: var(--pale);
+    font-size: 13px;
+  }
+}

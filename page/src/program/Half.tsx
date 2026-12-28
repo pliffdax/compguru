@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { api, BoardPage, Icon, Item, lowered, useSpeech, type Board, type Panel, type Press, type Views, type Words } from "../board"; // prettier-ignore
-import { core, type InputSet, type Overview } from "./core";
+import { api, BoardPage, Icon, Item, lowered, useSpeech, shelved, type Board, type Own, type Panel, type Press, type Shelf, type Views, type Words } from "../board"; // prettier-ignore
+import { circuitOf, core, type InputSet, type Overview } from "./core";
 import { LegsDialog, NameDialog, type Signal } from "./Dialog";
 import { useCircuit } from "./useCircuit";
 import { texts } from "./words";
@@ -24,6 +24,7 @@ export interface Ways {
   apart: (circuit: string, panel: Panel, time: number) => void;
   add: (board?: Board, name?: string, said?: Words, sets?: InputSet[]) => void;
   remove: (circuit: string) => void;
+  dropLibrary: (library: Shelf) => void;
   fail: (cause: unknown) => void;
 }
 
@@ -34,6 +35,7 @@ export function Half({
   active,
   said,
   asked,
+  brought,
   plus,
   side,
   views,
@@ -47,6 +49,8 @@ export function Half({
   active: boolean;
   said?: Words | string;
   asked?: { id: string; byKeys: boolean };
+  /** Elements of AFDK for the circuit that is worked with. */
+  brought?: Own[];
   /** The list of circuits, which has the same button, is hidden. */
   plus: boolean;
   /** The place of the elements beside all halves. */
@@ -60,9 +64,10 @@ export function Half({
 }) {
   const { t } = useSpeech();
   const [bar, setBar] = useState<HTMLElement | null>(null);
-  const named = tabs.flatMap(
-    (id) => overview.circuits.find((c) => c.id === id) ?? [],
-  );
+  const named = tabs.flatMap((id) => {
+    const circuit = circuitOf(overview, id);
+    return circuit ? [{ id, name: circuit.name }] : [];
+  });
   return (
     <section
       className="half"
@@ -124,6 +129,7 @@ export function Half({
             active,
             said,
             asked,
+            brought,
             side,
             bar,
             views,
@@ -145,6 +151,7 @@ export function Shown({
   active,
   said,
   asked,
+  brought,
   panel,
   side,
   bar,
@@ -157,6 +164,7 @@ export function Shown({
   active: boolean;
   said?: Words | string;
   asked?: { id: string; byKeys: boolean };
+  brought?: Own[];
   /** The only thing of the circuit that is shown. */
   panel?: { is: Panel; time: number };
   side: HTMLElement | null;
@@ -167,13 +175,14 @@ export function Shown({
 }) {
   const { t } = useSpeech();
   const project = overview.id;
-  const { view, board, change, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
+  const { view, board, change, lay, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
   const [asking, setAsking] = useState<"name" | "set" | Signal[] | null>(null);
   const element = useCallback(
     (id: string) => core.element(project, id),
     [project],
   );
-  const name = overview.circuits.find((c) => c.id === circuit)?.name;
+  const name = circuitOf(overview, circuit)?.name;
+  const closed = circuit.startsWith(shelved);
   if (!view || !board || name === undefined) return null;
   /** Those that are legs already come first and in their order. */
   const askLegs = () => {
@@ -193,7 +202,11 @@ export function Shown({
         project={project}
         circuit={circuit}
         drawing={board}
+        closed={closed}
         fresh={view.fresh}
+        libraries={overview.libraries}
+        brought={active ? brought : undefined}
+        onDropLibrary={ways.dropLibrary}
         name={lowered(name)}
         active={active}
         first={active ? said : undefined}
@@ -205,6 +218,7 @@ export function Shown({
         redo={view.redo}
         onViews={onViews}
         onChange={change}
+        onLay={lay}
         onStep={step}
         onCircuit={element}
         onInside={(id) => ways.open(id)}
@@ -230,7 +244,7 @@ export function Shown({
         only={panel?.is}
         start={panel?.time}
       >
-        <ul>
+        <ul hidden={closed}>
           <Item onClick={() => setAsking("name")}>{t(texts.rename)}</Item>
           <Item hint={t(texts.legsFor)} onClick={askLegs}>
             {t(texts.legs)}
@@ -243,7 +257,7 @@ export function Shown({
           <Item onClick={() => ways.beside(circuit)}>{t(texts.beside)}</Item>
           <Item onClick={() => ways.window(circuit)}>{t(texts.window)}</Item>
         </ul>
-        <ul>
+        <ul hidden={closed}>
           <Item onClick={() => ways.remove(circuit)}>{t(texts.remove)}</Item>
         </ul>
       </BoardPage>

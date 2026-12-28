@@ -3,12 +3,13 @@ export { BoardPage, Item, type Panel, type Views } from "./BoardPage";
 export {
   boardOf,
   empty,
-  here,
+  shelved,
   type Board,
   type Own,
   type Press,
+  type Shelf,
 } from "./sheet";
-export { api } from "./api";
+export { api, fileName } from "./api";
 export { Icon } from "../lib/Icon";
 export { connect, Problem, program, type Host } from "../lib/host";
 export { Speaks, useSpeech } from "../lib/language";

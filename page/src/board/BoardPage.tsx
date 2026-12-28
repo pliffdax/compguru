@@ -57,13 +57,16 @@ import {
   choice,
   count,
   nothing,
-  type Board,
-  type Press,
-  here,
+  circuitBehind,
+  keyOfCircuit,
   legsOf,
+  linked,
+  type Board,
   type Choice,
   type Own,
   type Point,
+  type Press,
+  type Shelf,
 } from "./sheet";
 import { SetsMenu } from "./SetsMenu";
 import { SignalsDialog } from "./SignalsDialog";
@@ -121,7 +124,9 @@ export function BoardPage({
   project,
   circuit: shownCircuit,
   drawing,
+  closed = false,
   fresh: looks,
+  libraries,
   name: title,
   active,
   first,
@@ -130,8 +135,11 @@ export function BoardPage({
   redo,
   onViews: setViews,
   onChange,
+  onLay,
   onStep,
   onCircuit,
+  onDropLibrary,
+  brought,
   onInside,
   onAdd,
   sets,
@@ -150,8 +158,11 @@ export function BoardPage({
   circuit: string;
   /** The circuit as the core has it. A new object asks for a new run. */
   drawing: Board;
+  /** One of a library: its inputs move, and the drawing stays as it is. */
+  closed?: boolean;
   /** Circuits in it that look another way now. */
   fresh: Own[];
+  libraries: Shelf[];
   name: string;
   /** Keys that are pressed nowhere in particular are for this circuit. */
   active: boolean;
@@ -163,9 +174,14 @@ export function BoardPage({
   redo: boolean;
   onViews: (views: Views) => void;
   onChange: (next: Board) => void;
+  /** The same drawing, its lines laid anew. */
+  onLay: (next: Board) => void;
   onStep: (undo: boolean) => void;
-  /** Another circuit as an element. */
-  onCircuit: (id: string) => Promise<Own>;
+  /** Another circuit as an element, by its ID or by the key in a library. */
+  onCircuit: (circuit: string) => Promise<Own>;
+  onDropLibrary: (library: Shelf) => void;
+  /** Elements out of a library of AFDK for this circuit. */
+  brought?: Own[];
   /** The person wants to see the circuit behind an element. */
   onInside: (id: string) => void;
   /** With what the person has to know of it. */
@@ -370,11 +386,17 @@ export function BoardPage({
     [t],
   );
   const change = (next: Board, now?: Choice) => {
+    const drawn = (b: Board) => drawnAs(b) + b.library.length;
+    if (closed && drawn(next) !== drawn(board)) {
+      say(texts.closed);
+      return;
+    }
     if (now) choose(now);
     if (next === board) return;
     store(next);
   };
   const step = (undo: boolean) => {
+    if (closed) return;
     choose(nothing);
     toSheet();
     onStep(undo);
@@ -383,7 +405,7 @@ export function BoardPage({
   const old =
     looks.length > 0 && board.elements.every((e) => parts.has(e.part));
   useEffect(() => {
-    if (old) onChange(refreshed(board, parts, looks));
+    if (old) onLay(refreshed(board, parts, looks));
     // Once for each set of looks: the answer to it has none.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [old, looks]);
@@ -543,7 +565,7 @@ export function BoardPage({
   const copy = () => onCopy(take(board, parts, chosen));
   const circuit = (id: string, byKeys: boolean) => {
     // The same one again: the hand is free.
-    if (!byKeys && held === `${here}${id}`) {
+    if (!byKeys && held === keyOfCircuit(id)) {
       setTool(null);
       return;
     }
@@ -562,6 +584,10 @@ export function BoardPage({
   useEffect(() => {
     if (taking) wish.current(taking.id, taking.byKeys);
   }, [taking, wish]);
+  const accept = useNow(own);
+  useEffect(() => {
+    if (brought) accept.current(brought);
+  }, [brought, accept]);
   const keys = (e: Pressed) => {
     const at = e.target as HTMLElement;
     // An open menu closes by itself, and nothing else changes.
@@ -726,7 +752,7 @@ export function BoardPage({
             </button>
             <div id={menu} popover="auto" className="menu board-menu">
               <ul>
-                <li>
+                <li hidden={closed}>
                   <label>
                     {t(texts.openAfdk)}
                     <input
@@ -777,9 +803,11 @@ export function BoardPage({
                 )}
               </ul>
               <ul>
-                <Item hint={t(texts.addSetFor)} onClick={sets.add}>
-                  {t(texts.addSet)}
-                </Item>
+                {!closed && (
+                  <Item hint={t(texts.addSetFor)} onClick={sets.add}>
+                    {t(texts.addSet)}
+                  </Item>
+                )}
                 <Item
                   hint={t(texts.modellingFor)}
                   onClick={() => setAsking("model")}
@@ -793,7 +821,21 @@ export function BoardPage({
           bar,
         )}
       {side &&
-        createPortal(<Library board={board} tool={tool} onTool={hold} />, side)}
+        createPortal(
+          closed ? (
+            <p className="hint aside">{t(texts.closed)}</p>
+          ) : (
+            <Library
+              board={board}
+              libraries={libraries}
+              tool={tool}
+              onTool={hold}
+              onCircuit={circuit}
+              onDrop={onDropLibrary}
+            />
+          ),
+          side,
+        )}
       {!only && (
         <div className="desk">
           <Desk
@@ -814,7 +856,7 @@ export function BoardPage({
             onRename={() => requestAnimationFrame(toBar)}
             onInside={(i) => {
               const { part } = board.elements[i];
-              if (part.startsWith(here)) onInside(part.slice(here.length));
+              if (linked(part)) onInside(circuitBehind(part));
             }}
           >
             {(place) =>
