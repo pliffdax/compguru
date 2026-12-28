@@ -1,5 +1,9 @@
 # Changes
 
+## 0.0.5 (28 December 2026)
+
+- Files for Windows and Linux under the new name; 0.0.4 had only macOS. Nothing else changed.
+
 ## 0.0.4 (28 December 2026)
 
 - The name is written as two words: Comp Guru. Projects and settings stay as they are.
