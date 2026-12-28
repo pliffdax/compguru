@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CompGuru",
+  "productName": "Comp Guru",
   "identifier": "io.github.pliffdax.compguru",
   "build": {
     "frontendDist": "../page/dist"
@@ -14,7 +14,7 @@
   "bundle": {
     "active": true,
     "category": "Education",
-    "publisher": "CompGuru",
+    "publisher": "Comp Guru",
     "homepage": "https://github.com/pliffdax/compguru",
     "shortDescription": "Draw digital circuits and run them",
     "copyright": "MIT License",
@@ -28,8 +28,8 @@
     "fileAssociations": [
       {
         "ext": ["cg"],
-        "name": "CompGuru project",
-        "description": "CompGuru project",
+        "name": "Comp Guru project",
+        "description": "Comp Guru project",
         "role": "Editor",
         "mimeType": "application/x-compguru"
       }

@@ -1,4 +1,4 @@
-# What may be shipped with CompGuru. `cargo deny check` runs inside ./check.
+# What may be shipped with Comp Guru. `cargo deny check` runs inside ./check.
 
 [graph]
 targets = [
@@ -12,7 +12,7 @@ targets = [
 unsound = "all"
 yanked = "deny"
 ignore = [
-  # Linux only: a program of the same person can cut CompGuru off from D-Bus, and a second start
+  # Linux only: a program of the same person can cut Comp Guru off from D-Bus, and a second start
   # then opens a second program. Mended in zbus 6.9, which tauri-plugin-single-instance 2.5.5 does
   # not take yet. Goes away with the next plugin; look again before a release for Linux.
   { id = "RUSTSEC-2026-0724", reason = "no plugin with zbus 6.9 yet" },

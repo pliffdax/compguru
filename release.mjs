@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 const root = import.meta.dirname;
 const out = join(root, "out");
@@ -99,7 +99,7 @@ function notices() {
   const all = [...texts].map(
     ([text, of]) => `${line}\n${of.join(", ")}\n\n${text}\n`,
   );
-  return `CompGuru holds the work of others. Thank you.\n\n${list}\n${all.join("\n")}`;
+  return `Comp Guru holds the work of others. Thank you.\n\n${list}\n${all.join("\n")}`;
 }
 
 if (read("git", ["status", "--porcelain"]))
@@ -169,11 +169,13 @@ for (const bundle of system.bundles) {
   for (const file of readdirSync(folder).filter((f) =>
     /\.(dmg|exe|deb|AppImage)$/.test(f),
   )) {
-    copyFileSync(join(folder, file), join(out, file));
+    // Without the space: GitHub would turn it into a dot, and SHA256SUMS would not match.
+    const name = file.replaceAll(" ", "");
+    copyFileSync(join(folder, file), join(out, name));
     const sum = createHash("sha256")
-      .update(readFileSync(join(out, file)))
+      .update(readFileSync(join(out, name)))
       .digest("hex");
-    sums.push(`${sum}  ${basename(file)}\n`);
+    sums.push(`${sum}  ${name}\n`);
   }
 }
 writeFileSync(join(out, "SHA256SUMS"), sums.join(""));

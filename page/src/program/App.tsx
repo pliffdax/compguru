@@ -130,7 +130,7 @@ function Window({
   const first = shown.halves[0].open;
   const alone = now && first ? circuitOf(now, first) : undefined;
   const title = !now
-    ? "CompGuru"
+    ? "Comp Guru"
     : shown.panel
       ? `${alone?.name}: ${t(texts[shown.panel.is]).toLowerCase()}`
       : `${now.unsaved ? "• " : ""}${now.name}`;

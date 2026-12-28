@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/cover-dark.uk.jpg">
-  <img alt="CompGuru" src="brand/cover-light.uk.jpg">
+  <img alt="Comp Guru" src="brand/cover-light.uk.jpg">
 </picture>
 
-# CompGuru
+# Comp Guru
 
 Малюйте цифрові схеми й запускайте їх. Безкоштовно, без реєстрації, працює без інтернету.
 [In English](README.md)

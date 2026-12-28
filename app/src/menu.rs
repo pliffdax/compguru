@@ -21,7 +21,7 @@ pub fn build(app: &AppHandle, language: &str) -> tauri::Result<()> {
     }
     let own = usize::from(language == "uk");
     let menu = Menu::new(app)?;
-    let program = SubmenuBuilder::new(app, "CompGuru")
+    let program = SubmenuBuilder::new(app, "Comp Guru")
         .about(None)
         .separator()
         .hide()

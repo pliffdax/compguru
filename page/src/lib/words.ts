@@ -83,16 +83,16 @@ export const problems: Record<string, Words> = {
     "Схеми вкладено одна в одну понад 8 разів.",
   ],
   project_foreign: [
-    "This is not a project of CompGuru.",
-    "Це не проєкт CompGuru.",
+    "This is not a project of Comp Guru.",
+    "Це не проєкт Comp Guru.",
   ],
   project_other: [
-    "This .cg file belongs to another program, not to CompGuru.",
-    "Цей файл .cg належить іншій програмі, а не CompGuru.",
+    "This .cg file belongs to another program, not to Comp Guru.",
+    "Цей файл .cg належить іншій програмі, а не Comp Guru.",
   ],
   project_newer: [
-    "A newer CompGuru has made this project. Update the program to open it.",
-    "Цей проєкт створено в новішій версії CompGuru. Оновіть програму, щоб його відкрити.",
+    "A newer Comp Guru has made this project. Update the program to open it.",
+    "Цей проєкт створено в новішій версії Comp Guru. Оновіть програму, щоб його відкрити.",
   ],
   project_damaged: ["The project is damaged:", "Проєкт пошкоджено:"],
   project_element: [

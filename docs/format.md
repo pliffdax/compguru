@@ -64,7 +64,7 @@ ones, as one that nobody has written.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
   belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
   `"controls": ["up", "reset"]` of `std/register`. A project without them is still written as format 2,
-  so CompGuru 0.0.2 opens it. Formats 1 and 2 are read.
+  so Comp Guru 0.0.2 opens it. Formats 1 and 2 are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,
   no links, `/` only.

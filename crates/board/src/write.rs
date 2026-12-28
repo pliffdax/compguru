@@ -522,7 +522,7 @@ fn brought(board: &Board, kit: &Kit, date: f64) -> Result<File> {
     }
     Ok(File {
         item: Item {
-            name: "CompGuru".into(),
+            name: "Comp Guru".into(),
             date,
             content: Content::Library { id, spare: 0 },
             items,
