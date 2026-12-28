@@ -107,6 +107,9 @@ export const core = {
     call<number>("project_new", { name, names: [circuit] }),
   take: (data: string) => call<number>("project_take", { data }),
   /** Projects that come with the program. */
+  /** The version of the program, and the newest of the releases if it is newer. */
+  newer: (names: string[]) =>
+    call<{ version: string; newer?: string }>("newer", { names }),
   examples: (language: Language) =>
     call<{ key: string; name: string }[]>("examples", { language }),
   example: (name: string, language: Language) =>

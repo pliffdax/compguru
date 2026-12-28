@@ -60,5 +60,6 @@ export const desktop: Shell = {
   show: (project, title, language) =>
     tell("showing", { project, title, language }),
   leave: () => tell("leave"),
+  downloads: () => tell("downloads"),
   ask: (question, yes, no) => tell("question", { question, yes, no }),
 };

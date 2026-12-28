@@ -3,6 +3,7 @@
 ## Unreleased: 0.0.3
 
 - A circuit that you moved or enlarged is found so when you come back to it.
+- The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
 - Libraries: circuits of one project are elements in another one. "Add a library…" in the menu of the
   project takes a `.cg` file and keeps a copy of it, so the project still opens on any computer.

@@ -7,6 +7,7 @@ import { Half, Shown as Circuit, type Tabs, type Ways } from "./Half";
 import { keep, kept } from "./kept";
 import type { Shell } from "./shell";
 import { Start } from "./Start";
+import { Version } from "./Version";
 import { texts } from "./words";
 
 export interface Settings {
@@ -412,6 +413,7 @@ function Window({
               </Item>
             </ul>
             <Looks settings={settings} onSettings={onSettings} />
+            <Version shell={shell} />
           </div>
         </header>
         <section className="circuits">
