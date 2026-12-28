@@ -23,6 +23,8 @@ const WORK: &str = "manifest.json";
 /// What a project without libraries and recent elements needs, so that an older
 /// program reads it.
 const PLAIN: u32 = 2;
+/// The same without looks of one's own.
+const USUAL: u32 = 3;
 /// The folder of the libraries, each in one that is called by its ID.
 const LIBRARIES: &str = "libraries";
 
@@ -137,7 +139,12 @@ fn collect(project: &Project, at: &str, files: &mut Files) {
         && project.given.is_none()
         && project.libraries.is_empty()
         && !elements.any(|e| recent(&e.part));
-    add("format", if plain { PLAIN } else { FORMAT }.to_string());
+    let format = match project.circuits.iter().any(|(_, c)| c.dressed()) {
+        true => FORMAT,
+        false if plain => PLAIN,
+        false => USUAL,
+    };
+    add("format", format.to_string());
     add("kind", json(&"project"));
     if !known {
         add("id", json(&project.id));

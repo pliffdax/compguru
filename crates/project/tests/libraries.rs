@@ -5,12 +5,20 @@ use compguru_board::{
     run,
 };
 use compguru_project::{
-    Circuit, FORMAT, Given, LIBRARY, Project, read, read_files, read_folder, write, write_folder,
+    Circuit, Face, Given, LIBRARY, Project, read, read_files, read_folder, write, write_folder,
 };
 use std::{
     io::{Cursor, Read, Write},
     sync::Arc,
 };
+
+fn legs(names: &[&str]) -> Face {
+    let legs = names.iter().map(|&n| (n.into(), Default::default()));
+    Face {
+        legs: legs.collect(),
+        ..Default::default()
+    }
+}
 
 fn item(part: &str, at: [i32; 2]) -> Item {
     Item {
@@ -158,7 +166,7 @@ fn a_file_without_libraries_is_as_before() {
     assert!(text(&project).contains("\"format\": 2"));
     assert!(!text(&project).contains("\"id\": "));
     let user = user("P", &project);
-    assert!(text(&user).contains(&format!("\"format\": {FORMAT}")));
+    assert!(text(&user).contains("\"format\": 3"));
     // The ID stays when the circuit that it came from goes.
     let mut other = project.clone();
     other.add(Circuit::new("Second"));
@@ -185,8 +193,8 @@ fn legs_have_the_same_ids_in_every_copy() {
     let mut copy = read(&write(&project).unwrap()).unwrap();
     copy.give_all_legs().unwrap();
     // The author chooses them later, in another order.
-    let names = ["b", "a", "y"].map(String::from);
-    project.get_mut(&main).unwrap().put_legs(&main, names);
+    let circuit = project.get_mut(&main).unwrap();
+    circuit.put_face(&main, legs(&["b", "a", "y"]));
     let ids = |p: &Project| {
         let mut all: Vec<_> = p.get(&main).unwrap().legs.clone();
         all.sort_by(|a, b| a.name.cmp(&b.name));
@@ -196,7 +204,7 @@ fn legs_have_the_same_ids_in_every_copy() {
     // One that takes the old name of another is a new one.
     let circuit = project.get_mut(&main).unwrap();
     circuit.legs[1].name = "c".into();
-    circuit.put_legs(&main, ["a", "b", "c", "y"].map(String::from));
+    circuit.put_face(&main, legs(&["a", "b", "c", "y"]));
     let mut all: Vec<_> = circuit.legs.iter().map(|l| &l.id).collect();
     all.sort();
     all.dedup();
@@ -226,7 +234,7 @@ fn an_update_says_what_it_changes_here() {
         board.names[1].at = [9, 30];
         let circuit = p.get_mut(&id).unwrap();
         circuit.change(board);
-        circuit.put_legs(&id, ["a", "c", "y"].map(String::from));
+        circuit.put_face(&id, legs(&["a", "c", "y"]));
     });
     assert_eq!(
         (&legs[0].lost[..], &legs[0].come[..]),
@@ -296,7 +304,7 @@ fn a_strange_library_gets_a_message() {
         (outer, &*id, "\"nothing\"", "project_damaged"),
         (outer, &*id, "\"../../etc\"", "project_damaged"),
         (outer, &*id, &format!("{id}, {id}"), "project_damaged"),
-        (outer, "\"format\": 3", "\"format\": 4", "project_newer"),
+        (outer, "\"format\": 3", "\"format\": 5", "project_newer"),
         (&*own, "\"format\": 2", "\"format\": 9", "project_newer"),
         (&*own, "\"format\": 2", "\"format\": 0", "project_newer"),
         (

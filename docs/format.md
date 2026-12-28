@@ -1,6 +1,6 @@
 # The `.cg` file
 
-*Format 3. It may change until 0.1.0; after that every version reads it.*
+*Format 4. It may change until 0.1.0; after that every version reads it.*
 
 A `.cg` file is a ZIP:
 
@@ -12,7 +12,7 @@ libraries/a81kd0zz/…          a library in use, whole: the same files again
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "kind": "project",
   "id": "h3v8w2qe",
   "name": "Adder",
@@ -50,6 +50,16 @@ moment shown, so looking at a circuit never changes its file.
 `looks` says how the circuits in use looked when the lines to them were drawn: size, and the ID, name
 and row of each leg. A line belongs to the ID.
 
+**A circuit as an element** is written with its name, or with `title` if it has one. Inputs stand on
+the left and outputs on the right in the order of `legs`. A leg that is drawn in another way says so:
+
+```json
+{"id":"q7","name":"C","look":{"side":"right","gap":1,"line":"S","circle":true,"slash":true}}
+```
+
+`gap` are free rows above it, and `line` is a line above it with what is written under this line. A
+circle and a slash are only drawn: the leg does the same as without them.
+
 **`table` and `diagram`** list signals. One entry may join several into a number: `RG[7..0]`, or
 `a, b, c` with the highest digit first. **`inputs`** are the sets: what the inputs do in time.
 
@@ -63,8 +73,9 @@ ones, as one that nobody has written.
 - A newer format and unknown fields are refused with a message.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
   belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
-  `"controls": ["up", "reset"]` of `std/register`. A project without them is still written as format 2,
-  so Comp Guru 0.0.2 opens it. Formats 1 and 2 are read.
+  `"controls": ["up", "reset"]` of `std/register`. Format 4 added `title` and `look`, and the same signs
+  in `looks`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
+  one of format 2, and 0.0.3 one of format 3. Older formats are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,
   no links, `/` only.

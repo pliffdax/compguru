@@ -1,5 +1,5 @@
 //! Elements of other sizes made of the gates that AFDK has.
-use crate::doc::Kit;
+use crate::{doc::Kit, model::OUT, sheet::kind};
 use compguru_afdk::file::{Element, Model};
 use compguru_net::{Network, Node, Wire};
 use std::collections::HashMap;
@@ -149,8 +149,8 @@ impl Flat {
 }
 
 /// The element as a circuit of gates, if it is one. `names` are the signals
-/// at its legs, the inputs first, with nothing at a free leg. Lines inside get
-/// names with the prefix.
+/// at its legs, with nothing at a free leg. Lines inside get names with the
+/// prefix.
 pub fn network(
     kit: &Kit,
     e: &Element,
@@ -158,7 +158,7 @@ pub fn network(
     names: &[Option<String>],
     prefix: &str,
 ) -> Option<Network> {
-    let left = e.shape.left.len();
+    let output = |leg: usize| kind(&e.model, leg + 1) & OUT != 0;
     let mut flat = Flat {
         lines: names.len(),
         ..Default::default()
@@ -170,7 +170,8 @@ pub fn network(
     };
     let legs: Vec<Option<usize>> = (0..names.len()).map(line).collect();
     flat.add(kit, e, flags, &legs)?;
-    flat.keep(legs[left..].iter().flatten().copied().collect());
+    let driven = (0..legs.len()).filter(|&leg| output(leg));
+    flat.keep(driven.filter_map(|leg| legs[leg]).collect());
 
     let mut nodes: Vec<Node> = vec![];
     let mut add = |op: &str, name: &str, inputs: usize, value: &str| {
@@ -185,7 +186,7 @@ pub fn network(
         nodes.len() - 1
     };
     let mut source: HashMap<usize, usize> = HashMap::new();
-    for leg in 0..left {
+    for leg in (0..names.len()).filter(|&leg| !output(leg)) {
         if let (Some(line), Some(name)) = (legs[leg], &names[leg])
             && line == leg
         {
@@ -210,7 +211,7 @@ pub fn network(
             joints.push((*source.get(line)?, node, i));
         }
     }
-    for leg in left..names.len() {
+    for leg in (0..names.len()).filter(|&leg| output(leg)) {
         if let (Some(line), Some(name)) = (legs[leg], &names[leg]) {
             let node = add("OUTPUT", name, 0, "");
             joints.push((*source.get(&line)?, node, 0));

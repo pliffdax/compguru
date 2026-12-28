@@ -3,7 +3,8 @@ use crate::{
     afp,
     doc::{Board, Body, Kit, Name},
     library,
-    sheet::{Lines, ends, nets},
+    model::OUT,
+    sheet::{Lines, ends, kind, nets},
     split,
 };
 use compguru_afdk::{
@@ -275,14 +276,14 @@ impl<'a> Names<'a> {
             return Ok(Some(vec![piece]));
         }
         let prefix = format!("E{}_", i + 1);
-        let left = e.shape.left.len();
-        let outputs: Vec<usize> = (left..names.len())
-            .filter(|&i| names[i].is_some())
+        let output = |leg: usize| kind(&e.model, leg + 1) & OUT != 0;
+        let outputs: Vec<usize> = (0..names.len())
+            .filter(|&i| output(i) && names[i].is_some())
             .collect();
         let mut pieces = vec![];
         for some in outputs.chunks(compguru_net::MAX_OUTPUTS) {
             let mut names = names.clone();
-            for (i, name) in names.iter_mut().enumerate().skip(left) {
+            for (i, name) in names.iter_mut().enumerate().filter(|(i, _)| output(*i)) {
                 name.take_if(|_| !some.contains(&i));
             }
             let network = split::network(kit, e, &item.flags(e), &names, &prefix);
