@@ -13,6 +13,8 @@
   one back.
 - "Save as a library…" writes a file for others with a version, an author and a licence.
 - Undo goes on past the moment when a circuit inside of another one got other inputs or outputs.
+- The name of a signal in a circuit out of AFDK no longer lies on an element, on another name or on
+  the line of another signal where there is a free place beside it.
 
 ## 0.0.2 (28 December 2026)
 

@@ -221,7 +221,7 @@ impl Own {
 /// Far more than anybody draws. They keep a damaged file from taking all the
 /// memory.
 const ITEMS: usize = 20_000;
-const FAR: i32 = 100_000;
+pub(crate) const FAR: i32 = 100_000;
 /// Nobody looks at a circuit for longer.
 pub const TIME: f64 = 1_000_000.0;
 

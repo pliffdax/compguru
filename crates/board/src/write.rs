@@ -295,7 +295,7 @@ impl<'a> Names<'a> {
                 }
                 return Ok(None);
             };
-            let mut piece = afp::read(&file)?;
+            let mut piece = afp::drawn(&file)?;
             let outer = names.iter().flatten().map(|n| (n.clone(), n.clone()));
             self.rename(&mut piece, outer.collect());
             let scale = item.delays.first().copied().unwrap_or(1.0);
