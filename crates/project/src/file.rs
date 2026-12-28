@@ -3,6 +3,7 @@ use crate::{
     Circuit, FORMAT, Given, Project,
     circuit::{identifier, json},
     library::DEEP,
+    standard::recent,
 };
 use compguru_net::{Diagnostic, Result, fail};
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,8 @@ const MANIFEST: &str = "compguru.json";
 /// Another program has files that end in `.cg`, and this is inside of them.
 const WORK: &str = "manifest.json";
 
-/// What a project without libraries needs, so that an older program reads it.
+/// What a project without libraries and recent elements needs, so that an older
+/// program reads it.
 const PLAIN: u32 = 2;
 /// The folder of the libraries, each in one that is called by its ID.
 const LIBRARIES: &str = "libraries";
@@ -130,7 +132,11 @@ fn collect(project: &Project, at: &str, files: &mut Files) {
     let mut fields = vec![];
     let mut add = |name: &str, value: String| fields.push((json(&name), value));
     let known = project.circuits.first().is_some_and(|c| c.0 == project.id);
-    let plain = known && project.given.is_none() && project.libraries.is_empty();
+    let mut elements = project.circuits.iter().flat_map(|(_, c)| &c.board.elements);
+    let plain = known
+        && project.given.is_none()
+        && project.libraries.is_empty()
+        && !elements.any(|e| recent(&e.part));
     add("format", if plain { PLAIN } else { FORMAT }.to_string());
     add("kind", json(&"project"));
     if !known {

@@ -3,7 +3,7 @@ use crate::{
     id_of,
     library::{linked, plain},
     new_id,
-    standard::{Sizes, key_of, name_of},
+    standard::{Controls, Sizes, key_of, name_of},
 };
 use compguru_afdk::file::{Leg as ShapeLeg, Shape};
 use compguru_board::doc::{Board, Body, Item, Name, Own, Press, Products};
@@ -65,6 +65,8 @@ struct Placed {
     words: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     digits: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    controls: Option<Controls>,
     at: [i32; 2],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     inverted: Vec<usize>,
@@ -213,6 +215,7 @@ impl Placed {
             groups: sizes.groups,
             words: sizes.words,
             digits: sizes.digits,
+            controls: sizes.controls,
             at: item.at,
             inverted: item.inverted,
             delays: item.delays,
@@ -229,6 +232,7 @@ impl Placed {
             groups: self.groups,
             words: self.words,
             digits: self.digits,
+            controls: self.controls,
         };
         let key = if let Some(name) = self.kind.strip_prefix(STANDARD) {
             key_of(name, sizes)

@@ -187,6 +187,10 @@ export const Bar = ({
   </div>
 );
 
+/** A RAM that nobody has written holds ones, and a ROM zeros. */
+const unwritten = ({ ones, words = 0, width = 1 }: Setting): number[] =>
+  ones ? Array.from({ length: words }, () => 2 ** width - 1) : [];
+
 /** Elements with a clock, with words or with terms have a card. */
 export const hasCard = ({ waves = 0, words, outputs }: Setting) =>
   waves > 0 || words !== undefined || outputs !== undefined;
@@ -335,7 +339,7 @@ function Element({
 }) {
   const { t } = useSpeech();
   /** Which of the long rows is open over the bar. */
-  const [open, setOpen] = useState<"legs" | "delays" | null>(null);
+  const [open, setOpen] = useState<"legs" | "extras" | "delays" | null>(null);
   const part = parts.get(item.part);
   const family = known(item.part);
   const { shape, setting } = part ?? {};
@@ -344,6 +348,8 @@ function Element({
       ...board,
       elements: board.elements.map((e, k) => (k === i ? { ...e, ...next } : e)),
     });
+  const turn = (key: string) =>
+    void resized(board, parts, i, key).then(onChange, () => null);
   const legs = shape ? legNames(shape, t(texts.output)) : [];
   const title = titleOf(item.part, board.library, t);
   // A button looks like its leg: pressed, it has the circle of the drawing.
@@ -367,6 +373,29 @@ function Element({
       ))}
     </span>
   );
+  const all = family?.family.extras ?? [];
+  const extras = family && (
+    <span className="extras">
+      {all.map(({ leg, for: hint }) => {
+        const has = family.legs.includes(leg);
+        return (
+          <button
+            key={leg}
+            type="button"
+            aria-label={`${legible(leg)}: ${t(hint).toLowerCase()}`}
+            title={t(hint)}
+            aria-pressed={has}
+            onClick={() => {
+              const next = all.map((x) => x.leg).filter((x) => (x === leg ? !has : family.legs.includes(x))); // prettier-ignore
+              turn(keyOf(family.family, family.sizes, next));
+            }}
+          >
+            {legible(leg)}
+          </button>
+        );
+      })}
+    </span>
+  );
   const long = legs.length > few(family?.sizes.length ?? 0);
   const names = setting?.delays ?? [];
   const delays = names.map((d, k) => (
@@ -387,7 +416,7 @@ function Element({
   const beside = board.names.flatMap((n, k) =>
     places.some((p) => same(p, n.at)) ? [k] : [],
   );
-  const more = (which: "legs" | "delays", label: string) => (
+  const more = (which: "legs" | "extras" | "delays", label: string) => (
     <button
       type="button"
       className="bar-more"
@@ -404,6 +433,7 @@ function Element({
         name={title}
         over={
           (open === "legs" && long && chips) ||
+          (open === "extras" && all.length > 1 && extras) ||
           (open === "delays" && delays.length > 1 && delays)
         }
       >
@@ -419,14 +449,14 @@ function Element({
               value={family.sizes[k]}
               onChange={(n) => {
                 const next = family.sizes.map((v, j) => (j === k ? n : v));
-                void resized(board, parts, i, keyOf(family.family, next)).then(
-                  onChange,
-                  () => null,
-                );
+                turn(keyOf(family.family, next, family.legs));
               }}
             />
           </span>
         ))}
+        {all.length > 1
+          ? more("extras", t(texts.pins))
+          : all.length > 0 && extras}
         {long
           ? more("legs", t(texts.inverted))
           : legs.length > 0 && (
@@ -475,12 +505,15 @@ function Element({
           )}
           {setting.words !== undefined && (
             <Contents
-              words={item.words ?? []}
+              words={item.words?.length ? item.words : unwritten(setting)}
               now={now}
               most={setting.words}
               width={setting.width ?? 1}
               legs={legs.slice(-(setting.width ?? 1))}
-              onChange={(words) => put({ words })}
+              // Zeros are something else than a RAM that nobody has written.
+              onChange={(words) =>
+                put({ words: setting.ones && !words.length ? [0] : words })
+              }
             />
           )}
           {setting.outputs !== undefined && (

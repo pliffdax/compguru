@@ -147,6 +147,50 @@ fn two_editions_of_a_library_stay_apart() {
     }
 }
 
+/// One circuit has the library, and another one takes an element out of it with
+/// what that element is made of, but nothing else.
+#[test]
+fn all_circuits_of_a_project_have_the_elements() {
+    let mut outer = titled("adder2", "OUT");
+    let Model::Net { elements, .. } = &mut outer.model else {
+        panic!("a circuit")
+    };
+    for e in elements {
+        e.part = [0x0abc_def0, 101];
+    }
+    let library = brought(&library_of(vec![
+        ("Outer", outer),
+        ("Inner", titled("full-adder", "IN")),
+        ("Alone", titled("and2", "NO")),
+    ]));
+    let store = compguru_editor::Store::default();
+    let ask = |command: &str, body: Value| {
+        let done = compguru_editor::ask(&store, command, &body.to_string(), &|| false);
+        done.map(|text| serde_json::from_str::<Value>(&text).unwrap())
+    };
+    let project = ask("project_new", json!({"name": "P", "names": ["One"]})).unwrap();
+    let of = |board: Value| json!({"project": project, "name": "Two", "board": board});
+    ask("circuit_add", of(json!({"library": library}))).unwrap();
+    let afdk = ask("project", json!({"project": project})).unwrap()["afdk"].clone();
+    let names: Vec<_> = afdk
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["name"])
+        .collect();
+    assert_eq!(names, ["Outer", "Inner", "Alone"]);
+
+    let take = |key: &Value| ask("afdk_element", json!({"project": project, "circuit": key}));
+    let taken = take(&afdk[0]["key"]).unwrap();
+    assert_eq!(taken, json!([library[0], library[1]]));
+    let key = taken[0]["key"].as_str().unwrap();
+    let board = alone(key, &taken[0]["shape"], taken.as_array().unwrap().clone());
+    let own = library::make("adder2").unwrap();
+    let shape = serde_json::to_value(&own.shape).unwrap();
+    assert_eq!(rows(&board), rows(&alone("adder2", &shape, vec![])));
+    assert!(take(&json!("0abcdef0-00000001")).is_err());
+}
+
 #[test]
 fn a_library_opened_later_gives_a_project_the_real_element() {
     let mut gate = library::make("and2").unwrap();

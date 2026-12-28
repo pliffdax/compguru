@@ -28,6 +28,8 @@ export interface Setting {
   waves?: number;
   words?: number;
   width?: number;
+  /** The words are ones until somebody writes them. */
+  ones?: boolean;
   inputs?: number;
   outputs?: number;
 }
@@ -91,6 +93,13 @@ export interface Shelf {
   licence: string;
   elements: { key: string; name: string }[];
   libraries: Shelf[];
+}
+/** An element out of a library of AFDK, for the list. */
+export interface Brought {
+  key: string;
+  name: string;
+  /** What is written inside of it. */
+  title: string;
 }
 export interface Board {
   elements: Item[];
@@ -203,6 +212,33 @@ export const legsOf = (board: Board, parts: Parts): Point[][] =>
     const part = parts.get(e.part);
     return part ? ends(part.shape, e.at) : [];
   });
+
+/**
+ * Where each leg of an element is when it gets another size or other legs, by
+ * their numbers from 0. `W` stays `W`, and the digits keep their order.
+ */
+export function sameLegs(old: Shape, now: Shape): (number | undefined)[] {
+  const named = (legs: Leg[]) => {
+    const seen = new Map<string, number>();
+    return legs.map(({ label }) => {
+      const name = label.replace(/\d+$/, "");
+      const n = seen.get(name) ?? 0;
+      seen.set(name, n + 1);
+      return `${name} ${n}`;
+    });
+  };
+  const side = (was: Leg[], is: Leg[], first: number) => {
+    const all = named(is);
+    return named(was).map((name) => {
+      const at = all.indexOf(name);
+      return at < 0 ? undefined : first + at;
+    });
+  };
+  return [
+    ...side(old.left, now.left, 0),
+    ...side(old.right, now.right, now.left.length),
+  ];
+}
 
 /**
  * The part of the sheet that a name takes, with the digit beside it. The core

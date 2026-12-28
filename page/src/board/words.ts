@@ -84,6 +84,7 @@ export const texts = {
   name: ["Signal", "Сигнал"],
   nameHint: ["name", "ім’я"],
   inverted: ["inversion", "інверсія"],
+  pins: ["pins", "виводи"],
   delays: ["delays", "затримки"],
   waves: ["Clock signal", "Синхросигнал"],
   output: ["Output", "Вихід"],
@@ -240,8 +241,8 @@ export const texts = {
     "The project is open. Columns that join several signals into a word did not come over.",
     "Проєкт відкрито. Стовпці, що об’єднують кілька сигналів у слово, не перенеслися.",
   ],
-  addedOne: ["Element added to this circuit", "Елемент додано в цю схему"],
-  added: ["Elements added to this circuit", "Елементи додано в цю схему"],
+  addedOne: ["Element added to the project", "Елемент додано в проєкт"],
+  added: ["Elements added to the project", "Елементи додано в проєкт"],
 } as const satisfies Record<string, Words>;
 
 /** After the files are written: what else the person has to do. */

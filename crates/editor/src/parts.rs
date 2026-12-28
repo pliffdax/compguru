@@ -26,7 +26,7 @@ pub(crate) fn setting(model: &Model) -> Value {
         }
         Model::Memory { flags, .. } => {
             json!({"delays": ["select", "read", "address", "output", "data"],
-                "words": 1u32 << flags[1].min(16), "width": flags[2]})
+                "words": 1u32 << flags[1].min(16), "width": flags[2], "ones": flags[0] == 0})
         }
         Model::Matrix { pins, .. } => {
             let width = |i: usize| pins.get(i).map_or(0, |p| p.width);

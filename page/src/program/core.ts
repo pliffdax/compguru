@@ -6,6 +6,7 @@ import {
   type Language,
   type Own,
   type Press,
+  type Brought,
   type Shelf,
 } from "../board";
 
@@ -26,6 +27,8 @@ export interface Overview {
   main: string;
   circuits: Listed[];
   libraries: Shelf[];
+  /** Elements that one of the circuits has from a library of AFDK. */
+  afdk: Brought[];
   /** What was said of the project when it was given to others the last time. */
   given: Label | null;
 }
@@ -159,6 +162,9 @@ export const core = {
     call<View>("circuit_legs", { project, circuit, names }),
   element: (project: number, circuit: string) =>
     call<Own>("circuit_element", { project, circuit }),
+  /** One of `afdk`, and after it all that it is made of. */
+  fromAfdk: (project: number, circuit: string) =>
+    call<Own[]>("afdk_element", { project, circuit }),
   copy: (project: number, board: Board) =>
     call<null>("clip_put", { project, board }),
   paste: async (project: number) => {

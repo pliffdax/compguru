@@ -343,15 +343,20 @@ pub fn understand(shape: &Shape) -> Option<Model> {
         "ROM" | "RAM" => memory(&l, shape.title == "ROM")?,
         "PLM" => {
             let ([x, n], [y, m]) = (l.group(false, "X")?, l.group(true, "Y")?);
-            let select = l.at("CS")?;
+            let select = l.at("CS");
+            let [input, output] = match select {
+                Some(_) => [IN_IF, OUT_IF],
+                None => [IN, OUT],
+            };
+            let mut pins = vec![
+                pin("IN", n, input, false, x),
+                pin("OUT", m, output, false, y),
+            ];
+            pins.extend(select.map(|n| pin("CS", 1, IN, l.circle(n), n)));
             Model::Matrix {
-                enable: 1,
+                enable: select.is_some().into(),
                 size: [n as i32, m as i32],
-                pins: vec![
-                    pin("IN", n, IN_IF, false, x),
-                    pin("OUT", m, OUT_IF, false, y),
-                    pin("CS", 1, IN, l.circle(select), select),
-                ],
+                pins,
             }
         }
         _ => return None,

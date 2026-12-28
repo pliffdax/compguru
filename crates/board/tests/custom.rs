@@ -283,18 +283,109 @@ fn memories_and_arrays_have_any_size() {
     }
 }
 
-/// A new RAM holds zeros, as the page says. AFDK fills one that nobody has
-/// written with ones, and its projects keep them here.
 #[test]
-fn an_unwritten_memory_is_told_from_a_new_one() {
+fn a_gate_with_cs_is_off_without_it() {
+    for (key, all, some) in [
+        ("and3-cs", '1', '0'),
+        ("nor2-cs", '0', '0'),
+        ("nand2-cs", '0', '1'),
+        ("or5-cs", '1', '1'),
+        ("parity2-cs", '0', '1'),
+    ] {
+        let (mut board, inputs, outputs) = alone(part(key), vec![]);
+        let n = inputs.len() - 1;
+        let ones = "1".repeat(n);
+        let mut get = |word: &str| values(&mut board, &inputs, word)[&outputs[0]];
+        assert_eq!(get(&format!("{ones}1")), all, "{key}");
+        assert_eq!(get(&format!("0{}1", &ones[1..])), some, "{key}");
+        assert_eq!(get(&format!("{ones}0")), 'z', "{key}");
+    }
+    let (mut board, inputs, outputs) = alone(part("pla2x1-always"), vec![]);
+    assert_eq!(inputs.len(), 2);
+    board.elements[0].products = Some(Products {
+        rows: vec!["10 1".into()],
+        inverted: "0".into(),
+    });
+    for (x, want) in [("10", "1"), ("11", "0")] {
+        assert_eq!(word(&values(&mut board, &inputs, x), &outputs), want);
+    }
+}
+
+#[test]
+fn a_register_has_the_control_legs_that_were_chosen() {
+    // The legs from the top: reset, set, DR, the digits, DL, W, +1, -1, > and <.
+    let (mut board, inputs, outputs) = alone(part("rg4-lrudzs"), vec![]);
+    assert_eq!(inputs.len(), 13);
+    let [reset, dr, dl, w, up, down, right, left] =
+        [0, 2, 7, 8, 9, 10, 11, 12].map(|i| &*inputs[i]);
+    let got = play(
+        &mut board,
+        &[
+            &[(reset, '0')],
+            &[(reset, '1'), (up, '0')],
+            &[(up, '1')],
+            &[(right, '0')],
+            &[(right, '1')],
+            &[(left, '0'), (dl, '0'), (dr, '0')],
+            &[(left, '1')],
+            &[(down, '0')],
+            &[(down, '1')],
+            &[(w, '0')],
+            &[(w, '1')],
+        ],
+        &outputs[2..],
+    );
+    let want = [0, 0, 1, 1, 8, 8, 0, 0, 15, 15, 15].map(|v| digits(v, 4));
+    assert_eq!(got, want);
+
+    // Only what was asked for is there, and each set of legs has one name.
+    let legs = |key: &str| {
+        let shape = library::make(key).unwrap().shape;
+        let left: Vec<String> = shape.left.into_iter().map(|l| l.label).collect();
+        (left.join(" "), shape.right.len())
+    };
+    assert_eq!(legs("rg2"), ("D2 D1 W".into(), 2));
+    assert_eq!(legs("rg2-u"), ("D2 D1 W +1".into(), 3));
+    assert_eq!(legs("rg3-lz"), ("R D3 D2 D1 DL W <".into(), 3));
+    for key in [
+        "rg4-zs", "rg4-lrzs", "rg4-udz", "rg4-zl", "rg4-", "rg4-x", "rg1", "rg33-l",
+    ] {
+        assert!(library::make(key).is_none(), "{key}");
+    }
+}
+
+/// AFDK has these elements as well, but not in its library.
+#[test]
+fn afdk_gets_them_with_a_library() {
+    for key in ["and3-cs", "rg8-u", "rg4-lrudzs", "pla4x4-always"] {
+        let (board, ..) = alone(part(key), vec![]);
+        for whole in [false, true] {
+            let export = write(&board, 46000.0, whole).unwrap();
+            assert_eq!(export.kept, [0], "{key}");
+            let bytes = export.library.unwrap().write().unwrap();
+            let own = afp::library(&compguru_afdk::File::read(&bytes).unwrap()).unwrap();
+            assert_eq!(own.len(), 1, "{key}");
+            assert_eq!(own[0].shape, library::make(key).unwrap().shape, "{key}");
+        }
+    }
+}
+
+/// AFDK fills a RAM that nobody has written with ones, and so do we. Zeros
+/// that a person has written are something else.
+#[test]
+fn an_unwritten_memory_is_told_from_one_with_zeros() {
     let held = |board: &Board| {
         run::run(board, &|| false).unwrap().memories[0]
             .words
             .clone()
     };
-    let (new, ..) = alone(part("ram16x4"), vec![]);
-    assert_eq!(held(&new), vec![0; 16]);
+    let (mut new, ..) = alone(part("ram16x4"), vec![]);
+    assert_eq!(held(&new), vec![15; 16]);
+    let (rom, ..) = alone(part("rom16x4"), vec![]);
+    assert_eq!(held(&rom), vec![0; 16]);
 
+    new.elements[0].words = vec![0];
+    assert_eq!(held(&new), vec![0; 16]);
     let mut file = write(&new, 46000.0, false).unwrap().file;
     assert_eq!(held(&afp::read(&file).unwrap()), vec![0; 16]);
     let Content::Element(sheet) = &mut file.item.content else {
