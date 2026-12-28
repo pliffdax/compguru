@@ -1,5 +1,10 @@
 # Changes
 
+## 0.0.4 (28 December 2026)
+
+- The name is written as two words: Comp Guru. Projects and settings stay as they are.
+- On macOS and Windows the new version is installed beside the old one. Remove "CompGuru" by hand.
+
 ## 0.0.3 (28 December 2026)
 
 - Libraries: circuits of one project are elements in another one. "Add a library…" in the menu of the
