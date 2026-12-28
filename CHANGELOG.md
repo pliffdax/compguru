@@ -11,7 +11,7 @@
   a third state, and a PLA can do without its CS.
 - Elements out of a library of AFDK are offered in all circuits of the project.
 - A RAM that nobody has written holds ones, as in AFDK, and not zeros.
-- CompGuru 0.0.2 cannot open a project that has a library, a version, one of the new control legs, or
+- Comp Guru 0.0.2 cannot open a project that has a library, a version, one of the new control legs, or
   was begun from an example in 0.0.3. All other projects open in both.
 - The name of a signal in a circuit out of AFDK no longer lies on an element, on another name or on
   the line of another signal where there is a free place beside it.

@@ -26,7 +26,7 @@ fn sized(app: &AppHandle, address: &str, size: [f64; 2]) -> tauri::Result<Webvie
     let url = WebviewUrl::App(format!("index.html{address}").into());
     let step = f64::from((n - 1) % 8) * 28.0;
     let builder = WebviewWindowBuilder::new(app, format!("window-{n}"), url)
-        .title("CompGuru")
+        .title("Comp Guru")
         .inner_size(size[0], size[1])
         .min_inner_size(size[0].min(720.0) / 2.0, 240.0)
         .visible(!checking());
@@ -163,7 +163,7 @@ pub async fn question(
     let ask = move || {
         app.dialog()
             .message(question)
-            .title("CompGuru")
+            .title("Comp Guru")
             .parent(&window)
             .buttons(MessageDialogButtons::OkCancelCustom(yes, no))
             .blocking_show()

@@ -66,7 +66,7 @@ export function Start({
   return (
     <main className="begin">
       <div className="entry">
-        <h1>CompGuru</h1>
+        <h1>Comp Guru</h1>
         <ul className="ways">
           <li>
             <button type="button" onClick={onNew}>

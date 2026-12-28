@@ -209,7 +209,7 @@ test("a strange file is refused with a message", async ({ page }) => {
   await opened(page, gate("and2"));
   const strange = { name: "a.cg", mimeType: "", buffer: Buffer.from("PK no") };
   await add(page, strange);
-  await expect(said(page)).toHaveText("Це не проєкт CompGuru.");
+  await expect(said(page)).toHaveText("Це не проєкт Comp Guru.");
   await add(page, { ...strange, name: "a.AFL" });
   await expect(said(page)).toContainText("AFDK 2.0");
   await expect(shelf(page)).toHaveCount(0);

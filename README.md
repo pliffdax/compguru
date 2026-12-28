@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/cover-dark.en.jpg">
-  <img alt="CompGuru" src="brand/cover-light.en.jpg">
+  <img alt="Comp Guru" src="brand/cover-light.en.jpg">
 </picture>
 
-# CompGuru
+# Comp Guru
 
 Draw digital circuits and run them. Free, no account, works without internet. [Українською](README.uk.md)
 

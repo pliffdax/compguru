@@ -101,7 +101,7 @@ pub async fn open_project(
             None => {
                 let dialog = app.dialog().file().set_parent(&window);
                 dialog
-                    .add_filter("CompGuru", &["cg", "zip"])
+                    .add_filter("Comp Guru", &["cg", "zip"])
                     .blocking_pick_file()
             }
         };
@@ -134,7 +134,7 @@ pub async fn save_project(
             let dialog = app.dialog().file().set_parent(&window);
             let dialog = dialog
                 .set_file_name(format!("{name}.cg"))
-                .add_filter("CompGuru", &["cg"]);
+                .add_filter("Comp Guru", &["cg"]);
             let Some(path) = dialog.blocking_save_file() else {
                 return Ok(false);
             };
