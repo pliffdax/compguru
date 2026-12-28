@@ -192,6 +192,7 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "set_remove" => text(&store.remove_set(id, a.circuit()?, a.index)?),
         "sets_put" => text(&store.put_sets(id, a.circuit()?, a.sets.clone())?),
         "circuit_legs" => text(&store.legs(id, a.circuit()?, &a.names)?),
+        "afdk_element" => text(&store.from_afdk(id, a.circuit()?)?),
         "circuit_element" => text(&store.element(id, a.circuit()?)?),
         "wait" => text(&store.wait(a.version, WAIT)),
         _ => Err(Diagnostic::new("unknown_command", command)),

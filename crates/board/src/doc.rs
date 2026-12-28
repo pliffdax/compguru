@@ -70,7 +70,8 @@ pub struct Item {
     /// For each output of a generator: the time at 0, at 1, and the phase.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub waves: Vec<[f64; 3]>,
-    /// What a memory holds at the start. The rest of the words are 0.
+    /// What a memory holds at the start. The rest of the words are 0. Without
+    /// any, a ROM holds zeros and a RAM ones, as one that nobody has written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -559,7 +560,7 @@ impl Item {
                 put(d);
                 // A ROM of a library may come with words of its own.
                 if let Model::Memory { flags, .. } = &element.model
-                    && (contents.is_none() || !self.words.is_empty())
+                    && (!self.words.is_empty() || contents.is_none() && flags[0] != 0)
                 {
                     let size = [1 << flags[1].min(15), u16::from(flags[2])];
                     *contents = Some(pack(size, &self.words));

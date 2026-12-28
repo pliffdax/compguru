@@ -53,14 +53,18 @@ and row of each leg. A line belongs to the ID.
 **`table` and `diagram`** list signals. One entry may join several into a number: `RG[7..0]`, or
 `a, b, c` with the highest digit first. **`inputs`** are the sets: what the inputs do in time.
 
+**`contents`** are the words of a memory. Those that are not there are 0, but a RAM without any holds
+ones, as one that nobody has written.
+
 **Rules**
 
 - Circuits, elements and legs are known by ID. Names may change freely.
 - One element, wire or name on a line, in a steady order: a small change is a small diff.
 - A newer format and unknown fields are refused with a message.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
-  belongs to it, and `libraries`. A project without them is still written as format 2, so CompGuru
-  0.0.2 opens it. Formats 1 and 2 are read.
+  belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
+  `"controls": ["up", "reset"]` of `std/register`. A project without them is still written as format 2,
+  so CompGuru 0.0.2 opens it. Formats 1 and 2 are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,
   no links, `/` only.

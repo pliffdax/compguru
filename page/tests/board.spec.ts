@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { groups, known, keyOf } from "../src/board/families";
 import { find } from "../src/board/find";
-import type { Name, Press, Wire } from "../src/board/sheet";
+import type { Board, Name, Press, Wire } from "../src/board/sheet";
 import {
   ask,
   circuits,
@@ -162,7 +162,7 @@ test("the truth table and the inputs go together", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 
   // Later the same values are a step of the timing diagram.
-  await page.getByRole("button", { name: "Крок +10" }).click();
+  await page.getByRole("button", { name: "Крок +10", exact: true }).click();
   await page.keyboard.press("Escape");
   await rows.nth(7).click();
   const pressed = async () =>
@@ -466,7 +466,7 @@ test("a new name that is taken back keeps what was pressed", async ({
   page,
 }) => {
   await live(page, "b").click();
-  await page.getByRole("button", { name: "Крок +10" }).click();
+  await page.getByRole("button", { name: "Крок +10", exact: true }).click();
   await live(page, "b").click();
   const pressed = async () =>
     (await stored(page)).presses
@@ -523,6 +523,28 @@ test("names go on from leg to leg", async ({ page }) => {
   await expect(page.locator(".placing")).toHaveCount(0);
   await expect.poll(names).toEqual(["a", "b", "x1"]);
   await expect(page.getByRole("button", { name: "Вхід або вихід" })).toHaveAttribute("aria-pressed", "false"); // prettier-ignore
+});
+
+test("the sheet stays while the legs are named one after another", async ({
+  page,
+}) => {
+  const elements = [0, 5, 10].map((y): Board["elements"][number] => ({
+    ...{ part: "and3", at: [0, y] },
+  }));
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await opened(page, { elements });
+  await pick(page, "Вхід або вихід");
+  const view = page.locator(".sheet [data-view]");
+  // The first name opens the diagram, which may need room. The rows that come
+  // after it only make the sheet a little lower.
+  let place: string | null = null;
+  for (const y of [1, 2, 3, 6, 7, 8]) {
+    await click(page, -1, y);
+    await expect(page.locator(".sheet .name")).toHaveCount(y > 3 ? y - 2 : y);
+    await still(page);
+    place ??= await view.getAttribute("transform");
+    expect(await view.getAttribute("transform")).toBe(place);
+  }
 });
 
 test("a typed name is taken wherever the person goes next", async ({
@@ -941,7 +963,7 @@ test("time goes on, and the diagram shows the wrong pulse", async ({
   await live(page, "c").click();
   await live(page, "a").click();
   await expect(digit(page, "f")).toHaveText("1");
-  await page.getByRole("button", { name: "Крок +10" }).click();
+  await page.getByRole("button", { name: "Крок +10", exact: true }).click();
   await expect(moment(page)).toHaveValue("10");
   // f falls for a moment while the inverter still works.
   await live(page, "a").click();
@@ -980,7 +1002,7 @@ test("a picture of an enlarged diagram has the part in sight", async ({
 }) => {
   await live(page, "a").click();
   for (let i = 0; i < 4; i++)
-    await page.getByRole("button", { name: "Крок +10" }).click();
+    await page.getByRole("button", { name: "Крок +10", exact: true }).click();
   await expect(moment(page)).toHaveValue("40");
   // What is drawn into the picture, before it becomes points.
   await page.evaluate(() => {
@@ -1173,10 +1195,75 @@ test("a memory and a clock have their own settings", async ({ page }) => {
   await expect.poll(clock).toEqual([[20, 4, 0], usual[1]]);
 });
 
+test("the control legs of a register are chosen", async ({ page }) => {
+  await wipe(page);
+  await place(page, "Регістр", 14, 9);
+  const part = async () => (await stored(page)).elements.at(0)?.part;
+  await expect.poll(part).toBe("store4");
+  const [{ at }] = (await stored(page)).elements;
+  // A line at W, which must stay at W.
+  await pull(page, [at[0] - 1, at[1] + 9], [at[0] - 5, at[1] + 9]);
+  await expect.poll(async () => (await stored(page)).wires.length).toBe(1);
+  await click(page, at[0] + 2, at[1] + 4);
+  const bar = page.locator(".placing");
+  await bar.getByRole("button", { name: "виводи" }).click();
+  const leg = (name: string) =>
+    page.locator(".extras").getByRole("button", { name, exact: true });
+  await leg("S: установити одиниці").click();
+  await expect.poll(part).toBe("rg4-z");
+  await leg("+1: додати 1").click();
+  await expect.poll(part).toBe("rg4-uz");
+  await expect(page.locator(".sheet .leg", { hasText: "+1" })).toBeVisible();
+  await leg("−1: відняти 1").click();
+  // Those that AFDK has too keep their names.
+  await expect.poll(part).toBe("counter4");
+  const { shape } = (await ask(page, "board_parts", { keys: ["counter4"] })).counter4; // prettier-ignore
+  const row = shape.left.find((l: { label: string }) => l.label === "W").row;
+  await expect
+    .poll(async () =>
+      (await stored(page)).wires.flatMap(([a, b, c, d]) => [
+        `${a} ${b}`,
+        `${c} ${d}`,
+      ]),
+    ) // prettier-ignore
+    .toContain(`${at[0] - 1} ${at[1] + row}`);
+  await bar.getByRole("button", { name: "розрядів +" }).click();
+  await expect.poll(part).toBe("counter5");
+});
+
+test("a gate gets a third state", async ({ page }) => {
+  await wipe(page);
+  await place(page, "Викл. АБО", 14, 9);
+  const part = async () => (await stored(page)).elements.at(0)?.part;
+  await expect.poll(part).toBe("xor2");
+  const cs = page.locator(".extras").getByRole("button");
+  await cs.click();
+  await expect.poll(part).toBe("parity2-cs");
+  await expect(page.locator(".sheet .leg", { hasText: "CS" })).toBeVisible();
+  await cs.click();
+  await expect.poll(part).toBe("xor2");
+});
+
+test("a new RAM holds ones, and zeros are written there", async ({ page }) => {
+  await wipe(page);
+  await place(page, "ОЗП", 14, 9);
+  const words = page.getByRole("grid", { name: "Вміст" });
+  const first = words.getByRole("gridcell").first();
+  await expect(first).toHaveText("F");
+  const held = async () => (await stored(page)).elements.at(0)?.words;
+  expect(await held()).toBeUndefined();
+  await words.focus();
+  await page.keyboard.press("Delete");
+  await expect(first).toHaveText("0");
+  await expect.poll(held).toEqual([0, ...Array.from({ length: 15 }, () => 15)]);
+});
+
 test("the list has every element of AFDK", async ({ page }) => {
   for (const { key } of await ask(page, "board_library", {})) {
     const found = known(key);
-    expect(found && keyOf(found.family, found.sizes), key).toBe(key);
+    expect(found && keyOf(found.family, found.sizes, found.legs), key).toBe(
+      key,
+    );
   }
   const keys = groups
     .flatMap((g) => g.families)
@@ -1185,6 +1272,22 @@ test("the list has every element of AFDK", async ({ page }) => {
       keyOf(f, f.sizes.map((s) => s.min)),
       keyOf(f, f.sizes.map((s) => s.max)),
     ]); // prettier-ignore
+  // So does one with other legs than usual.
+  for (const key of [
+    "and4-cs",
+    "parity2-cs",
+    "pla4x4-always",
+    "pla2x3-always",
+    "rg8",
+    "rg4-lz",
+    "rg32-lrudzs",
+  ]) {
+    const found = known(key);
+    expect(found && keyOf(found.family, found.sizes, found.legs), key).toBe(
+      key,
+    );
+    keys.push(key);
+  }
   const parts = await ask(page, "board_parts", { keys });
   for (const [key, part] of Object.entries(parts))
     expect(part, key).not.toBeNull();

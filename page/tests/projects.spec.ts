@@ -220,7 +220,7 @@ test("the diagram and the table have windows of their own", async ({
 }) => {
   await opened(page, example);
   await page.getByRole("switch", { name: "b", exact: true }).click();
-  await page.getByRole("button", { name: "Крок +10" }).click();
+  await page.getByRole("button", { name: "Крок +10", exact: true }).click();
   await page.getByRole("switch", { name: "a", exact: true }).first().click();
   await page.getByRole("button", { name: "Таблиця", exact: true }).click();
   const apart = async (name: string) => {

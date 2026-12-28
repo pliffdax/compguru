@@ -1,5 +1,6 @@
 //! Circuits that belong together.
 use crate::{Circuit, Given, HERE, LIBRARY, MOST_LEGS, library, linked, new_id};
+use compguru_afdk::file::Model;
 use compguru_board::{
     doc::{Board, Body, Own},
     own,
@@ -7,7 +8,7 @@ use compguru_board::{
 use compguru_net::{Diagnostic, Result, fail};
 use std::{
     cell::Cell,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     sync::Arc,
 };
 
@@ -211,6 +212,44 @@ impl Project {
         let ids = shown.filter_map(|l| circuit.legs.iter().find(|c| c.name == l.label));
         own.legs = ids.map(|l| l.id.clone()).collect();
         Ok(own)
+    }
+
+    /// The elements out of AFDK's libraries that some circuit has, each once.
+    pub fn from_afdk(&self) -> Vec<&Own> {
+        let mut seen = HashSet::new();
+        let all = self.circuits.iter().flat_map(|(_, c)| &c.board.library);
+        all.filter(|o| !linked(&o.key) && seen.insert(&o.key))
+            .collect()
+    }
+
+    /// One of them for another circuit, and after it all that it is made of.
+    pub fn with_parts(&self, key: &str) -> Result<Vec<Own>> {
+        let has = |c: &&(String, Circuit)| c.1.board.library.iter().any(|o| o.key == key);
+        let Some((_, circuit)) = self.circuits.iter().find(has) else {
+            return fail("circuit_missing", key);
+        };
+        let library = &circuit.board.library;
+        let mut all: Vec<&Own> = library.iter().filter(|o| o.key == key).collect();
+        let mut next = 0;
+        while let Some(own) = all.get(next) {
+            next += 1;
+            let Body::Model(inside) = &own.body else {
+                continue;
+            };
+            let Model::Net { elements, .. } = &inside.0 else {
+                continue;
+            };
+            let edition = own.edition;
+            for part in elements.iter().map(|e| e.part) {
+                let mine = |o: &&Own| o.part == Some(part) && o.edition == edition;
+                if let Some(own) = library.iter().find(mine)
+                    && all.iter().all(|o| o.key != own.key)
+                {
+                    all.push(own);
+                }
+            }
+        }
+        Ok(all.into_iter().cloned().collect())
     }
 
     /// The drawing with everything that its elements have inside.

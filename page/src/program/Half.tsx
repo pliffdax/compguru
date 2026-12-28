@@ -185,6 +185,10 @@ export function Shown({
     (id: string) => core.element(project, id),
     [project],
   );
+  const fromAfdk = useCallback(
+    (key: string) => core.fromAfdk(project, key),
+    [project],
+  );
   const name = circuitOf(overview, circuit)?.name;
   const closed = circuit.startsWith(shelved);
   if (!view || !board || name === undefined) return null;
@@ -209,6 +213,8 @@ export function Shown({
         closed={closed}
         fresh={view.fresh}
         libraries={overview.libraries}
+        afdk={overview.afdk}
+        onAfdk={fromAfdk}
         brought={active ? brought : undefined}
         onBrought={ways.brought}
         onDropLibrary={ways.dropLibrary}

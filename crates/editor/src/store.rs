@@ -93,8 +93,18 @@ pub struct Overview {
     pub main: String,
     pub circuits: Vec<Listed>,
     pub libraries: Vec<Shelf>,
+    /// Elements that one of the circuits has from a library of AFDK.
+    pub afdk: Vec<Brought>,
     /// Nothing until the project was given to others.
     pub given: Option<Label>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Brought {
+    pub key: String,
+    pub name: String,
+    /// What is written inside of it.
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -288,6 +298,14 @@ impl Open {
             main: p.main.clone(),
             circuits: circuits.collect(),
             libraries: self.shelves(),
+            afdk: {
+                let one = |o: &Own| Brought {
+                    key: o.key.clone(),
+                    name: o.name.clone(),
+                    title: o.shape.title.clone(),
+                };
+                p.from_afdk().into_iter().map(one).collect()
+            },
             given: self.label(),
         }
     }
@@ -787,6 +805,12 @@ impl Store {
             own.body = Default::default();
             Ok(own)
         })
+    }
+
+    /// An element out of a library of AFDK for a circuit that does not have it,
+    /// and those that it is made of.
+    pub fn from_afdk(&self, id: u32, key: &str) -> Result<Vec<Own>> {
+        self.with(id, |o| o.project.with_parts(key))
     }
 
     pub fn copied(&self, id: u32, board: Board) -> Result<()> {

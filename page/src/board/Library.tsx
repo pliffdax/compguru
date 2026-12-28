@@ -2,21 +2,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
 import type { Tool } from "./Desk";
-import { known, titleOf, whole } from "./families";
+import { known, whole } from "./families";
 import { find } from "./find";
 import { usual } from "./Placing";
-import { linked, type Board, type Shelf } from "./sheet";
+import { linked, type Board, type Brought, type Shelf } from "./sheet";
 import { texts } from "./words";
 
 /** The library whose elements are in sight. It stays so in the next circuit. */
 let unfolded: string | null = null;
 
+const nameOf = ({ name, title, key }: Brought) => name || title || key;
+
 /** The elements as a person draws them, by their kinds. */
 export function Library({
   board,
   libraries,
+  afdk,
   tool,
   onCircuit,
+  onAfdk,
   onDrop: onLeave,
   onTool,
 }: {
@@ -25,6 +29,10 @@ export function Library({
   tool: Tool | null;
   /** Takes an element of a library into the hand. */
   onCircuit: (key: string, byKeys: boolean) => void;
+  /** Elements out of AFDK's libraries that some circuit has, and how one of
+      them comes to this one. */
+  afdk: Brought[];
+  onAfdk: (key: string, byKeys: boolean) => void;
   /** The project does not need a library any more. */
   onDrop: (library: Shelf) => void;
   /** `byKeys` when it is taken with the keyboard. */
@@ -45,8 +53,12 @@ export function Library({
     unfolded = open;
   }, [open]);
   const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
-  const brought = board.library.filter(
-    (o) => !linked(o.key) && own(titleOf(o.key, board.library, t)),
+  const mine = board.library
+    .filter((o) => !linked(o.key))
+    .map(({ key, name, shape: { title } }) => ({ key, name, title }));
+  const has = new Set(mine.map((o) => o.key));
+  const brought = [...mine, ...afdk.filter((o) => !has.has(o.key))].filter(
+    (o) => own(nameOf(o)),
   );
   // The name of a library brings all of it.
   const shelves = libraries.flatMap((l) => {
@@ -57,6 +69,8 @@ export function Library({
   const current = key ? known(key)?.family : undefined;
   const pick = (next: string, byKeys = false) =>
     onTool({ as: "part", key: next }, byKeys);
+  const pickAfdk = (key: string, byKeys: boolean) =>
+    has.has(key) ? pick(key, byKeys) : onAfdk(key, byKeys);
   const drop = () => onTool(null);
   return (
     <div className="library" role="group" aria-label={t(texts.elements)}>
@@ -81,7 +95,7 @@ export function Library({
             else if (first) pick(usual(first), true);
             else if (shelves.length)
               onCircuit(shelves[0].elements[0].key, true); // prettier-ignore
-            else if (brought.length) pick(brought[0].key, true);
+            else if (brought.length) pickAfdk(brought[0].key, true);
           }}
         />
       </label>
@@ -141,10 +155,10 @@ export function Library({
               {brought.map((o) => (
                 <Tile
                   key={o.key}
-                  sign={o.shape.title.slice(0, 3)}
-                  name={titleOf(o.key, board.library, t)}
+                  sign={o.title.slice(0, 3)}
+                  name={nameOf(o)}
                   current={key === o.key}
-                  onPick={(byKeys) => pick(o.key, byKeys)}
+                  onPick={(byKeys) => pickAfdk(o.key, byKeys)}
                   onDrop={drop}
                 />
               ))}

@@ -2,9 +2,17 @@
 
 ## Unreleased: 0.0.3
 
+- A register can have any of the control legs: shifts, +1, -1, R and S. A gate can have a CS and with it
+  a third state, and a PLA can do without its CS.
+- Elements out of a library of AFDK are offered in all circuits of the project.
+- A RAM that nobody has written holds ones, as in AFDK, and not zeros.
+- A line at the W of a register, and at other legs like it, stays there when the register gets another
+  size.
+- A button for 100 units of time.
 - A circuit that was put into another one is not in the hand once more when a third one opens, and
   Esc puts it down on Windows as well.
 - A circuit that you moved or enlarged is found so when you come back to it.
+- The sheet stays where it is while you name one leg after another in a circuit that has just opened.
 - The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
 - Libraries: circuits of one project are elements in another one. "Add a library…" in the menu of the
