@@ -325,31 +325,20 @@ svg text.edge {
   position: relative;
 
   summary {
-    display: flex;
-    align-items: center;
     gap: 6px;
+    inline-size: auto;
     min-block-size: 32px;
     margin-block-start: 8px;
-    padding-inline: 8px 36px;
-    border-radius: 6px;
+    padding-inline: 6px 36px;
     color: var(--pale);
     font-size: 13px;
-    list-style: none;
-    cursor: pointer;
   }
-  summary::-webkit-details-marker {
-    display: none;
+  summary::before {
+    position: static;
+    flex: none;
   }
   summary:hover {
     color: var(--graphite);
-  }
-  summary .icon-line {
-    flex: none;
-    inline-size: 12px;
-    margin-inline-start: -2px;
-  }
-  details:not([open]) .icon-line {
-    transform: rotate(-90deg);
   }
   h2 {
     margin: 0;
@@ -363,7 +352,7 @@ svg text.edge {
     display: block;
     inline-size: 100%;
     block-size: 30px;
-    padding-inline: 24px 8px;
+    padding-inline: 26px 8px;
     border-radius: 6px;
     overflow: hidden;
     font-size: 14px;
@@ -377,7 +366,7 @@ svg text.edge {
     background: var(--hover);
   }
   li [aria-pressed="true"] {
-    background: linear-gradient(var(--ink) 0 0) 24px 100% / calc(100% - 32px)
+    background: linear-gradient(var(--ink) 0 0) 26px 100% / calc(100% - 34px)
       2px no-repeat;
     color: var(--ink);
   }

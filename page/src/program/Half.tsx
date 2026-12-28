@@ -25,6 +25,8 @@ export interface Ways {
   add: (board?: Board, name?: string, said?: Words, sets?: InputSet[]) => void;
   remove: (circuit: string) => void;
   dropLibrary: (library: Shelf) => void;
+  /** The elements of AFDK have come to their circuit. */
+  brought: () => void;
   fail: (cause: unknown) => void;
 }
 
@@ -206,6 +208,7 @@ export function Shown({
         fresh={view.fresh}
         libraries={overview.libraries}
         brought={active ? brought : undefined}
+        onBrought={ways.brought}
         onDropLibrary={ways.dropLibrary}
         name={lowered(name)}
         active={active}

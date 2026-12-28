@@ -244,13 +244,6 @@ fn an_update_says_what_it_changes_here() {
 /// An element whose circuit is gone is unknown, whatever its name says.
 #[test]
 fn an_element_that_is_gone_does_nothing() {
-    let mut old = library("L", "and2");
-    old.circuits[0].1.name = "&".into();
-    for (n, text) in [("a", ""), ("b", " ")] {
-        for l in old.circuits[0].1.legs.iter_mut().filter(|l| l.name == n) {
-            l.name = text.into();
-        }
-    }
     let mut project = user("P", &library("L", "and2"));
     let main = project.main.clone();
     let mut board = project.get(&main).unwrap().board.clone();
@@ -375,7 +368,7 @@ fn a_damaged_file_never_ends_the_program() {
     let texts = texts.into_inner();
     for (n, (_, text)) in texts.iter().enumerate() {
         for i in (0..text.len()).step_by(5) {
-            for sign in [b'9', b'"', b']', b'-'] {
+            for sign in *b"9\"]-" {
                 let mut bytes = text.clone().into_bytes();
                 bytes[i] = sign;
                 let Ok(changed) = String::from_utf8(bytes) else {

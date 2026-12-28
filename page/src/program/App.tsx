@@ -166,7 +166,9 @@ function Window({
   // Circuits -----------------------------------------------------------------
   const ways: Ways = {
     // A circuit is open in one place, and asking for it again goes there.
-    open: (id, half) =>
+    open: (id, half) => {
+      // What was said belongs to what the person did before.
+      setSaid(undefined);
       setShown((s) => {
         const there = s.halves.findIndex((h) => h.tabs.includes(id));
         const at = there >= 0 ? there : (half ?? s.at);
@@ -177,7 +179,8 @@ function Window({
             : { tabs: h.tabs.includes(id) ? h.tabs : [...h.tabs, id], open: id }, // prettier-ignore
         );
         return { ...s, halves, at };
-      }),
+      });
+    },
     close: (id) =>
       setShown((s) => ({ ...s, ...trimmed(s.halves.map(without(id)), s.at) })),
     beside: (id) =>
@@ -225,6 +228,7 @@ function Window({
         .then((sure) => (sure ? core.remove(now.id, id).then(look) : undefined))
         .catch(fail);
     },
+    brought: () => setBrought(undefined),
     dropLibrary: ({ id, name }) => {
       if (!now) return;
       const question = t(texts.dropSure).replace("%", () => name);

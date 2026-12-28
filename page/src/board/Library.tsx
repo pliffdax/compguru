@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
 import type { Tool } from "./Desk";
@@ -8,8 +8,8 @@ import { usual } from "./Placing";
 import { linked, type Board, type Shelf } from "./sheet";
 import { texts } from "./words";
 
-/** Libraries that the person has folded, for as long as the window is open. */
-const folded = new Set<string>();
+/** The library whose elements are in sight. It stays so in the next circuit. */
+let unfolded: string | null = null;
 
 /** The elements as a person draws them, by their kinds. */
 export function Library({
@@ -32,6 +32,18 @@ export function Library({
 }) {
   const { t } = useSpeech();
   const [wanted, setWanted] = useState("");
+  // One at a time, or the ordinary elements would be far below. The one that
+  // has just come opens by itself.
+  const [open, setOpen] = useState(unfolded);
+  const [seen, setSeen] = useState(libraries);
+  if (seen !== libraries) {
+    setSeen(libraries);
+    const come = libraries.find((l) => seen.every((s) => s.id !== l.id));
+    if (come) setOpen(come.id);
+  }
+  useEffect(() => {
+    unfolded = open;
+  }, [open]);
   const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
   const brought = board.library.filter(
     (o) => !linked(o.key) && own(titleOf(o.key, board.library, t)),
@@ -93,7 +105,8 @@ export function Library({
           <Shelved
             key={l.id}
             library={l}
-            searched={Boolean(wanted.trim())}
+            open={open === l.id || Boolean(wanted.trim())}
+            onOpen={() => setOpen(open === l.id ? null : l.id)}
             current={key}
             onPick={onCircuit}
             onDrop={() => onLeave(l)}
@@ -145,36 +158,32 @@ export function Library({
 
 /** The elements of one library. Their names are longer than those of parts. */
 function Shelved({
-  library: { id, name, version, author, licence, elements },
-  searched,
+  library: { name, version, author, licence, elements },
+  open,
+  onOpen,
   current,
   onPick,
   onDrop,
 }: {
   library: Shelf;
-  /** What was found is seen in any case. */
-  searched: boolean;
+  open: boolean;
+  onOpen: () => void;
   current: string | null;
   onPick: (key: string, byKeys: boolean) => void;
   onDrop: () => void;
 }) {
   const { t } = useSpeech();
-  const [shut, setShut] = useState(folded.has(id));
   const by = [author, licence].filter(Boolean).join(", ");
   return (
     <section className="shelf">
-      <details open={searched || !shut}>
+      <details open={open}>
         <summary
           title={[name, by].filter(Boolean).join("\n")}
           onClick={(e) => {
             e.preventDefault();
-            if (searched) return;
-            if (shut) folded.delete(id);
-            else folded.add(id);
-            setShut(!shut);
+            onOpen();
           }}
         >
-          <Icon is="opens" />
           <h2>{name}</h2>
           {version}
         </summary>

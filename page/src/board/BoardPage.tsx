@@ -140,6 +140,7 @@ export function BoardPage({
   onCircuit,
   onDropLibrary,
   brought,
+  onBrought,
   onInside,
   onAdd,
   sets,
@@ -182,6 +183,8 @@ export function BoardPage({
   onDropLibrary: (library: Shelf) => void;
   /** Elements out of a library of AFDK for this circuit. */
   brought?: Own[];
+  /** They are there, and no other circuit gets them. */
+  onBrought: () => void;
   /** The person wants to see the circuit behind an element. */
   onInside: (id: string) => void;
   /** With what the person has to know of it. */
@@ -584,7 +587,10 @@ export function BoardPage({
   useEffect(() => {
     if (taking) wish.current(taking.id, taking.byKeys);
   }, [taking, wish]);
-  const accept = useNow(own);
+  const accept = useNow((more: Own[]) => {
+    own(more);
+    onBrought();
+  });
   useEffect(() => {
     if (brought) accept.current(brought);
   }, [brought, accept]);

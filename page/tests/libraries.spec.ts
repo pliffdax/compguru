@@ -87,7 +87,11 @@ test("a library is added, and its elements are put as any other", async ({
   const copy = await ask(page, "project_take", { data });
   await page.goto(`./?project=${copy}`);
   await expect(page.locator(".sheet .part")).toHaveCount(3);
-  await expect(shelf(page).locator("li")).toHaveCount(2);
+  // There it is folded, and its elements are one click away.
+  const elements = shelf(page).locator("li").first();
+  await expect(elements).toBeHidden();
+  await shelf(page).getByRole("heading").click();
+  await expect(elements).toBeVisible();
 });
 
 test("the inside of a library is tried and not changed", async ({ page }) => {
@@ -209,4 +213,27 @@ test("a strange file is refused with a message", async ({ page }) => {
   await add(page, { ...strange, name: "a.AFL" });
   await expect(said(page)).toContainText("AFDK 2.0");
   await expect(shelf(page)).toHaveCount(0);
+});
+
+test("elements of AFDK go into the circuit that is open", async ({ page }) => {
+  const library = await workshop(page, "Вентилі", "Мій вентиль");
+  const own = await ask(page, "circuit_element", { project: library.id, circuit: library.ids[0] }); // prettier-ignore
+  const board = { elements: [{ part: own.key, at: [0, 0] }], library: [own] };
+  const files = await ask(page, "board_export", { project: library.id, board, whole: true }); // prettier-ignore
+  await opened(page, gate("or2"), gate("and2"));
+  await add(page, {
+    name: "their.AFL",
+    mimeType: "",
+    buffer: Buffer.from(files.library, "base64"),
+  });
+  await expect(said(page)).toContainText("додано в цю схему");
+  const brought = page.locator(".library").getByText("З бібліотек AFDK");
+  await expect(brought).toBeVisible();
+  await expect.poll(async () => (await stored(page)).library.length).toBe(1);
+  // The next one that is opened gets nothing.
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  await expect(page.locator(".sheet .title")).toHaveText("&");
+  await still(page);
+  await expect(brought).toHaveCount(0);
+  expect((await stored(page)).library).toHaveLength(0);
 });
