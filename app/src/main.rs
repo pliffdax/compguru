@@ -138,6 +138,7 @@ fn main() {
             ask,
             forget,
             files::save,
+            files::downloads,
             files::open_project,
             files::save_project,
             files::recent,

@@ -2,8 +2,17 @@
 
 ## Unreleased: 0.0.3
 
+- A circuit that was put into another one is not in the hand once more when a third one opens, and
+  Esc puts it down on Windows as well.
 - A circuit that you moved or enlarged is found so when you come back to it.
+- The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
+- Libraries: circuits of one project are elements in another one. "Add a library…" in the menu of the
+  project takes a `.cg` file and keeps a copy of it, so the project still opens on any computer.
+- A newer file of the same library says first what it changes in your circuits. Undo brings the old
+  one back.
+- "Save as a library…" writes a file for others with a version, an author and a licence.
+- Undo goes on past the moment when a circuit inside of another one got other inputs or outputs.
 - The name of a signal in a circuit out of AFDK no longer lies on an element, on another name or on
   the line of another signal where there is a free place beside it.
 

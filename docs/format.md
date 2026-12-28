@@ -1,25 +1,38 @@
 # The `.cg` file
 
-*Format 2. It may change until 0.1.0; after that every version reads it.*
+*Format 3. It may change until 0.1.0; after that every version reads it.*
 
 A `.cg` file is a ZIP:
 
 ```
 compguru.json                 the manifest
 circuits/full-adder.json      one file for each circuit
+libraries/a81kd0zz/…          a library in use, whole: the same files again
 ```
 
 ```json
 {
-  "format": 2,
+  "format": 3,
   "kind": "project",
+  "id": "h3v8w2qe",
   "name": "Adder",
+  "version": "1.2.0",
+  "author": "",
+  "licence": "MIT",
   "main": "k2m9x4ta",
   "circuits": [
     {"id":"k2m9x4ta","file":"circuits/full-adder.json"}
+  ],
+  "libraries": [
+    "a81kd0zz"
   ]
 }
 ```
+
+**`id`** is what other projects know this one by. Without it, it is the ID of the first circuit.
+**`version`**, `author` and `licence` are there once the project was given to others, and
+`"draft": true` if it has changed since. **`libraries`** are the IDs of those in `libraries/`.
+Any project can be a library, so there is no other `kind`.
 
 **A circuit holds** its name and legs, elements, wires, names, sets of inputs, the rows of the
 diagram and table, and the settings of a run. **It does not hold** zoom, undo, results or the
@@ -31,12 +44,11 @@ moment shown, so looking at a circuit never changes its file.
 | --- | --- |
 | `std/ram`, `"words": 16, "digits": 4` | one of the program |
 | `here/p7d1c8we` | a circuit of this project |
+| `library/a81kd0zz/m3n4p5q6` | a circuit of a library of this project |
 | `afdk/0abcdef0-00000064` | one of an AFDK library, kept whole in `afdk` |
 
 `looks` says how the circuits in use looked when the lines to them were drawn: size, and the ID, name
 and row of each leg. A line belongs to the ID.
-
-*Planned for 0.0.3: `"kind": "library"`, and libraries in use under `libraries/`.*
 
 **`table` and `diagram`** list signals. One entry may join several into a number: `RG[7..0]`, or
 `a, b, c` with the highest digit first. **`inputs`** are the sets: what the inputs do in time.
@@ -46,6 +58,10 @@ and row of each leg. A line belongs to the ID.
 - Circuits, elements and legs are known by ID. Names may change freely.
 - One element, wire or name on a line, in a steady order: a small change is a small diff.
 - A newer format and unknown fields are refused with a message.
-- Format 2 added `instant`: the elements answer at once. Format 1 is still read.
-- There are limits on size, files, depth and legs (255). No `..`, no links, `/` only.
+- Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
+  belongs to it, and `libraries`. A project without them is still written as format 2, so CompGuru
+  0.0.2 opens it. Formats 1 and 2 are read.
+- A library finds the libraries that it uses inside of itself. None may have itself inside.
+- There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,
+  no links, `/` only.
 - A ZIP without `compguru.json` is not ours. The program says so.

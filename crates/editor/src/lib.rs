@@ -2,6 +2,7 @@
 
 mod examples;
 mod files;
+mod newer;
 mod parts;
 mod store;
 
@@ -19,7 +20,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     time::Duration,
 };
-pub use store::{Listed, Overview, Store, View};
+pub use store::{Element, Label, Listed, Overview, Shelf, Store, Taken, View};
 
 pub type Result<T> = std::result::Result<T, Diagnostic>;
 
@@ -91,6 +92,20 @@ struct About {
     sets: Vec<InputSet>,
     version: u64,
     force: bool,
+    /// The lines were laid anew, and the person has done nothing.
+    laid: bool,
+    /// Which library, by its ID.
+    library: String,
+    /// What a person says of the project that they give to others.
+    label: Said,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Said {
+    version: String,
+    author: String,
+    licence: String,
 }
 
 impl About {
@@ -140,18 +155,31 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "project" => text(&store.overview(id)?),
         "project_new" => text(&store.create(&a.name, &a.names.concat())?),
         "examples" => text(&examples::list(&a.language)),
+        // `names` are the names of the releases.
+        "newer" => text(&newer::newer(&a.names)),
         "example" => text(&store.begin(examples::project(&a.name, &a.language)?)?),
         "project_take" => text(&store.take(&files::bytes(&a.data)?)?),
         "project_bytes" => text(&files::text(&store.bytes(id)?)),
         "project_rename" => text(&store.rename(id, None, &a.name)?),
         "project_close" => text(&store.close(id, a.force)?),
         "project_saved" => text(&store.saved(id)?),
+        "library_take" => text(&store.take_library(id, &files::bytes(&a.data)?, a.force)?),
+        "library_drop" => text(&store.drop_library(id, &a.library)?),
+        "library_give" => {
+            let Said {
+                version,
+                author,
+                licence,
+            } = &a.label;
+            text(&files::text(&store.give(id, version, author, licence)?))
+        }
         "clip_put" => text(&store.copied(id, a.board.unwrap_or_default())?),
         "clip_get" => text(&store.pasted(id)?),
         "circuit" => text(&store.view(id, a.circuit()?)?),
         "circuit_change" => {
             let board = a.board.clone().unwrap_or_default();
-            text(&store.change(id, a.circuit()?, a.base, board)?)
+            let act = if a.laid { Store::lay } else { Store::change };
+            text(&act(store, id, a.circuit()?, a.base, board)?)
         }
         "circuit_undo" => text(&store.back(id, a.circuit()?, true)?),
         "circuit_redo" => text(&store.back(id, a.circuit()?, false)?),

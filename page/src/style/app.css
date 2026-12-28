@@ -166,6 +166,35 @@
     border-block-start: 1px solid var(--edge);
   }
 }
+/* One quiet line. Only what can be pressed is in the ink of the words. */
+.version {
+  color: var(--pale);
+  font-size: 13px;
+
+  button {
+    padding: 4px 0;
+    color: var(--graphite);
+    text-decoration: underline var(--edge);
+    text-underline-offset: 4px;
+  }
+  button:hover {
+    text-decoration-color: var(--ink);
+  }
+}
+.project-menu .version {
+  padding: 0 10px 6px;
+
+  /* In the line, and not an item of the menu. */
+  button {
+    display: inline;
+    inline-size: auto;
+    font-size: inherit;
+  }
+  button,
+  button:hover {
+    background: none;
+  }
+}
 .fold {
   position: absolute;
   z-index: 2;
@@ -465,5 +494,24 @@
   .working {
     border-inline-start: 0;
     border-block-start: 1px solid var(--edge);
+  }
+}
+/* What an update of a library changes, element by element. */
+.changes {
+  display: grid;
+  gap: 10px;
+  max-block-size: 40dvh;
+  overflow-y: auto;
+
+  strong {
+    font-weight: 500;
+  }
+  li {
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: var(--pale);
+    font-size: 13px;
   }
 }

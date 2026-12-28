@@ -5,7 +5,7 @@
 
 # CompGuru
 
-Draw digital circuits and run them. Free, no account, no internet. [Українською](README.uk.md)
+Draw digital circuits and run them. Free, no account, works without internet. [Українською](README.uk.md)
 
 ## Start
 

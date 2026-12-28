@@ -122,6 +122,8 @@ pub fn element(board: &Board, key: &str, name: &str, legs: &[String]) -> Own {
             .map(|(_, e)| e.clone())
             .collect(),
         presses: vec![],
+        table: vec![],
+        diagram: vec![],
         time: 0.0,
         spread: 0.0,
         load: 0,

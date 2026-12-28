@@ -1,7 +1,8 @@
 //! A project as one file, and as a folder with the same files in it.
 use crate::{
-    Circuit, FORMAT, Project,
+    Circuit, FORMAT, Given, Project,
     circuit::{identifier, json},
+    library::DEEP,
 };
 use compguru_net::{Diagnostic, Result, fail};
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     io::{Cursor, Read, Write},
     path::Path,
+    sync::Arc,
 };
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -17,20 +19,41 @@ const MANIFEST: &str = "compguru.json";
 /// Another program has files that end in `.cg`, and this is inside of them.
 const WORK: &str = "manifest.json";
 
+/// What a project without libraries needs, so that an older program reads it.
+const PLAIN: u32 = 2;
+/// The folder of the libraries, each in one that is called by its ID.
+const LIBRARIES: &str = "libraries";
+
 /// Far more than anybody draws.
 const MOST_FILES: usize = 1000;
 const MOST_PACKED: usize = 64 << 20;
 const MOST_IN_ONE: u64 = 16 << 20;
 const MOST_IN_ALL: u64 = 128 << 20;
+/// Letters in the name of a project or a circuit, and in the name of an author.
+const LONG: usize = 1000;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     format: u32,
     kind: String,
+    /// Without it the ID of the first circuit is that of the project.
+    #[serde(default)]
+    id: Option<String>,
     name: String,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    licence: String,
+    #[serde(default)]
+    draft: bool,
     main: String,
     circuits: Vec<Entry>,
+    /// The IDs of the libraries that lie in `libraries/`.
+    #[serde(default)]
+    libraries: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,7 +87,24 @@ fn plain(name: &str) -> String {
 
 fn files(project: &Project) -> Result<Files> {
     project.check()?;
+    project.check_libraries(&mut vec![])?;
     let mut files = Files::new();
+    collect(project, "", &mut files);
+    let most = files.values().map(String::len).max().unwrap_or(0) as u64;
+    let all: u64 = files.values().map(|f| f.len() as u64).sum();
+    if files.len() > MOST_FILES || most > MOST_IN_ONE || all > MOST_IN_ALL {
+        return fail("project_size", "");
+    }
+    Ok(files)
+}
+
+/// Whether the project can be written to a file and read from it again.
+pub(crate) fn fits(project: &Project) -> Result<()> {
+    files(project).map(|_| ())
+}
+
+/// The files of a project, and of the libraries in it, under the folder `at`.
+fn collect(project: &Project, at: &str, files: &mut Files) {
     let mut circuits = vec![];
     for (id, circuit) in &project.circuits {
         let name = match plain(&circuit.name) {
@@ -73,30 +113,59 @@ fn files(project: &Project) -> Result<Files> {
         };
         let path = format!("circuits/{name}.json");
         // Two circuits may have one name.
-        let path = match files.contains_key(&path) {
+        let path = match files.contains_key(&format!("{at}{path}")) {
             true => format!("circuits/{name}-{id}.json"),
             false => path,
         };
-        files.insert(path.clone(), circuit.write());
+        files.insert(format!("{at}{path}"), circuit.write());
         circuits.push(Entry {
             id: id.clone(),
             file: path,
         });
     }
-    let lines: Vec<String> = circuits.iter().map(json).collect();
-    let manifest = format!(
-        "{{\n  \"format\": {FORMAT},\n  \"kind\": \"project\",\n  \"name\": {},\n  \"main\": {},\n  \"circuits\": [\n    {}\n  ]\n}}\n",
-        json(&project.name),
-        json(&project.main),
-        lines.join(",\n    ")
+    let list = |name: &str, lines: Vec<String>| {
+        let lines = lines.join(",\n    ");
+        (json(&name), format!("[\n    {lines}\n  ]"))
+    };
+    let mut fields = vec![];
+    let mut add = |name: &str, value: String| fields.push((json(&name), value));
+    let known = project.circuits.first().is_some_and(|c| c.0 == project.id);
+    let plain = known && project.given.is_none() && project.libraries.is_empty();
+    add("format", if plain { PLAIN } else { FORMAT }.to_string());
+    add("kind", json(&"project"));
+    if !known {
+        add("id", json(&project.id));
+    }
+    add("name", json(&project.name));
+    if let Some(g) = &project.given {
+        add("version", json(&g.version.to_string()));
+        add("author", json(&g.author));
+        add("licence", json(&g.licence));
+        if g.draft {
+            add("draft", json(&true));
+        }
+    }
+    add("main", json(&project.main));
+    fields.push(list("circuits", circuits.iter().map(json).collect()));
+    if !project.libraries.is_empty() {
+        let ids = project.libraries.iter().map(|l| json(&l.id));
+        fields.push(list("libraries", ids.collect()));
+    }
+    let fields = fields
+        .iter()
+        .map(|(name, value)| format!("  {name}: {value}"));
+    let fields: Vec<String> = fields.collect();
+    files.insert(
+        format!("{at}{MANIFEST}"),
+        format!("{{\n{}\n}}\n", fields.join(",\n")),
     );
-    files.insert(MANIFEST.into(), manifest);
-    Ok(files)
+    for library in &project.libraries {
+        collect(library, &format!("{at}{LIBRARIES}/{}/", library.id), files);
+    }
 }
 
 fn project(files: &Files) -> Result<Project> {
-    let damaged = |e: serde_json::Error| Diagnostic::new("project_damaged", e.to_string());
-    let Some(text) = files.get(MANIFEST) else {
+    if !files.contains_key(MANIFEST) {
         return fail(
             match files.contains_key(WORK) {
                 true => "project_other",
@@ -104,7 +173,22 @@ fn project(files: &Files) -> Result<Project> {
             },
             "",
         );
-    };
+    }
+    let project = tree(files, "", 0)?;
+    project.check()?;
+    project.check_libraries(&mut vec![])?;
+    Ok(project)
+}
+
+/// The project whose files lie in the folder `at`, `deep` libraries inside.
+fn tree(files: &Files, at: &str, deep: usize) -> Result<Project> {
+    let wrong = |field: &str| Diagnostic::new("project_damaged", format!("{at}{field}"));
+    let damaged = |e: serde_json::Error| wrong(&e.to_string());
+    if deep > DEEP {
+        return fail("library_depth", "");
+    }
+    let text = files.get(&format!("{at}{MANIFEST}"));
+    let text = text.ok_or_else(|| wrong(MANIFEST))?;
     let Number { format } = serde_json::from_str(text).map_err(damaged)?;
     if format > FORMAT {
         return fail("project_newer", format.to_string());
@@ -113,26 +197,65 @@ fn project(files: &Files) -> Result<Project> {
     if manifest.kind != "project" || format == 0 {
         return fail("project_newer", manifest.kind);
     }
+    let short = |text: &str| text.chars().nth(LONG).is_none();
+    for (field, text) in [
+        ("name", &manifest.name),
+        ("author", &manifest.author),
+        ("licence", &manifest.licence),
+    ] {
+        if !short(text) {
+            return Err(wrong(field));
+        }
+    }
     let mut ids = HashSet::new();
     let mut circuits = vec![];
     for Entry { id, file } in manifest.circuits {
         if !identifier(&id) || !ids.insert(id.clone()) {
-            return fail("project_damaged", id);
+            return Err(wrong(&id));
         }
-        let Some(text) = files.get(&file) else {
-            return fail("project_damaged", file);
+        let Some(text) = files.get(&format!("{at}{file}")) else {
+            return Err(wrong(&file));
         };
         let circuit = Circuit::read(text)
-            .map_err(|e| Diagnostic::new(e.code, format!("{file}: {}", e.field)))?;
+            .map_err(|e| Diagnostic::new(e.code, format!("{at}{file}: {}", e.field)))?;
+        if !short(&circuit.name) {
+            return Err(wrong(&file));
+        }
         circuits.push((id, circuit));
     }
-    let project = Project {
+    let id = match (manifest.id, circuits.first()) {
+        (Some(id), _) if identifier(&id) => id,
+        (None, Some(first)) => first.0.clone(),
+        _ => return Err(wrong("id")),
+    };
+    let given = match manifest.version {
+        Some(version) => Some(Given {
+            version: version.parse().map_err(|_| wrong("version"))?,
+            author: manifest.author,
+            licence: manifest.licence,
+            draft: manifest.draft,
+        }),
+        None => None,
+    };
+    let mut libraries = vec![];
+    for id in manifest.libraries {
+        if !identifier(&id) {
+            return Err(wrong(&id));
+        }
+        let library = tree(files, &format!("{at}{LIBRARIES}/{id}/"), deep + 1)?;
+        if library.id != id {
+            return Err(wrong(&id));
+        }
+        libraries.push(Arc::new(library));
+    }
+    Ok(Project {
+        id,
         name: manifest.name,
         main: manifest.main,
         circuits,
-    };
-    project.check()?;
-    Ok(project)
+        libraries,
+        given,
+    })
 }
 
 /// The same project always gives the same bytes.
@@ -215,20 +338,33 @@ pub fn write_folder(project: &Project, folder: &Path) -> Result<()> {
 }
 
 pub fn read_folder(folder: &Path) -> Result<Project> {
-    let failed = |e: std::io::Error| Diagnostic::new("file_read_failed", e.to_string());
-    let mut files = Files::new();
-    let mut add = |name: String| -> Result<()> {
-        let text = std::fs::read_to_string(folder.join(&name)).map_err(failed)?;
-        files.insert(name, text);
-        Ok(())
-    };
-    add(MANIFEST.into())?;
-    for entry in std::fs::read_dir(folder.join("circuits")).map_err(failed)? {
-        let name = entry.map_err(failed)?.file_name();
-        let name = name.to_string_lossy();
-        if name.ends_with(".json") {
-            add(format!("circuits/{name}"))?;
+    fn add(folder: &Path, at: &str, deep: usize, files: &mut Files) -> std::io::Result<()> {
+        let name = format!("{at}{MANIFEST}");
+        files.insert(name.clone(), std::fs::read_to_string(folder.join(name))?);
+        for entry in std::fs::read_dir(folder.join(format!("{at}circuits")))? {
+            let name = entry?.file_name();
+            let name = format!("{at}circuits/{}", name.to_string_lossy());
+            if name.ends_with(".json") {
+                let text = std::fs::read_to_string(folder.join(&name))?;
+                files.insert(name, text);
+            }
         }
+        let libraries = format!("{at}{LIBRARIES}");
+        if deep > DEEP || !folder.join(&libraries).is_dir() {
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(folder.join(&libraries))? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                let name = entry.file_name();
+                let at = format!("{libraries}/{}/", name.to_string_lossy());
+                add(folder, &at, deep + 1, files)?;
+            }
+        }
+        Ok(())
     }
+    let mut files = Files::new();
+    add(folder, "", 0, &mut files)
+        .map_err(|e| Diagnostic::new("file_read_failed", e.to_string()))?;
     project(&files)
 }

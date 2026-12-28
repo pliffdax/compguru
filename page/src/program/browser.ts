@@ -92,5 +92,9 @@ export const browser: Shell = {
     return Promise.resolve();
   },
   leave: () => Promise.resolve(close()),
+  downloads() {
+    open("https://github.com/pliffdax/compguru/releases", "_blank", "noopener");
+    return Promise.resolve();
+  },
   ask: (question) => Promise.resolve(confirm(question)),
 };

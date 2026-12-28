@@ -1,10 +1,12 @@
 import {
   boardOf,
   program,
+  shelved,
   type Board,
   type Language,
   type Own,
   type Press,
+  type Shelf,
 } from "../board";
 
 export interface Listed {
@@ -23,6 +25,54 @@ export interface Overview {
   unsaved: boolean;
   main: string;
   circuits: Listed[];
+  libraries: Shelf[];
+  /** What was said of the project when it was given to others the last time. */
+  given: Label | null;
+}
+/** What others see of a library. */
+export interface Label {
+  version: string;
+  author: string;
+  licence: string;
+}
+/** What another version of a library changes for an element in use. */
+export interface Difference {
+  name: string;
+  /** The names of the circuits that have it inside. */
+  users: string[];
+  gone: boolean;
+  /** The names of the legs that go, and of those that come. */
+  lost: string[];
+  come: string[];
+}
+/** What has become of a file that was chosen as a library. */
+export type Taken =
+  | { done: "added" | "same"; name: string }
+  | {
+      done: "updated";
+      name: string;
+      /** Whether a circuit uses it, where the step can be undone. */
+      used: boolean;
+    }
+  | {
+      /** The person is asked first. */
+      done: "offer";
+      /** The one that is there, and the one in the file. */
+      names: [string, string];
+      versions: [string | null, string | null];
+      older: boolean;
+      changes: Difference[];
+      fresh: string[];
+    };
+/** A circuit by its ID, or one of a library by its key. */
+export function circuitOf(
+  { circuits, libraries }: Overview,
+  id: string,
+): { name: string } | undefined {
+  if (!id.startsWith(shelved)) return circuits.find((c) => c.id === id);
+  const all = (shelves: Shelf[]): Shelf["elements"] =>
+    shelves.flatMap((l) => [...l.elements, ...all(l.libraries)]);
+  return all(libraries).find((e) => e.key === id);
 }
 export interface InputSet {
   name: string;
@@ -57,6 +107,9 @@ export const core = {
     call<number>("project_new", { name, names: [circuit] }),
   take: (data: string) => call<number>("project_take", { data }),
   /** Projects that come with the program. */
+  /** The version of the program, and the newest of the releases if it is newer. */
+  newer: (names: string[]) =>
+    call<{ version: string; newer?: string }>("newer", { names }),
   examples: (language: Language) =>
     call<{ key: string; name: string }[]>("examples", { language }),
   example: (name: string, language: Language) =>
@@ -68,8 +121,22 @@ export const core = {
     call<null>("project_close", { project, force }),
   circuit: (project: number, circuit: string) =>
     call<View>("circuit", { project, circuit }),
-  change: (project: number, circuit: string, base: number, board: Board) =>
-    call<View>("circuit_change", { project, circuit, base, board }),
+  change: (
+    project: number,
+    circuit: string,
+    base: number,
+    board: Board,
+    /** Only the lines were laid anew, which is no step for undo. */
+    laid: boolean,
+  ) => call<View>("circuit_change", { project, circuit, base, board, laid }),
+  /** `force` when the person has agreed to an update. */
+  takeLibrary: (project: number, data: string, force = false) =>
+    call<Taken>("library_take", { project, data, force }),
+  dropLibrary: (project: number, library: string) =>
+    call<null>("library_drop", { project, library }),
+  /** The file for others. */
+  giveLibrary: (project: number, label: Label) =>
+    call<string>("library_give", { project, label }),
   step: (project: number, circuit: string, undo: boolean) =>
     call<View>(undo ? "circuit_undo" : "circuit_redo", { project, circuit }),
   chooseSet: (project: number, circuit: string, index: number) =>

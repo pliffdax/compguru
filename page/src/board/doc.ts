@@ -14,7 +14,7 @@ import {
   through,
   to,
   type Board,
-  here,
+  linked,
   type Choice,
   type Item,
   type Name,
@@ -546,8 +546,8 @@ export function adopt(
     const same = known.get(is);
     if (same) return same;
     let key = o.key;
-    // A circuit of the project is itself, however it looks here.
-    if (key.startsWith(here) && used.has(key)) return key;
+    // A circuit of the project or a library is itself, however it looks here.
+    if (linked(key) && used.has(key)) return key;
     for (let n = 1; used.has(key); n++) key = `own-${n}`;
     all.push({ ...o, key });
     known.set(is, key);

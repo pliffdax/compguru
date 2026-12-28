@@ -1,5 +1,5 @@
 //! Circuits that belong together.
-use crate::{Circuit, HERE, Leg, MOST_LEGS, new_id};
+use crate::{Circuit, Given, HERE, LIBRARY, MOST_LEGS, library, linked, new_id};
 use compguru_board::{
     doc::{Board, Body, Own},
     own,
@@ -8,13 +8,14 @@ use compguru_net::{Diagnostic, Result, fail};
 use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
+    sync::Arc,
 };
 
 /// Circuits inside of circuits.
 const DEPTH: usize = 8;
 /// Elements, lines and names of a drawing with all that is inside of it. A file
 /// of a few lines can ask for more than any memory holds.
-const UNFOLDED: usize = 2_000_000;
+pub(crate) const UNFOLDED: usize = 2_000_000;
 
 /// How much deeper and how much larger it may still get.
 #[derive(Clone, Copy)]
@@ -25,11 +26,17 @@ struct Room<'a> {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Project {
+    /// By it another project knows this one as a library.
+    pub id: String,
     pub name: String,
     /// The circuit that opens first.
     pub main: String,
     /// In the order of the list, each with its ID.
     pub circuits: Vec<(String, Circuit)>,
+    /// The projects whose circuits stand in these, each whole.
+    pub libraries: Vec<Arc<Project>>,
+    /// Nothing until the person has given it to others.
+    pub given: Option<Given>,
 }
 
 impl<'a> Room<'a> {
@@ -56,29 +63,36 @@ fn used(board: &Board) -> BTreeSet<&str> {
     parts.filter_map(|e| e.part.strip_prefix(HERE)).collect()
 }
 
+/// A circuit of a library is changed where it belongs.
+fn absent(id: &str) -> Diagnostic {
+    let code = match id.starts_with(LIBRARY) {
+        true => "library_closed",
+        false => "circuit_missing",
+    };
+    Diagnostic::new(code, id)
+}
+
 impl Project {
     /// With one empty circuit.
     pub fn new(name: &str, circuit: &str) -> Self {
         let id = new_id();
         Self {
+            id: id.clone(),
             name: name.into(),
             main: id.clone(),
             circuits: vec![(id, Circuit::new(circuit))],
+            ..Default::default()
         }
     }
 
     pub fn get(&self, id: &str) -> Result<&Circuit> {
         let found = self.circuits.iter().find(|c| c.0 == id);
-        found
-            .map(|c| &c.1)
-            .ok_or_else(|| Diagnostic::new("circuit_missing", id))
+        found.map(|c| &c.1).ok_or_else(|| absent(id))
     }
 
     pub fn get_mut(&mut self, id: &str) -> Result<&mut Circuit> {
         let found = self.circuits.iter_mut().find(|c| c.0 == id);
-        found
-            .map(|c| &mut c.1)
-            .ok_or_else(|| Diagnostic::new("circuit_missing", id))
+        found.map(|c| &mut c.1).ok_or_else(|| absent(id))
     }
 
     pub fn add(&mut self, circuit: Circuit) -> String {
@@ -132,6 +146,10 @@ impl Project {
 
     /// A drawing may not have an element that has the drawing itself inside.
     pub fn allowed(&self, id: &str, board: &Board) -> Result<()> {
+        let mut keys = board.elements.iter().map(|e| &e.part);
+        if let Some(key) = keys.find(|k| linked(k) && !library::plain(k)) {
+            return fail("project_element", key);
+        }
         for next in used(board) {
             if let Some(mut way) = self.way(next, id) {
                 way.insert(0, self.get(id)?.name.clone());
@@ -149,37 +167,45 @@ impl Project {
         if self.get(&self.main).is_err() {
             return fail("project_damaged", "main");
         }
-        Ok(())
+        self.libraries.iter().try_for_each(|l| l.check())
     }
 
     /// The circuit gets legs when it is used for the first time: its inputs and
     /// the outputs that lead nowhere else.
     pub fn give_legs(&mut self, id: &str) -> Result<()> {
+        self.legs_within(id, &Cell::new(UNFOLDED))
+    }
+
+    pub(crate) fn legs_within(&mut self, id: &str, left: &Cell<usize>) -> Result<()> {
         if !self.get(id)?.legs.is_empty() {
             return Ok(());
         }
-        let board = self.filled(&self.get(id)?.board)?;
+        let board = self.fill(&self.get(id)?.board, Room::new(left))?;
         let mut legs = own::signals(&board);
         legs.retain(|s| s.leg);
         legs.sort_by_key(|s| !s.input);
-        let legs = legs.into_iter().take(MOST_LEGS).map(|s| Leg {
-            id: new_id(),
-            name: s.name,
-        });
-        self.get_mut(id)?.legs = legs.collect();
+        let names = legs.into_iter().take(MOST_LEGS).map(|s| s.name);
+        self.get_mut(id)?.put_legs(id, names);
         Ok(())
     }
 
-    /// A circuit as an element, as it looks now.
-    pub fn element(&self, id: &str) -> Result<Own> {
-        self.inside(id, Room::new(&Cell::new(UNFOLDED)))
+    /// A circuit as an element, as it looks now: one of the project by its ID,
+    /// or one of a library by `library/…`.
+    pub fn element(&self, circuit: &str) -> Result<Own> {
+        let key = match circuit.starts_with(LIBRARY) {
+            true => circuit.to_owned(),
+            false => format!("{HERE}{circuit}"),
+        };
+        self.inside(&key, Room::new(&Cell::new(UNFOLDED)))
     }
 
-    fn inside(&self, id: &str, room: Room) -> Result<Own> {
-        let circuit = self.get(id)?;
+    fn inside(&self, key: &str, room: Room) -> Result<Own> {
+        let missing = || Diagnostic::new("circuit_missing", key);
+        let (of, id) = self.behind(key).ok_or_else(missing)?;
+        let circuit = of.get(id)?;
         let names: Vec<String> = circuit.legs.iter().map(|l| l.name.clone()).collect();
-        let board = self.fill(&circuit.board, room)?;
-        let mut own = own::element(&board, &format!("{HERE}{id}"), &circuit.name, &names);
+        let board = of.fill(&circuit.board, room)?;
+        let mut own = own::element(&board, key, &circuit.name, &names);
         let shown = own.shape.left.iter().chain(&own.shape.right);
         // A name that no signal has any more is not a leg.
         let ids = shown.filter_map(|l| circuit.legs.iter().find(|c| c.name == l.label));
@@ -196,15 +222,12 @@ impl Project {
         let room = room.with(board)?;
         let mut board = board.clone();
         for look in &mut board.library {
-            let Some(id) = look.key.strip_prefix(HERE) else {
+            // Without its circuit it stays unknown, and the run says so.
+            let Some((of, id)) = self.behind(&look.key) else {
                 continue;
             };
-            // Without its circuit it stays unknown, and the run says so.
-            if self.get(id).is_err() {
-                continue;
-            }
-            let now = self.inside(id, room)?;
-            let names = self.names(id)?;
+            let now = self.inside(&look.key, room)?;
+            let names = of.names(id)?;
             let shape = &mut look.shape;
             for (leg, id) in shape
                 .left
@@ -230,10 +253,10 @@ impl Project {
 
     /// The drawing as a person sees it: names of legs as they are now, and
     /// nothing of what is inside.
-    pub fn shown(&self, id: &str) -> Result<Board> {
-        let mut board = self.filled(&self.get(id)?.board)?;
+    pub fn shown(&self, circuit: &str) -> Result<Board> {
+        let mut board = self.filled(&self.seen(circuit)?.board)?;
         for own in &mut board.library {
-            if own.key.starts_with(HERE) {
+            if linked(&own.key) {
                 own.body = Body::Shape;
             }
         }

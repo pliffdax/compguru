@@ -9,6 +9,11 @@ export const texts = {
     "Такого елемента немає. Спробуйте «тригер», «суматор» або «&».",
   ],
   signalName: ["Input or output", "Вхід або вихід"],
+  dropLibrary: ["Take the library away", "Прибрати бібліотеку"],
+  closed: [
+    "This circuit is in a library. Its inputs can be changed here, and its drawing in the library itself.",
+    "Це схема з бібліотеки. Тут можна змінювати входи, а креслення – лише в самій бібліотеці.",
+  ],
   brought: ["From AFDK libraries", "З бібліотек AFDK"],
   ourSize: ["not in AFDK", "немає в AFDK"],
   notInAfdk: [
@@ -235,8 +240,8 @@ export const texts = {
     "The project is open. Columns that join several signals into a word did not come over.",
     "Проєкт відкрито. Стовпці, що об’єднують кілька сигналів у слово, не перенеслися.",
   ],
-  addedOne: ["Element added", "Елемент додано"],
-  added: ["Elements added", "Елементи додано"],
+  addedOne: ["Element added to this circuit", "Елемент додано в цю схему"],
+  added: ["Elements added to this circuit", "Елементи додано в цю схему"],
 } as const satisfies Record<string, Words>;
 
 /** After the files are written: what else the person has to do. */
@@ -273,15 +278,15 @@ export const delayNames: Record<string, Words> = {
 
 const troubles: Record<string, (p: Trouble) => Words> = {
   unknown_element: ({ name }) => [
-    `“${name}” is not known here, so it does not work. Open its .AFL library.`,
-    `«${name}» тут невідомий, тому не працює. Відкрийте його бібліотеку .AFL.`,
+    `“${name}” is not known here, so it does not work. Add the library that has it.`,
+    `«${name}» тут невідомий, тому не працює. Додайте бібліотеку, у якій він є.`,
   ],
   unknown_inside: ({ name }) => {
     const what = name && ` (“${name}”)`;
     const inside = name && ` («${name}»)`;
     return [
-      `One of the elements has unknown parts inside${what}. Open its .AFL library.`,
-      `В одному з елементів є невідомі частини${inside}. Відкрийте його бібліотеку .AFL.`,
+      `One of the elements has unknown parts inside${what}. Add the library that has them.`,
+      `В одному з елементів є невідомі частини${inside}. Додайте бібліотеку, у якій вони є.`,
     ];
   },
   clash: ({ name, time }) => {

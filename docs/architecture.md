@@ -14,7 +14,8 @@ Each part knows only those below it. The page and `editor` speak JSON.
 
 - **One process owns everything.** Windows and tabs only show it. A closed tab loses nothing.
 - **A change names the revision it was made on.** An old one is refused, and the page asks again.
-- **Undo belongs to a circuit**, not to a window.
+- **Undo belongs to a circuit**, not to a window. An update of a library is one step for all
+  circuits that use it: undone in one, it is undone in all.
 - **Every window is a full editor.** In a window a circuit is open in one place, a tab of one half.
   Two windows may show the same circuit: the later change is refused and asked for again.
 - **A circuit as an element is a reference.** Its lines are kept with the look they were drawn for and

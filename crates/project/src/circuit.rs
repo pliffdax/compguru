@@ -1,5 +1,7 @@
 //! One circuit, and the text that keeps it.
 use crate::{
+    id_of,
+    library::{linked, plain},
     new_id,
     standard::{Sizes, key_of, name_of},
 };
@@ -122,7 +124,7 @@ impl Look {
     fn own(self) -> Result<Own> {
         let all = self.left.iter().chain(&self.right);
         let fits = |n: i32| (1..=1000).contains(&n);
-        if !self.key.starts_with(HERE)
+        if !plain(&self.key)
             || !self.size.into_iter().all(fits)
             || !fits(self.column)
             || self.left.len() + self.right.len() > MOST_LEGS
@@ -199,7 +201,7 @@ impl Placed {
     fn new(item: &Item) -> Self {
         let (kind, sizes) = match name_of(&item.part) {
             Some((name, sizes)) => (format!("{STANDARD}{name}"), sizes),
-            None if item.part.starts_with(HERE) => (item.part.clone(), Sizes::default()),
+            None if linked(&item.part) => (item.part.clone(), Sizes::default()),
             None => (format!("{AFDK}{}", item.part), Sizes::default()),
         };
         let item = item.clone();
@@ -235,7 +237,7 @@ impl Placed {
         } else if let Some(key) = self.kind.strip_prefix(AFDK) {
             Some(key.to_owned())
         } else {
-            Some(self.kind.clone()).filter(|k| k.starts_with(HERE))
+            Some(self.kind.clone()).filter(|k| plain(k))
         };
         let Some(part) = key else {
             return fail("project_element", json(&(&self.kind, sizes)));
@@ -287,10 +289,10 @@ impl Circuit {
         let used: HashSet<&str> = board.elements.iter().map(|e| e.part.as_str()).collect();
         board
             .library
-            .retain(|o| !o.key.starts_with(HERE) || used.contains(o.key.as_str()));
+            .retain(|o| !linked(&o.key) || used.contains(o.key.as_str()));
         for own in &mut board.library {
             // What is inside comes from the project, always anew.
-            if own.key.starts_with(HERE) {
+            if linked(&own.key) {
                 own.body = Body::Shape;
             }
         }
@@ -299,6 +301,29 @@ impl Circuit {
             set.presses.clone_from(&board.presses);
         }
         self.board = board;
+    }
+
+    /// The legs in their order. One that is there keeps its ID. A new one gets it
+    /// from its name: whoever takes this circuit for an element first, in this
+    /// project or in a copy of it, gives the same IDs.
+    pub fn put_legs(&mut self, circuit: &str, names: impl IntoIterator<Item = String>) {
+        let old = std::mem::take(&mut self.legs);
+        let elements = self.board.elements.iter().map(|e| e.id.clone());
+        let mut taken: HashSet<String> = elements.chain(old.iter().map(|l| l.id.clone())).collect();
+        let one = |name: String| {
+            if let Some(leg) = old.iter().find(|l| l.name == name) {
+                return leg.clone();
+            }
+            let mut text = format!("{circuit} {name}");
+            while !taken.insert(id_of(&text)) {
+                text.push('+');
+            }
+            Leg {
+                id: id_of(&text),
+                name,
+            }
+        };
+        self.legs = names.into_iter().map(one).collect();
     }
 
     /// The text of the file: one element, wire or name on a line.
@@ -323,8 +348,7 @@ impl Circuit {
         );
         add("wires", b.wires.iter().map(json).collect());
         add("names", b.names.iter().map(json).collect());
-        let (looks, afdk): (Vec<&Own>, Vec<&Own>) =
-            b.library.iter().partition(|o| o.key.starts_with(HERE));
+        let (looks, afdk): (Vec<&Own>, Vec<&Own>) = b.library.iter().partition(|o| linked(&o.key));
         add("looks", looks.iter().map(|o| json(&Look::new(o))).collect());
         add("afdk", afdk.iter().map(json).collect());
         let named = self.sets.iter().any(|s| !s.name.is_empty());
@@ -362,7 +386,7 @@ impl Circuit {
         let elements: Result<Vec<Item>> = text.elements.into_iter().map(Placed::item).collect();
         let looks: Result<Vec<Own>> = text.looks.into_iter().map(Look::own).collect();
         let mut library = looks?;
-        if text.afdk.iter().any(|o| o.key.starts_with(HERE)) {
+        if text.afdk.iter().any(|o| linked(&o.key)) {
             return fail("project_damaged", "afdk");
         }
         library.extend(text.afdk);

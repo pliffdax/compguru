@@ -429,3 +429,59 @@ test("either half closes, and the other gets the window", async ({ page }) => {
     await expect(page.locator(".tabs > span")).toHaveCount(2);
   }
 });
+
+test("a newer version is looked for only when asked", async ({
+  page,
+  context,
+}) => {
+  const answers = [
+    { status: 500, body: "" },
+    { json: [{ tag_name: "v0.0.1" }, { tag_name: "a <b>word</b>" }] },
+    { json: [{ tag_name: "v0.0.1" }, { tag_name: "v99.1.0" }] },
+  ];
+  let asked = 0;
+  await context.route("https://api.github.com/**", (route) =>
+    route.fulfill(answers[asked++]),
+  );
+  await page.goto("./");
+  const line = page.locator(".version");
+  await expect(line).toHaveText(/^Версія \d+\.\d+\.\d+: чи є новіша\?$/);
+  expect(asked).toBe(0);
+  await line.getByRole("button").click();
+  await expect(line).toHaveText(/: GitHub не відповідає, чи є новіша\?$/);
+  await line.getByRole("button").click();
+  await expect(line).toHaveText(/: найновіша$/);
+  await expect(line.getByRole("button")).toHaveCount(0);
+  // The same line stands in the menu of a project.
+  await begin(page, "Лічильник");
+  await page.locator("[popovertarget=project-menu]").click();
+  await line.getByRole("button").click();
+  const get = line.getByRole("button", { name: "завантажити 99.1.0" });
+  await expect(get).toBeVisible();
+  await context.route("https://github.com/**", (route) =>
+    route.fulfill({ body: "files" }),
+  );
+  const opening = context.waitForEvent("page");
+  await get.click();
+  await expect(await opening).toHaveURL("https://github.com/pliffdax/compguru/releases"); // prettier-ignore
+  expect(asked).toBe(3);
+});
+
+test("the hand is free again in the next circuit", async ({ page }) => {
+  await opened(page, example);
+  const add = page.getByRole("button", { name: "Нова схема", exact: true });
+  await add.click();
+  await expect(page.locator(".circuits li")).toHaveCount(2);
+  await still(page);
+  const hand = page.locator(".placing");
+  await page.getByRole("button", { name: /^Поставити у відкриту схему/ }).click(); // prettier-ignore
+  await expect(hand).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  // What was taken there is not taken once more here.
+  await add.click();
+  await expect(page.locator(".circuits li")).toHaveCount(3);
+  await expect(page.locator(".tabs > span")).toHaveCount(3);
+  await still(page);
+  await expect(hand).toHaveCount(0);
+});

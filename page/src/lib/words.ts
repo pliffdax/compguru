@@ -125,6 +125,50 @@ export const problems: Record<string, Words> = {
     "Name the inputs and outputs of this circuit first:",
     "Спершу підпишіть входи й виходи цієї схеми:",
   ],
+  clip_library: [
+    "What was copied has elements of a library that this project does not have. Add the library first.",
+    "У скопійованому є елементи бібліотеки, якої в цьому проєкті немає. Спершу додайте її.",
+  ],
+  library_itself: [
+    "This is the same project. It cannot be a library of itself.",
+    "Це той самий проєкт. Він не може бути бібліотекою самого себе.",
+  ],
+  library_empty: [
+    "There are no elements in it: no circuit has names at its inputs and outputs.",
+    "У ньому немає елементів: у жодній схемі не підписано входи й виходи.",
+  ],
+  library_circle: [
+    "This library has the project itself inside:",
+    "Усередині цієї бібліотеки є сам проєкт:",
+  ],
+  library_depth: [
+    "Libraries lie one inside another more than 8 times.",
+    "Бібліотеки вкладено одна в одну понад 8 разів.",
+  ],
+  library_version: [
+    "The project has this very version with other contents. The author has to give the new one another number:",
+    "У проєкті вже є ця версія, але з іншим вмістом. Автор має дати новій інший номер:",
+  ],
+  library_used: [
+    "The library stays: its elements are in",
+    "Бібліотека лишається, бо її елементи є у схемах:",
+  ],
+  library_missing: [
+    "The project does not have this library any more.",
+    "Цієї бібліотеки в проєкті вже немає.",
+  ],
+  library_closed: [
+    "This circuit is in a library and is changed there.",
+    "Це схема з бібліотеки, змінювати її можна лише там.",
+  ],
+  version_wrong: [
+    "A version is three numbers, for example 1.0.0.",
+    "Версія – це три числа, наприклад 1.0.0.",
+  ],
+  version_old: [
+    "The project has changed since the last version. The new one has to be greater than",
+    "Після останньої версії проєкт змінився. Нова має бути більша за",
+  ],
   clip_circuits: [
     "Circuits of another project cannot be pasted. Copy without them.",
     "Схеми іншого проєкту вставити не можна. Скопіюйте без них.",
@@ -153,6 +197,10 @@ const naming = new Set([
   "project_taken",
   "circuit_used",
   "circuit_no_legs",
+  "library_circle",
+  "library_version",
+  "library_used",
+  "version_old",
 ]);
 
 export const explain = (

@@ -195,6 +195,8 @@ impl Own {
     /// The model, unless it is drawn or nobody knows it.
     fn model(&self) -> Option<(Model, Params)> {
         match &self.body {
+            // A circuit that is gone is not the element whose name it has.
+            Body::Shape if !self.legs.is_empty() => None,
             Body::Shape => {
                 let model = model::understand(&self.shape)?;
                 let params = model::params(&model);
