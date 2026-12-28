@@ -70,6 +70,28 @@ export interface Own {
 }
 /** Before the ID of a circuit of the project, in the key of an element. */
 export const here = "here/";
+/** Before the IDs of a library and of its circuit. */
+export const shelved = "library/";
+/** Whether a circuit stands behind the element, and not only a part. */
+export const linked = (key: string) =>
+  key.startsWith(here) || key.startsWith(shelved);
+/** A circuit is asked for by its ID, and one of a library by the whole key. */
+export const circuitBehind = (key: string) =>
+  key.startsWith(here) ? key.slice(here.length) : key;
+export const keyOfCircuit = (circuit: string) =>
+  circuit.startsWith(shelved) ? circuit : `${here}${circuit}`;
+
+/** A library of the project, with those that lie in it. */
+export interface Shelf {
+  id: string;
+  name: string;
+  /** Nothing if its author has not given it one, or has gone on since. */
+  version: string | null;
+  author: string;
+  licence: string;
+  elements: { key: string; name: string }[];
+  libraries: Shelf[];
+}
 export interface Board {
   elements: Item[];
   wires: Wire[];

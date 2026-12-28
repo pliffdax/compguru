@@ -264,18 +264,16 @@ svg text.edge {
   inline-size: 320px;
   max-block-size: calc(100dvh - 56px);
 }
-.board-menu label {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
+.menu li label {
+  display: block;
   padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
-.board-menu label:hover {
+.menu li label:hover {
   background: var(--hover);
 }
-.board-menu label:focus-within {
+.menu li label:focus-within {
   outline: 2px solid var(--ink);
 }
 
@@ -321,6 +319,70 @@ svg text.edge {
   color: var(--pale);
   font-size: 13px;
   font-weight: 400;
+}
+/* A library of the project: its elements have names and no signs. */
+.shelf {
+  position: relative;
+
+  summary {
+    gap: 6px;
+    inline-size: auto;
+    min-block-size: 32px;
+    margin-block-start: 8px;
+    padding-inline: 6px 36px;
+    color: var(--pale);
+    font-size: 13px;
+  }
+  summary::before {
+    position: static;
+    flex: none;
+  }
+  summary:hover {
+    color: var(--graphite);
+  }
+  h2 {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  li button {
+    display: block;
+    inline-size: 100%;
+    block-size: 30px;
+    padding-inline: 26px 8px;
+    border-radius: 6px;
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  li button:hover {
+    background: var(--hover);
+  }
+  li [aria-pressed="true"] {
+    background: linear-gradient(var(--ink) 0 0) 26px 100% / calc(100% - 34px)
+      2px no-repeat;
+    color: var(--ink);
+  }
+  > .drop {
+    position: absolute;
+    inset: 0 0 auto auto;
+    block-size: 32px;
+  }
+}
+@media (hover: hover) {
+  .shelf:not(:hover) .drop:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+.aside {
+  padding: 16px;
 }
 .naming {
   display: flex;

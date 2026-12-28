@@ -14,3 +14,7 @@ and a changed library changes finished circuits.
 
 **5. Checks run on our computers.** One command, `./check`, works everywhere and answers at once.
 GitHub Actions are off. If they come, then as one workflow for pull requests.
+
+**6. Any project can be a library.** A second kind of project would need a second kind of window and a
+decision before the first element is drawn. A version is needed only by others, so it is asked for when
+the project is given to them; whether something has changed since, the program knows by itself.
