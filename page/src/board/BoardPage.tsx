@@ -147,6 +147,7 @@ export function BoardPage({
   onCopy,
   onPaste,
   put: taking,
+  onPut,
   side,
   bar,
   only,
@@ -195,6 +196,8 @@ export function BoardPage({
   onPaste: () => Promise<Board | null>;
   /** Another circuit that the person wants to put here. */
   put?: { id: string; byKeys: boolean };
+  /** It is taken, and the next circuit does not get it once more. */
+  onPut: () => void;
   /** Where the elements to choose from stand, if they are for this circuit. */
   side: HTMLElement | null;
   /** Where the menu of the circuit stands. */
@@ -583,7 +586,10 @@ export function BoardPage({
       }
     }, fail);
   };
-  const wish = useNow(circuit);
+  const wish = useNow((id: string, byKeys: boolean) => {
+    circuit(id, byKeys);
+    onPut();
+  });
   useEffect(() => {
     if (taking) wish.current(taking.id, taking.byKeys);
   }, [taking, wish]);
@@ -675,13 +681,15 @@ export function BoardPage({
     change(next, again(board, next, chosen, by));
   };
   // WebKit gives the focus to nothing when a button is clicked. The keys are
-  // for the drawing then as well.
+  // for the drawing then as well. Chromium leaves it on the button, and one of
+  // the list of circuits is not a part of this page.
   const heard = useNow(keys);
   useEffect(() => {
     if (!active) return;
     const listen = (e: Pressed) => {
-      if (e.target === document.body && !document.querySelector("dialog[open]"))
-        heard.current(e);
+      const at = e.target as HTMLElement;
+      const ours = at === document.body || (e.key === "Escape" && at.closest(".circuits")); // prettier-ignore
+      if (ours && !document.querySelector("dialog[open]")) heard.current(e);
     };
     document.addEventListener("keydown", listen);
     return () => document.removeEventListener("keydown", listen);

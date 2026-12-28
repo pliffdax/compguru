@@ -466,3 +466,22 @@ test("a newer version is looked for only when asked", async ({
   await expect(await opening).toHaveURL("https://github.com/pliffdax/compguru/releases"); // prettier-ignore
   expect(asked).toBe(3);
 });
+
+test("the hand is free again in the next circuit", async ({ page }) => {
+  await opened(page, example);
+  const add = page.getByRole("button", { name: "Нова схема", exact: true });
+  await add.click();
+  await expect(page.locator(".circuits li")).toHaveCount(2);
+  await still(page);
+  const hand = page.locator(".placing");
+  await page.getByRole("button", { name: /^Поставити у відкриту схему/ }).click(); // prettier-ignore
+  await expect(hand).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  // What was taken there is not taken once more here.
+  await add.click();
+  await expect(page.locator(".circuits li")).toHaveCount(3);
+  await expect(page.locator(".tabs > span")).toHaveCount(3);
+  await still(page);
+  await expect(hand).toHaveCount(0);
+});

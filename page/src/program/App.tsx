@@ -230,6 +230,7 @@ function Window({
         .catch(fail);
     },
     brought: () => setBrought(undefined),
+    taken: () => setAsked(undefined),
     dropLibrary: ({ id, name }) => {
       if (!now) return;
       const question = t(texts.dropSure).replace("%", () => name);

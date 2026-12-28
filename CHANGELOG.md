@@ -2,6 +2,8 @@
 
 ## Unreleased: 0.0.3
 
+- A circuit that was put into another one is not in the hand once more when a third one opens, and
+  Esc puts it down on Windows as well.
 - A circuit that you moved or enlarged is found so when you come back to it.
 - The program says its version and looks for a newer one, only when you press it.
 - Each of two circuits side by side has a cross that gives the window to the other one.

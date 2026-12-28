@@ -27,6 +27,8 @@ export interface Ways {
   dropLibrary: (library: Shelf) => void;
   /** The elements of AFDK have come to their circuit. */
   brought: () => void;
+  /** A circuit is in the hand, as the person asked. */
+  taken: () => void;
   fail: (cause: unknown) => void;
 }
 
@@ -214,6 +216,7 @@ export function Shown({
         active={active}
         first={active ? said : undefined}
         put={active ? asked : undefined}
+        onPut={ways.taken}
         side={active ? side : null}
         bar={bar}
         views={views}
