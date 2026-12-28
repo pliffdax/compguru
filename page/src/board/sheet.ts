@@ -182,7 +182,10 @@ export const legsOf = (board: Board, parts: Parts): Point[][] =>
     return part ? ends(part.shape, e.at) : [];
   });
 
-/** The part of the sheet that a name takes, with the digit beside it. */
+/**
+ * The part of the sheet that a name takes, with the digit beside it. The core
+ * knows the same places (`names.rs`) when it opens a file of AFDK.
+ */
 export function labelOf({
   name,
   at,

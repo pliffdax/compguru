@@ -1,7 +1,7 @@
 //! Projects and libraries of AFDK as circuits on our sheet.
 use crate::{
     doc::{Board, Body, Item, Name, Own, Press, Products, unpack, word},
-    library, model,
+    library, model, names,
     sheet::alike,
 };
 use compguru_afdk::{
@@ -152,8 +152,16 @@ pub fn lost(file: &File) -> Vec<&'static str> {
     }
 }
 
-/// The circuit of a project with the layout of its author.
+/// The circuit of a project with the layout of its author. AFDK has no digits
+/// beside the names, so some of these need another place here.
 pub fn read(file: &File) -> Result<Board> {
+    let mut board = drawn(file)?;
+    names::settle(&mut board);
+    Ok(board)
+}
+
+/// The same with every name where the file has it.
+pub(crate) fn drawn(file: &File) -> Result<Board> {
     let mut item = file.item.clone();
     turn(&mut item);
     let Content::Element(e) = &item.content else {

@@ -4,6 +4,8 @@
 
 - A circuit that you moved or enlarged is found so when you come back to it.
 - Each of two circuits side by side has a cross that gives the window to the other one.
+- The name of a signal in a circuit out of AFDK no longer lies on an element, on another name or on
+  the line of another signal where there is a free place beside it.
 
 ## 0.0.2 (28 December 2026)
 
