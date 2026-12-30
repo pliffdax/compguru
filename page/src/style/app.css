@@ -65,16 +65,24 @@
   h2 {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     padding-inline-end: 8px;
     color: var(--pale);
     font-size: 13px;
     font-weight: 400;
   }
-  ul {
+  h2 > :first-of-type {
+    margin-inline-start: auto;
+  }
+  .list {
     max-block-size: 30dvh;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+  h3 {
+    padding-block: 12px 2px;
+    color: var(--pale);
+    font-size: 12px;
+    font-weight: 400;
   }
   li {
     position: relative;
@@ -308,9 +316,13 @@
     align-items: center;
     gap: 8px;
   }
-  form > label > input {
-    flex: 1;
-    min-inline-size: 0;
+  /* The fields stand one under another. */
+  form > label {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  textarea {
+    resize: none;
   }
   /* Nothing moves under the pointer while a leg is dragged or chosen. */
   .paper {

@@ -2,6 +2,21 @@
 
 ## Unreleased: 0.0.6
 
+- Automata are drawn as graphs: a new kind of circuit with operations, conditions and an end, of Mealy
+  or of Moore. The program makes the states and the transitions, says what is wrong with the graph,
+  shows the state tact by tact, and puts the automaton into other circuits like any element.
+- For each automaton there are the formulas of its outputs and of its flip-flops, D, T or JK: with one
+  product for each transition, and as short as they can be. A transition shows its way on the graph,
+  and all paths from the begin to the end and all circles are listed.
+- AFDK gets an automaton with its graph, and the graph of an automaton out of AFDK can be changed here:
+  "Change the graph". It becomes a circuit of the project, where R leads it to the first state and the
+  first rising edge of C is its first step; in AFDK R only holds the outputs, and C that is 1 from the
+  start is a step already.
+- An element has a description and lies in a folder: "Look of the element…". They come from libraries of
+  AFDK and go back there. The lists of circuits and elements stand by folders.
+- "Short pulses pass" in the simulation: a gate lets through a pulse that is shorter than its delay, as
+  AFDK does without its filter.
+- Undo no longer takes the pins from a circuit that was put into another one after that step.
 - A circuit gets a look of its own as an element: "Look of the element…" in its menu. Pins are dragged
   to any place and to the other side, or hidden. A pin can have a circle, a slash and a line above it
   with the name of a group, and the element can have a title of its own.

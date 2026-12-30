@@ -1,0 +1,261 @@
+/* The flowchart of an automaton. */
+.graph .block {
+  outline: none;
+  cursor: grab;
+}
+.sheet > .graph[data-drag="move"] .block {
+  cursor: grabbing;
+}
+.graph .block text {
+  font-size: 12px;
+}
+.graph .block .mark,
+.graph .block .digit-of {
+  fill: var(--pale);
+  font-size: 10px;
+}
+.graph .block .mark {
+  text-anchor: start;
+}
+.graph .line {
+  stroke-linejoin: round;
+}
+.graph .tip {
+  stroke-width: 1.4;
+}
+.graph .reach {
+  stroke: transparent;
+  stroke-width: 12;
+  cursor: pointer;
+}
+.graph [data-line]:hover .line,
+.graph [data-line][data-chosen] .line,
+.graph .block:is(:hover, :focus-visible, [data-aim]) .body {
+  stroke: var(--ink);
+}
+.graph [data-line][data-chosen] .line {
+  stroke-width: 2.4;
+}
+/* The way of the transition that is chosen in the panel. */
+.graph [data-way] :is(.line, .body),
+.graph .tip[data-way] {
+  stroke: var(--ink);
+}
+.graph [data-line][data-way] .line {
+  stroke-width: 2.4;
+}
+.graph .block[data-way] text:not(.mark, .digit-of) {
+  fill: var(--ink);
+}
+.graph .block[data-chosen] .body {
+  fill: var(--pick);
+  stroke: var(--ink);
+}
+/* Where the automaton is at the moment that is shown. */
+.graph .block[data-now] .body {
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+.graph .block[data-now] .mark {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.graph .block[data-faulty]:not([data-chosen]) .body {
+  stroke-dasharray: 4 3;
+}
+.graph .grip {
+  fill: transparent;
+  cursor: crosshair;
+}
+.graph .exit {
+  fill: var(--graphite);
+  stroke: var(--sheet);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.graph .exit[data-open] {
+  fill: var(--sheet);
+  stroke: var(--ink);
+}
+.graph .grip:hover + .exit {
+  fill: var(--ink);
+  r: 5px;
+}
+.graph .pulled {
+  stroke: var(--ink);
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+/* Its text stands beside the name of the block. */
+.bar-part.written > input:not([type]) {
+  inline-size: min(280px, 40cqi);
+  padding-inline: 8px;
+  text-align: start;
+}
+.types {
+  display: flex;
+  gap: 4px;
+}
+.types button {
+  block-size: 32px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--pale);
+}
+.types button:hover {
+  background: var(--hover);
+}
+.types button[aria-pressed="true"] {
+  background: linear-gradient(var(--ink) 0 0) 50% 100% / calc(100% - 16px) 2px
+    no-repeat;
+  color: var(--graphite);
+}
+.graph-delays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-inline: 8px;
+}
+/* The panel stays as wide when its other side is shown. */
+.board-truth.graph-steps {
+  inline-size: 320px;
+  min-inline-size: 264px;
+}
+.graph-steps > header {
+  padding-inline-start: 8px;
+}
+.graph-steps-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding-inline: 16px;
+  scrollbar-width: thin;
+
+  .faults {
+    display: grid;
+    gap: 6px;
+    padding-block-end: 12px;
+    font-size: 14px;
+  }
+  .link {
+    text-align: start;
+  }
+  :is(th, td) {
+    padding-inline: 3px;
+  }
+  th {
+    font-size: 13px;
+  }
+  tbody td {
+    padding-block: 3px;
+    border-block-end: 0;
+    line-height: 20px;
+    /* A space of this font is as wide as a letter. */
+    word-spacing: -4px;
+  }
+  tbody tr[data-first]:not(:first-child) td {
+    border-block-start: 1px solid var(--squares);
+  }
+  tbody tr[aria-current] {
+    background: var(--pick);
+    color: var(--ink);
+  }
+  /* The row whose way is on the graph, and not the one where it is now. */
+  tbody tr[aria-selected="true"]:not([aria-current]) {
+    background: none;
+    color: inherit;
+  }
+  tbody tr[aria-selected="true"] td {
+    box-shadow: inset 0 -2px var(--ink);
+  }
+  .state {
+    white-space: nowrap;
+  }
+  small {
+    color: var(--pale);
+    font-size: 12px;
+  }
+  .factor + .factor {
+    margin-inline-start: 6px;
+  }
+}
+.formulas {
+  display: grid;
+  gap: 12px;
+  padding-block-end: 12px;
+  font: 14px/26px var(--digits);
+
+  .types {
+    margin-inline-start: -8px;
+    font: 13.5px/1.45 var(--text);
+  }
+  .hint {
+    font-family: var(--text);
+  }
+  /* The signs of equality stand one under another. */
+  ul {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    column-gap: 1ch;
+  }
+  li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  li > :first-child {
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+  /* A product breaks only if it is longer than the whole line. */
+  .term {
+    display: inline-block;
+    max-inline-size: 100%;
+    vertical-align: top;
+  }
+}
+.paths {
+  display: grid;
+  gap: 12px;
+  padding-block-end: 12px;
+  font: 14px/22px var(--digits);
+
+  h3 {
+    padding-block: 4px;
+    color: var(--pale);
+    font: 13px/1.45 var(--text);
+  }
+  .hint {
+    font-family: var(--text);
+  }
+  li + li {
+    border-block-start: 1px solid var(--squares);
+  }
+  button {
+    inline-size: 100%;
+    padding-block: 5px;
+    /* A space of this font is as wide as a letter. */
+    word-spacing: -3px;
+  }
+  button:hover {
+    color: var(--ink);
+  }
+  [aria-pressed="true"] {
+    box-shadow: inset 0 -2px var(--ink);
+  }
+  /* What is done stands out from what is asked. */
+  b {
+    font-weight: 600;
+  }
+}
+/* Three words and the cross stand in the narrowest panel. */
+.graph-steps > header .types {
+  gap: 2px;
+
+  button {
+    padding-inline: 5px;
+  }
+  button[aria-pressed="true"] {
+    background-size: calc(100% - 10px) 2px;
+  }
+}

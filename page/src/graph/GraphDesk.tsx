@@ -1,0 +1,469 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { cell } from "../board/Figure";
+import { left, type View } from "../board/sight";
+import { same, type Point } from "../board/sheet";
+import { Icon } from "../lib/Icon";
+import { useSpeech } from "../lib/language";
+import { useNow } from "../lib/now";
+import { wheeled } from "../lib/wheel";
+import {
+  blockAt,
+  changed,
+  door,
+  exitsOf,
+  removed,
+  rowsOf,
+  size,
+  wayOut,
+  type Block,
+  type Exit,
+  type Graph,
+  type Machine,
+  type Picked,
+  type Step,
+} from "./graph";
+import { routes } from "./route";
+import { faultOf, texts } from "./words";
+
+const least = 0.3;
+const greatest = 3;
+/** The strip of what is chosen, at the lower edge. */
+const barRoom = 58;
+const path = (points: Point[]) =>
+  points.map(([x, y], i) => `${i ? "L" : "M"}${x * cell} ${y * cell}`).join("");
+
+type Drag =
+  | { as: "pan"; from: Point; view: View }
+  | { as: "block"; id: string; from: Point; at: Point; now: Point }
+  | { as: "line"; block: string; exit: Exit; to: Point };
+
+/** The flowchart. The lines find their ways by themselves. */
+export function GraphDesk({
+  svg,
+  circuit,
+  graph,
+  machine,
+  state,
+  way,
+  closed,
+  picked,
+  onPick,
+  onEnter,
+  onChange,
+}: {
+  svg: RefObject<SVGSVGElement | null>;
+  circuit: string;
+  graph: Graph;
+  machine: Machine;
+  /** The block where the automaton is now. */
+  state?: string;
+  /** The lines of the transition that is looked at. */
+  way?: Step["way"];
+  /** It is looked at and not changed. */
+  closed: boolean;
+  picked: Picked | null;
+  onPick: (picked: Picked | null) => void;
+  /** From the block that is picked to the strip that speaks of it. */
+  onEnter: () => void;
+  onChange: (graph: Graph) => void;
+}) {
+  const { t } = useSpeech();
+  const cells = useId();
+  const arrow = useId();
+  const lit = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<Point>([0, 0]);
+  const [view, setView] = useState<View>(
+    () => left.get(circuit) ?? { x: 0, y: 0, zoom: 1 },
+  );
+  const [own, setOwn] = useState(() => left.has(circuit));
+  const [drag, setDrag] = useState<Drag | null>(null);
+
+  // View --------------------------------------------------------------------
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    const watch = new ResizeObserver(([e]) =>
+      setRoom([e.contentRect.width, e.contentRect.height]),
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (own) left.set(circuit, view);
+    else left.delete(circuit);
+  }, [circuit, own, view]);
+  const count = graph.blocks.length;
+  const [fitted, setFitted] = useState("");
+  // It opens as a whole and stays so until the person moves it.
+  const wanted = `${room} ${count}`;
+  if (!own && room[0] > 0 && fitted !== wanted) {
+    setFitted(wanted);
+    const xs = graph.blocks.map((b) => b.at[0]);
+    const ys = graph.blocks.map((b) => b.at[1]);
+    const from = [Math.min(...xs) - 4, Math.min(...ys) - 1];
+    const to = [Math.max(...xs) + size[0] + 4, Math.max(...ys) + size[1] + 1];
+    const [w, h] = [to[0] - from[0], to[1] - from[1]].map((n) => n * cell);
+    const high = room[1] - barRoom - 48;
+    const zoom = Math.max(least, Math.min(1.4, (room[0] - 32) / w, high / h));
+    setView({
+      x: (room[0] - w * zoom) / 2 - from[0] * cell * zoom,
+      y: 44 + Math.max(0, (high - h * zoom) / 2) - from[1] * cell * zoom,
+      zoom,
+    });
+  }
+  const zoomAt = useCallback((by: number, x: number, y: number) => {
+    setOwn(true);
+    setView((v) => {
+      const zoom = Math.min(greatest, Math.max(least, v.zoom * by));
+      const k = zoom / v.zoom;
+      return { x: x - (x - v.x) * k, y: y - (y - v.y) * k, zoom };
+    });
+  }, []);
+  const pan = useCallback((dx: number, dy: number) => {
+    setOwn(true);
+    setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+  }, []);
+  useEffect(() => wheeled(box.current, zoomAt, pan), [zoomAt, pan]);
+  // A new block may come under the edge of a sheet that the person has moved.
+  const last = useRef(count);
+  const shows = useNow(() => {
+    const block = graph.blocks.find((b) => b.id === picked?.block);
+    if (!block || !own) return;
+    const at = (n: number, k: 0 | 1) => (k ? view.y : view.x) + n * cell * view.zoom; // prettier-ignore
+    const low = room[1] - barRoom - 12;
+    const by: Point = [
+      Math.min(0, room[0] - 12 - at(block.at[0] + size[0], 0)),
+      Math.min(0, low - at(block.at[1] + size[1], 1)),
+    ];
+    if (by[0] || by[1]) setView({ ...view, x: view.x + by[0], y: view.y + by[1] }); // prettier-ignore
+  });
+  useEffect(() => {
+    if (count > last.current) shows.current();
+    last.current = count;
+  }, [count, shows]);
+
+  // What is drawn -------------------------------------------------------------
+  const moving = drag?.as === "block" ? drag : null;
+  const drawn = useMemo(
+    () => (moving ? changed(graph, moving.id, { at: moving.now }) : graph),
+    [graph, moving],
+  );
+  const lines = useMemo(() => routes(drawn), [drawn]);
+  const onWay = new Set(way?.map(([block, exit]) => `${block} ${exit}`));
+  const passed = new Set(way?.map(([block]) => block));
+  // Lines may share a part, and there the one of the way lies on top.
+  const inTurn = onWay.size
+    ? [false, true].flatMap((last) =>
+        lines.filter((l) => onWay.has(`${l.block} ${l.exit}`) === last),
+      )
+    : lines;
+  const pulled = drag?.as === "line" ? drag : null;
+  const target = pulled && blockAt(drawn, pulled.to);
+  const aim = target && target.is !== "begin" ? target : null;
+  const faulty = new Set(machine.faults.map((f) => f.block));
+  const nameOf = (b?: Block) => (b ? b.text || t(texts[b.is]) : "");
+  const marks = new Map<string, string>();
+  machine.states.forEach((id, i) => {
+    const block = drawn.blocks.find((b) => b.id === id);
+    if (block) marks.set(id, `S${i}`);
+  });
+  const fault = machine.faults.at(0);
+  const about = graph.blocks.find((b) => b.id === fault?.block);
+
+  // Hands ---------------------------------------------------------------------
+  const at = (e: React.PointerEvent | React.MouseEvent): Point => {
+    const own = box.current?.getBoundingClientRect();
+    return [
+      (e.clientX - (own?.x ?? 0) - view.x) / view.zoom / cell,
+      (e.clientY - (own?.y ?? 0) - view.y) / view.zoom / cell,
+    ];
+  };
+  const down = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button > 1) return;
+    // What is being typed counts before its field goes.
+    if (document.activeElement instanceof HTMLInputElement)
+      document.activeElement.blur();
+    const on = e.target as Element;
+    const block = on.closest<SVGElement>("[data-block]")?.dataset.block;
+    const exit = on.closest<SVGElement>("[data-exit]")?.dataset.exit as Exit | undefined; // prettier-ignore
+    const line = on.closest<SVGElement>("[data-line]")?.dataset.line;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.button === 0 && block && exit && !closed) {
+      onPick({ block, exit });
+      setDrag({ as: "line", block, exit, to: at(e) });
+    } else if (e.button === 0 && block) {
+      onPick({ block });
+      const now = graph.blocks.find((b) => b.id === block)?.at;
+      if (now && !closed)
+        setDrag({ as: "block", id: block, from: at(e), at: now, now });
+    } else if (e.button === 0 && line) {
+      const [of, exit] = line.split(" ") as [string, Exit];
+      onPick({ block: of, exit });
+    } else {
+      onPick(null);
+      setDrag({ as: "pan", from: [e.clientX, e.clientY], view });
+    }
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!drag) return;
+    if (drag.as === "pan") {
+      const [dx, dy] = [e.clientX - drag.from[0], e.clientY - drag.from[1]];
+      if (!own && Math.hypot(dx, dy) < 4) return;
+      setOwn(true);
+      setView({ ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy });
+    } else if (drag.as === "line") setDrag({ ...drag, to: at(e) });
+    else {
+      const [x, y] = at(e);
+      const now: Point = [
+        drag.at[0] + Math.round(x - drag.from[0]),
+        drag.at[1] + Math.round(y - drag.from[1]),
+      ];
+      if (!same(now, drag.now)) setDrag({ ...drag, now });
+    }
+  };
+  const up = () => {
+    setDrag(null);
+    if (moving && !same(moving.now, moving.at)) onChange(drawn);
+    if (pulled && aim)
+      onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
+  };
+  const keys = (e: React.KeyboardEvent) => {
+    if (closed || e.ctrlKey || e.metaKey || !picked) return;
+    const block = graph.blocks.find((b) => b.id === picked.block);
+    const by = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; // prettier-ignore
+    if (e.key === "Delete" || e.key === "Backspace") {
+      onChange(removed(graph, picked));
+      onPick(null);
+    } else if (e.key === "Escape") onPick(null);
+    else if (e.key === "Enter") onEnter();
+    else if (by && block && !picked.exit)
+      onChange(
+        changed(graph, block.id, {
+          at: [block.at[0] + by[0], block.at[1] + by[1]],
+        }),
+      );
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const step = cell * view.zoom * (view.zoom < 0.6 ? 2 : 1);
+  return (
+    <div ref={box} className="sheet" onKeyDown={keys}>
+      <svg
+        ref={svg}
+        className="drawn graph"
+        role="application"
+        aria-label={t(texts.sheet)}
+        tabIndex={0}
+        data-drag={drag?.as === "pan" || moving ? "move" : undefined}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => setDrag(null)}
+      >
+        <defs data-screen>
+          <pattern
+            id={cells}
+            x={view.x}
+            y={view.y}
+            width={step}
+            height={step}
+            patternUnits="userSpaceOnUse"
+          >
+            <path d={`M${step} 0H0V${step}`} />
+          </pattern>
+        </defs>
+        <defs>
+          {[arrow, lit].map((id) => (
+            <marker
+              key={id}
+              id={id}
+              viewBox="0 0 8 8"
+              refX={7}
+              refY={4}
+              markerUnits="userSpaceOnUse"
+              markerWidth={9}
+              markerHeight={9}
+              orient="auto"
+            >
+              <path
+                className="tip"
+                data-way={id === lit || undefined}
+                d="M1 1L7 4L1 7"
+              />
+            </marker>
+          ))}
+        </defs>
+        <rect data-screen width="100%" height="100%" fill={`url(#${cells})`} />
+        <g
+          data-view
+          transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}
+        >
+          {inTurn.map(({ block, exit, points }) => {
+            const chosen = picked?.block === block && picked.exit === exit;
+            const hand = pulled?.block === block && pulled.exit === exit && aim;
+            const on = onWay.has(`${block} ${exit}`);
+            return hand ? null : (
+              <g
+                key={`${block} ${exit}`}
+                data-line={`${block} ${exit}`}
+                data-chosen={chosen || undefined}
+                data-way={on || undefined}
+              >
+                <path data-screen className="reach" d={path(points)} />
+                <path
+                  className="line"
+                  d={path(points)}
+                  markerEnd={`url(#${on ? lit : arrow})`}
+                />
+              </g>
+            );
+          })}
+          {drawn.blocks.map((block) => {
+            const [x, y] = block.at.map((n) => n * cell);
+            const [w, h] = size.map((n) => n * cell);
+            const rows = block.text ? rowsOf(block.text) : [];
+            const plain = block.is === "begin" || block.is === "end";
+            return (
+              <g
+                key={block.id}
+                className="block"
+                data-block={block.id}
+                data-is={block.is}
+                data-chosen={(picked?.block === block.id && !picked.exit) || undefined} // prettier-ignore
+                data-aim={aim?.id === block.id || undefined}
+                data-way={passed.has(block.id) || undefined}
+                data-now={state === block.id || undefined}
+                data-faulty={faulty.has(block.id) || undefined}
+                transform={`translate(${x} ${y})`}
+                role="button"
+                tabIndex={0}
+                aria-label={nameOf(block)}
+                aria-pressed={picked?.block === block.id && !picked.exit}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(":focus-visible"))
+                    onPick({ block: block.id });
+                }}
+              >
+                {block.is === "condition" ? (
+                  <path
+                    className="body"
+                    d={`M${w / 2} 0L${w} ${h / 2}L${w / 2} ${h}L0 ${h / 2}Z`}
+                  />
+                ) : (
+                  <rect
+                    className="body"
+                    width={w}
+                    height={h}
+                    rx={plain ? h / 2 : 2}
+                  />
+                )}
+                {(plain ? [t(texts[block.is])] : rows).map((row, i, all) => (
+                  <text
+                    key={i}
+                    x={w / 2}
+                    y={h / 2 + 4 + (i - (all.length - 1) / 2) * 13}
+                  >
+                    {row}
+                  </text>
+                ))}
+                {block.text && rows.join(" ") !== block.text && (
+                  <title>{block.text}</title>
+                )}
+                {marks.has(block.id) && (
+                  <text className="mark" x={w / 2 + 6} y={-3}>
+                    {marks.get(block.id)}
+                  </text>
+                )}
+                {block.is === "condition" && (
+                  <>
+                    <text className="digit-of" x={w + 6} y={h / 2 - 5}>
+                      1
+                    </text>
+                    <text className="digit-of" x={-6} y={h / 2 - 5}>
+                      0
+                    </text>
+                  </>
+                )}
+                {!closed &&
+                  exitsOf(block).map((exit) => {
+                    const [[ox, oy]] = wayOut({ ...block, at: [0, 0] }, exit);
+                    return (
+                      <g key={exit} data-screen data-exit={exit}>
+                        <circle
+                          className="grip"
+                          cx={ox * cell}
+                          cy={oy * cell}
+                          r={11}
+                        />
+                        <circle
+                          className="exit"
+                          data-open={!block[exit] || undefined}
+                          cx={ox * cell}
+                          cy={oy * cell}
+                          r={3.5}
+                        />
+                      </g>
+                    );
+                  })}
+              </g>
+            );
+          })}
+          {pulled && (
+            <path
+              className="line pulled"
+              d={path([
+                wayOut(
+                  drawn.blocks.find((b) => b.id === pulled.block) ?? drawn.blocks[0], // prettier-ignore
+                  pulled.exit,
+                )[0],
+                aim ? door(aim) : pulled.to,
+              ])}
+            />
+          )}
+        </g>
+      </svg>
+      <p className="hint">{fault ? t(faultOf(fault, nameOf(about))) : null}</p>
+      <div className="zoom">
+        <button
+          type="button"
+          aria-label={t(texts.zoomOut)}
+          title={t(texts.zoomOut)}
+          onClick={() => zoomAt(1 / 1.25, room[0] / 2, room[1] / 2)}
+        >
+          <Icon is="minus" />
+        </button>
+        <button
+          type="button"
+          aria-label={t(texts.zoomIn)}
+          title={t(texts.zoomIn)}
+          onClick={() => zoomAt(1.25, room[0] / 2, room[1] / 2)}
+        >
+          <Icon is="plus" />
+        </button>
+        <button
+          type="button"
+          aria-label={t(texts.fit)}
+          title={t(texts.fit)}
+          onClick={() => {
+            setOwn(false);
+            setFitted("");
+          }}
+        >
+          <Icon is="fit" />
+        </button>
+      </div>
+    </div>
+  );
+}

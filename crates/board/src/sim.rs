@@ -3,6 +3,7 @@
 //! All events of one moment happen together, then the lines take their new
 //! values, and then every element whose inputs have changed plans its next
 //! events. This is the order in which AFDK does it.
+use crate::model::OWN_MACHINE;
 use compguru_afdk::file::{Bits, Element, Model, Params, Part, Pin};
 use std::{cmp::Reverse, collections::BinaryHeap};
 
@@ -130,8 +131,11 @@ struct Automaton {
     clock: bool,
     reset: bool,
     value: u64,
-    /// All outputs at 1.
-    ones: u64,
+    /// What the outputs are while R holds them, and after that.
+    held: u64,
+    next: u64,
+    /// R leads to the first state. In AFDK it only holds the outputs.
+    ours: bool,
 }
 
 #[derive(Debug)]
@@ -232,6 +236,11 @@ pub struct Sim {
     direct: Vec<Option<usize>>,
     /// Elements inside of others that no library has.
     pub missing: Vec<Part>,
+    /// Whether a gate lets a pulse through that is shorter than its delay.
+    pub pulses: bool,
+    /// The circuit has come to rest with its first inputs. What changes before
+    /// that is no clock for our automata.
+    started: bool,
 }
 
 struct Flat<'f, 'a> {
@@ -377,6 +386,7 @@ impl<'a> Flat<'_, 'a> {
             }
             (
                 Model::Automaton {
+                    flags,
                     tables,
                     size,
                     depth,
@@ -388,7 +398,14 @@ impl<'a> Flat<'_, 'a> {
             ) if pins.len() == 4 && pins[..2].iter().all(|p| p.width <= 64) => {
                 let steps = (*size, usize::from(*depth), &**cube);
                 let width = u32::from(pins[1].width);
-                let machine = Automaton::new(tables, steps, width);
+                let ours = flags[1] & OWN_MACHINE != 0;
+                let held = match (ours, flags[0]) {
+                    (true, _) => 0,
+                    // Of Moore it is the word of the first state.
+                    (false, 2) => row(&tables[0], 0).unwrap_or(ones(width)),
+                    (false, _) => ones(width),
+                };
+                let machine = Automaton::new(tables, steps, held, ours);
                 (Kind::Automaton(machine), pins, time(d))
             }
             (Model::Register { flags, pins }, Params::Register(d)) => {
@@ -510,7 +527,12 @@ fn row(table: &Bits, row: usize) -> Option<u64> {
 }
 
 impl Automaton {
-    fn new(tables: &[Bits; 5], (size, depth, cube): ([u16; 2], usize, &[u8]), width: u32) -> Self {
+    fn new(
+        tables: &[Bits; 5],
+        (size, depth, cube): ([u16; 2], usize, &[u8]),
+        held: u64,
+        ours: bool,
+    ) -> Self {
         let [count, states] = size.map(usize::from);
         let condition = |i: usize| Product {
             mask: row(&tables[1], 2 * i).unwrap_or(0),
@@ -528,10 +550,13 @@ impl Automaton {
             steps: (0..cube.len() / depth.max(1)).map(step).collect(),
             states,
             state: 0,
-            clock: false,
+            // What is 1 from the start has not become 1. AFDK sees a clock.
+            clock: ours,
             reset: false,
-            value: ones(width),
-            ones: ones(width),
+            value: held,
+            held,
+            next: held,
+            ours,
         }
     }
 
@@ -546,31 +571,44 @@ impl Automaton {
         self.words.get(word).copied()
     }
 
-    /// While R is 1 the outputs are 1, and so they stay until the next clock.
+    /// What R has put to the outputs stays there until the next clock. Ours may
+    /// have had one while the outputs were still held.
     fn happen(&mut self, slot: usize, value: u64) {
         match slot {
-            0 => self.value = value,
-            _ => self.reset = value != 0,
+            0 => (self.value, self.next) = (value, value),
+            _ => {
+                if self.reset && value == 0 && self.ours {
+                    self.value = self.next;
+                }
+                self.reset = value != 0;
+            }
         }
         if self.reset {
-            self.value = self.ones;
+            self.value = self.held;
         }
     }
 
     /// The pins are X, Y, C and R. The outputs take their word at the clock and
-    /// keep it, whatever the inputs do after that. R does not lead to the first
-    /// state: that is how AFDK does it.
+    /// keep it, whatever the inputs do after that. `early` is before the
+    /// moment 0, when the inputs only get the values that they begin with.
     fn react(
         &mut self,
         is: &dyn Fn(usize) -> bool,
         seen: &dyn Fn(usize) -> Option<u64>,
         delays: &[f64],
+        early: bool,
         plans: &mut Vec<(usize, u64, f64)>,
     ) {
+        let reset = self.ours && seen(3) == Some(1);
+        if reset {
+            (self.state, self.next) = (0, 0);
+        }
         if is(2) {
             let clock = seen(2) == Some(1);
             if clock
                 && !self.clock
+                && !reset
+                && !(self.ours && early)
                 && let Some(word) = self.step(seen(0).unwrap_or(0))
             {
                 plans.push((0, word, delays[1]));
@@ -704,6 +742,8 @@ impl Sim {
             moment: (0.0, 0),
             asked: 0,
             changes: 0,
+            pulses: false,
+            started: false,
             direct,
             missing,
         };
@@ -730,9 +770,20 @@ impl Sim {
         }
     }
 
-    /// Generators begin with the value they have at their phase. Their numbers
-    /// are kept from the last output to the first one.
+    /// Generators begin with the value they have at their phase, and our
+    /// automata with zeros. The numbers of a generator are kept from the last
+    /// output to the first one.
     fn prepare(&mut self, i: usize) {
+        let leaf = &self.leaves[i];
+        if let Kind::Automaton(a) = &leaf.kind
+            && a.ours
+            && let Some(first) = leaf.ports[1].drives
+        {
+            let count = leaf.ports[1].bus.len();
+            for d in &mut self.drivers[first..first + count] {
+                d.value = false;
+            }
+        }
         let Kind::Generator(waves) = &self.leaves[i].kind else {
             return;
         };
@@ -745,6 +796,7 @@ impl Sim {
 
     /// Starts the clock and the generators.
     pub fn start(&mut self) {
+        self.started = true;
         for i in 0..self.leaves.len() {
             let Kind::Generator(waves) = &self.leaves[i].kind else {
                 continue;
@@ -864,6 +916,14 @@ impl Sim {
                 let on = m.selected && (m.rom || m.reading);
                 Some((&m.words, on.then_some(m.address)))
             }
+            _ => None,
+        }
+    }
+
+    /// The state of an automaton on the sheet, from 0.
+    pub fn automaton(&self, element: usize) -> Option<usize> {
+        match &self.leaves[self.direct[element]?].kind {
+            Kind::Automaton(a) => Some(a.state),
             _ => None,
         }
     }
@@ -1061,6 +1121,9 @@ impl Sim {
                 self.plan(i, e.slot, u64::from(!on), after);
             }
             Kind::Automaton(a) => {
+                if e.version != leaf.valid[e.slot] {
+                    return;
+                }
                 a.happen(e.slot, e.value);
                 let value = a.value;
                 self.output(i, 1, value, lines);
@@ -1174,7 +1237,13 @@ impl Sim {
                 }
             }
             Kind::Generator(_) => {}
-            Kind::Automaton(a) => a.react(&is, &seen, &delays, &mut plans),
+            Kind::Automaton(a) => {
+                a.react(&is, &seen, &delays, !self.started, &mut plans);
+                // A word from before the reset comes too late.
+                if a.ours && is(3) && seen(3) == Some(1) {
+                    leaf.valid[0] += 1;
+                }
+            }
             Kind::Register(r) => r.react(&is, &seen, &delays, &mut plans),
             Kind::Memory(m) => {
                 if is(2) {
@@ -1203,7 +1272,7 @@ impl Sim {
                 }
             }
         }
-        if matches!(leaf.kind, Kind::Gate { .. }) {
+        if !self.pulses && matches!(leaf.kind, Kind::Gate { .. }) {
             for (slot, ..) in &plans {
                 leaf.valid[*slot] += 1;
             }

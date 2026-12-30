@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../lib/Icon";
+import { byFolder } from "../lib/folders";
 import { useSpeech } from "../lib/language";
 import type { Tool } from "./Desk";
 import { known, whole } from "./families";
@@ -55,14 +56,18 @@ export function Library({
   const { signal, groups, own } = useMemo(() => find(wanted), [wanted]);
   const mine = board.library
     .filter((o) => !linked(o.key))
-    .map(({ key, name, shape: { title } }) => ({ key, name, title }));
+    .map(({ key, name, note, folder, shape: { title } }) => ({
+      ...{ key, name, title, note, folder },
+    }));
   const has = new Set(mine.map((o) => o.key));
   const brought = [...mine, ...afdk.filter((o) => !has.has(o.key))].filter(
-    (o) => own(nameOf(o)),
+    (o) => own([nameOf(o), ...(o.folder ?? [])].join(" ")),
   );
   // The name of a library brings all of it.
   const shelves = libraries.flatMap((l) => {
-    const elements = l.elements.filter((e) => own(`${l.name} ${e.name}`));
+    const elements = l.elements.filter((e) =>
+      own([l.name, ...e.folder, e.name].join(" ")),
+    );
     return elements.length ? [{ ...l, elements }] : [];
   });
   const key = tool?.as === "part" ? tool.key : null;
@@ -151,18 +156,24 @@ export function Library({
         {brought.length > 0 && (
           <section>
             <h2>{t(texts.brought)}</h2>
-            <div className="tiles">
-              {brought.map((o) => (
-                <Tile
-                  key={o.key}
-                  sign={o.title.slice(0, 3)}
-                  name={nameOf(o)}
-                  current={key === o.key}
-                  onPick={(byKeys) => pickAfdk(o.key, byKeys)}
-                  onDrop={drop}
-                />
-              ))}
-            </div>
+            {byFolder(brought).map(({ folder, all }) => (
+              <Fragment key={folder}>
+                {folder && <h3>{folder}</h3>}
+                <div className="tiles">
+                  {all.map((o) => (
+                    <Tile
+                      key={o.key}
+                      sign={o.title.slice(0, 3)}
+                      name={nameOf(o)}
+                      note={o.note}
+                      current={key === o.key}
+                      onPick={(byKeys) => pickAfdk(o.key, byKeys)}
+                      onDrop={drop}
+                    />
+                  ))}
+                </div>
+              </Fragment>
+            ))}
           </section>
         )}
       </div>
@@ -201,28 +212,33 @@ function Shelved({
           <h2>{name}</h2>
           {version}
         </summary>
-        <ul>
-          {elements.map((e) => (
-            <li key={e.key}>
-              <button
-                type="button"
-                title={e.name}
-                aria-pressed={current === e.key}
-                data-draggable
-                onPointerDown={(p) => {
-                  if (p.button === 0 && p.pointerType === "mouse")
-                    onPick(e.key, false);
-                }}
-                onClick={(p) => {
-                  // The keyboard clicks without a number.
-                  if (p.detail === 0) onPick(e.key, true);
-                }}
-              >
-                {e.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {byFolder(elements).map(({ folder, all }) => (
+          <Fragment key={folder}>
+            {folder && <h3>{folder}</h3>}
+            <ul>
+              {all.map((e) => (
+                <li key={e.key}>
+                  <button
+                    type="button"
+                    title={[e.name, e.note].filter(Boolean).join("\n")}
+                    aria-pressed={current === e.key}
+                    data-draggable
+                    onPointerDown={(p) => {
+                      if (p.button === 0 && p.pointerType === "mouse")
+                        onPick(e.key, false);
+                    }}
+                    onClick={(p) => {
+                      // The keyboard clicks without a number.
+                      if (p.detail === 0) onPick(e.key, true);
+                    }}
+                  >
+                    {e.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Fragment>
+        ))}
       </details>
       <button
         type="button"
@@ -242,6 +258,7 @@ function Tile({
   not,
   legs = [2, 1],
   name,
+  note,
   current,
   onPick,
   onDrop,
@@ -251,6 +268,8 @@ function Tile({
   /** How many legs the picture has on each side. */
   legs?: readonly [left: number, right: number];
   name: string;
+  /** What its author says of it. */
+  note?: string;
   current: boolean;
   onPick: (byKeys: boolean) => void;
   /** The same element again: the hand is free. */
@@ -266,6 +285,7 @@ function Tile({
       type="button"
       className="tile"
       aria-label={whole(name)}
+      title={note || undefined}
       aria-pressed={current}
       data-draggable
       // A press takes the element, so that it can be dragged to the sheet.

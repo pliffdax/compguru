@@ -29,9 +29,8 @@ const paths = {
   // A circuit as an element.
   chip: "M5 3.5h6v9h-6zM2.5 6h2.5M2.5 10h2.5M11 6h2.5M11 10h2.5",
   bin: "M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9",
-  // The two blocks of a flowchart.
-  action: "M2.5 4.5h11v7h-11z",
-  condition: "M8 3l6 5l-6 5l-6-5z",
+  // A flowchart: a block, and a condition under it.
+  flow: "M4.5 2.5h7v3h-7zM8 5.5v2M8 7.5l3.5 3l-3.5 3l-3.5-3z",
 } as const;
 
 export const Icon = ({ is }: { is: keyof typeof paths }) => (

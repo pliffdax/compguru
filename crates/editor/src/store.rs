@@ -3,10 +3,13 @@
 mod libraries;
 
 use crate::Result;
-use compguru_board::doc::{Board, Own, Press};
+use compguru_board::{
+    doc::{Board, Own, Press},
+    graph::{Graph, Machine},
+};
 use compguru_net::{Diagnostic, fail};
 use compguru_project::{
-    Circuit, Face, HERE, InputSet, LIBRARY, Leg, Project, linked, new_id, read, write,
+    Circuit, Face, HERE, InputSet, LIBRARY, Leg, Project, bare, linked, new_id, read, write,
 };
 use libraries::Update;
 pub use libraries::{Element, Label, Shelf, Taken};
@@ -105,12 +108,18 @@ pub struct Brought {
     pub name: String,
     /// What is written inside of it.
     pub title: String,
+    pub note: String,
+    pub folder: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Listed {
     pub id: String,
     pub name: String,
+    pub note: String,
+    pub folder: Vec<String>,
+    /// It is drawn as a graph, and no element can be put into it.
+    pub machine: bool,
     pub revision: u64,
     /// The circuits that have it as an element.
     pub users: Vec<String>,
@@ -126,6 +135,9 @@ pub struct View {
     /// What is written on it as an element, if it is not the name.
     pub title: Option<String>,
     pub legs: Vec<Leg>,
+    /// Of a state machine, and what is made of it.
+    pub graph: Option<Graph>,
+    pub machine: Option<Machine>,
     pub board: Board,
     /// The names of the sets of inputs, and which of them is in the board.
     pub sets: Vec<String>,
@@ -134,6 +146,14 @@ pub struct View {
     pub redo: bool,
     /// Circuits that look another way now than when the lines were drawn.
     pub fresh: Vec<Own>,
+}
+
+/// An automaton out of a library of AFDK that is a circuit of the project now.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Unfolded {
+    pub id: String,
+    /// The circuit where it stood.
+    pub view: View,
 }
 
 /// A copy of a project that nobody has saved.
@@ -164,7 +184,22 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// The presses of the inputs when `then` has other names in the same places.
-fn renamed(now: &Board, then: &Board) -> Vec<Press> {
+fn renamed(now: &Circuit, then: &Circuit) -> Vec<Press> {
+    let (graphs, now, then) = ((&now.graph, &then.graph), &now.board, &then.board);
+    // The rows of an automaton are not its own. One name for another is seen by
+    // what else is there.
+    if let (Some(a), Some(b)) = graphs {
+        let ([a, _], [b, _]) = (a.machine().names(), b.machine().names());
+        let gone: Vec<_> = a.iter().filter(|n| !b.contains(n)).collect();
+        let come: Vec<_> = b.iter().filter(|n| !a.contains(n)).collect();
+        let mut presses = now.presses.clone();
+        if let ([gone], [come]) = (&gone[..], &come[..]) {
+            for p in presses.iter_mut().filter(|p| p.signal == **gone) {
+                p.signal.clone_from(come);
+            }
+        }
+        return presses;
+    }
     let known: HashSet<&str> = then.names.iter().map(|n| n.name.as_str()).collect();
     let to = |signal: &str| {
         if known.contains(signal) {
@@ -254,7 +289,11 @@ impl Open {
             return Ok(None);
         };
         // What the inputs do is not a part of the drawing.
-        then.board.presses = renamed(&circuit.board, &then.board);
+        then.board.presses = renamed(circuit, &then);
+        // It got them when it was used, which is no step.
+        if then.legs.is_empty() {
+            then.legs.clone_from(&circuit.legs);
+        }
         let presses = then.board.presses.clone();
         then.sets.clone_from(&circuit.sets);
         then.current = circuit.current;
@@ -285,6 +324,9 @@ impl Open {
         let circuits = p.circuits.iter().map(|(id, c)| Listed {
             id: id.clone(),
             name: c.name.clone(),
+            note: c.note.clone(),
+            folder: c.folder.clone(),
+            machine: c.graph.is_some(),
             revision: self.tracks.get(id).map_or(0, |t| t.revision),
             users: names(p.users(id)),
             around: {
@@ -305,6 +347,8 @@ impl Open {
                     key: o.key.clone(),
                     name: o.name.clone(),
                     title: o.shape.title.clone(),
+                    note: o.note.clone(),
+                    folder: o.folder.clone(),
                 };
                 p.from_afdk().into_iter().map(one).collect()
             },
@@ -335,6 +379,8 @@ impl Open {
             name: circuit.name.clone(),
             title: circuit.title.clone(),
             legs: circuit.legs.clone(),
+            machine: circuit.graph.as_ref().map(Graph::machine),
+            graph: circuit.graph.clone(),
             board,
             // The inside of a library is only looked at, with its present set.
             sets: match closed {
@@ -613,13 +659,34 @@ impl Store {
             }
             o.project.allowed(circuit, &board)?;
             let old = &o.project.get(circuit)?.board;
-            let still = |b: &Board| Board {
-                presses: vec![],
-                time: 0.0,
-                ..b.clone()
+            let still = |b: &Board| {
+                let mut b = Board {
+                    presses: vec![],
+                    time: 0.0,
+                    ..b.clone()
+                };
+                b.library.iter_mut().for_each(bare);
+                b
             };
             let step = own && still(old) != still(&board);
             o.change(circuit, step, |c| c.change(board))?;
+            o.view(circuit)
+        })
+    }
+
+    /// The same for the graph of a state machine.
+    pub fn draw(&self, id: u32, circuit: &str, base: u64, graph: Graph) -> Result<View> {
+        if !graph.fits() {
+            return fail("graph_large", "");
+        }
+        self.with(id, |o| {
+            if o.tracks.get(circuit).map_or(0, |t| t.revision) != base {
+                return fail("circuit_changed", circuit);
+            }
+            if o.project.get(circuit)?.graph.is_none() {
+                return fail("invalid_request", "graph");
+            }
+            o.change(circuit, true, |c| c.draw(graph))?;
             o.view(circuit)
         })
     }
@@ -634,6 +701,42 @@ impl Store {
                 return Err(e);
             }
             o.view(circuit)
+        })
+    }
+
+    /// A state machine: this one, or a new one with a begin and an end. A copy
+    /// takes the inputs, the rows and the settings of a run from `like`.
+    pub fn add_graph(
+        &self,
+        id: u32,
+        name: &str,
+        graph: Option<Graph>,
+        like: Option<Board>,
+    ) -> Result<String> {
+        let like = like.unwrap_or_default();
+        like.validate()?;
+        let graph = graph.unwrap_or_else(|| Graph::new([new_id(), new_id()]));
+        if !graph.fits() {
+            return fail("graph_large", "");
+        }
+        self.with(id, |o| {
+            let project = Arc::make_mut(&mut o.project);
+            let mut circuit = Circuit::machine(name, graph);
+            circuit.change(like);
+            let id = project.add(circuit);
+            o.touch();
+            Ok(id)
+        })
+    }
+
+    /// The graph of an automaton out of a library of AFDK, to be changed. Undo
+    /// in the circuit where it stood brings the element back.
+    pub fn unfold(&self, id: u32, circuit: &str, element: &str) -> Result<Unfolded> {
+        self.with(id, |o| {
+            let (new, board) = Arc::make_mut(&mut o.project).unfold(circuit, element)?;
+            o.change(circuit, true, |c| c.change(board))?;
+            let view = o.view(circuit)?;
+            Ok(Unfolded { id: new, view })
         })
     }
 

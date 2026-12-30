@@ -1,20 +1,23 @@
 //! Our sheet as a project of AFDK.
 use crate::{
     afp,
-    doc::{Board, Body, Kit, Name},
-    library,
-    model::OUT,
+    doc::{Board, Body, Kit, Name, Own},
+    flow, library,
+    model::{OUT, OWN_MACHINE},
     sheet::{Lines, ends, kind, nets},
     split,
 };
 use compguru_afdk::{
     File, Result, fail,
     file::{Column, Content, Element, Item, Model, Params, Part, Pin, Symbol, Views, Wire},
+    fitting,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// AFDK numbers named signals with one byte.
 const NAMES: usize = 255;
+/// Folders inside of folders. A file has room for a few more.
+const FOLDERS: usize = 24;
 /// Free cells between a drawing and what is written under it.
 const GAP: i32 = 4;
 
@@ -500,23 +503,26 @@ fn project(board: &Board, kit: &Kit, date: f64) -> Result<File> {
 /// A library with every element that AFDK does not have, those inside of
 /// others included.
 fn brought(board: &Board, kit: &Kit, date: f64) -> Result<File> {
-    let mut all: BTreeMap<String, Element> = BTreeMap::new();
+    let mut all = BTreeMap::new();
     collect(board, kit, &mut all)?;
     // Other elements are another library, also when they have the same names.
     let content: Vec<_> = all
         .iter()
-        .map(|(name, e)| (name, &e.shape, &e.model, &e.params))
+        .map(|(name, (e, _))| (name, &e.shape, &e.model, &e.params))
         .collect();
     let id = library::digest(&content) as i32;
-    let mut items: Vec<Item> = all
-        .into_iter()
-        .map(|(name, e)| Item {
+    let mut items = vec![];
+    for (name, (e, own)) in all {
+        let item = Item {
             name,
             date,
+            note: own.map_or(String::new(), |o| fitting(&o.note)),
             content: Content::Element(Box::new(e)),
             ..Default::default()
-        })
-        .collect();
+        };
+        let folder = own.map_or(&[][..], |o| &o.folder);
+        put(&mut items, &folder[..folder.len().min(FOLDERS)], item);
+    }
     for item in &mut items {
         renumber(item, id, kit);
         afp::turn(item);
@@ -533,7 +539,32 @@ fn brought(board: &Board, kit: &Kit, date: f64) -> Result<File> {
     })
 }
 
-fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<String, Element>) -> Result<()> {
+/// Puts an element into its folder, which is made if it is not there.
+fn put(items: &mut Vec<Item>, folder: &[String], item: Item) {
+    let Some((first, rest)) = folder.split_first() else {
+        items.push(item);
+        return;
+    };
+    let name = fitting(first);
+    let known = |i: &Item| matches!(i.content, Content::Folder) && i.name == name;
+    let at = items.iter().position(known).unwrap_or_else(|| {
+        items.push(Item {
+            date: item.date,
+            name: name.clone(),
+            ..Default::default()
+        });
+        items.len() - 1
+    });
+    put(&mut items[at].items, rest, item);
+}
+
+/// Every element that AFDK gets from us by its name, with what the person says
+/// of it.
+fn collect<'a>(
+    board: &'a Board,
+    kit: &Kit,
+    all: &mut BTreeMap<String, (Element, Option<&'a Own>)>,
+) -> Result<()> {
     for item in &board.elements {
         let own = board.library.iter().find(|o| o.key == item.part);
         let name = match own {
@@ -543,10 +574,21 @@ fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<String, Element>) -> Res
         let (Some(part), Some(e)) = (kit.part(&item.part), kit.get(&item.part)) else {
             continue;
         };
-        if !ours(kit, &item.part) || all.values().any(|e| e.id == part[1]) {
+        if !ours(kit, &item.part) || all.values().any(|(e, _)| e.id == part[1]) {
             continue;
         }
         let mut e = e.clone();
+        if let Model::Automaton {
+            flags,
+            nodes,
+            wires,
+            ..
+        } = &mut e.model
+            && flags[1] & OWN_MACHINE != 0
+        {
+            flags[1] &= !OWN_MACHINE;
+            *wires = flow::wires(nodes);
+        }
         let mut inner = None;
         if let Some(Body::Board(drawn)) = own.map(|o| &o.body)
             && let Some(kit) = kit.inside(&item.part)
@@ -560,7 +602,7 @@ fn collect(board: &Board, kit: &Kit, all: &mut BTreeMap<String, Element>) -> Res
         let more = (2..).map(|n| format!("{name}_{n}"));
         let mut names = std::iter::once(name.clone()).chain(more);
         let free = names.find(|name| !all.contains_key(name));
-        all.insert(free.expect("numbers do not end"), e);
+        all.insert(free.expect("numbers do not end"), (e, own));
         if let Some((drawn, kit)) = inner {
             collect(drawn, &kit, all)?;
         }

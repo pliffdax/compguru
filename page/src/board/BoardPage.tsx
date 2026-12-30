@@ -9,6 +9,19 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Problem } from "../lib/host";
+import {
+  GraphBar,
+  GraphDesk,
+  GraphSide,
+  graphTexts,
+  Steps,
+  type Functions,
+  type Graph,
+  type Lit,
+  type Machine,
+  type Paths,
+  type Picked,
+} from "../graph";
 import { Icon } from "../lib/Icon";
 import { useNow } from "../lib/now";
 import { useSpeech } from "../lib/language";
@@ -58,6 +71,7 @@ import {
   count,
   nothing,
   circuitBehind,
+  folded,
   keyOfCircuit,
   legsOf,
   linked,
@@ -145,6 +159,7 @@ export function BoardPage({
   brought,
   onBrought,
   onInside,
+  onGraph,
   onAdd,
   sets,
   onCopy,
@@ -156,6 +171,7 @@ export function BoardPage({
   only,
   start = 0,
   onApart,
+  machine,
   children,
 }: {
   /** The number of the project that the core knows it by. */
@@ -194,6 +210,8 @@ export function BoardPage({
   onBrought: () => void;
   /** The person wants to see the circuit behind an element. */
   onInside: (id: string) => void;
+  /** An automaton of AFDK, by its key, is to become a circuit. */
+  onGraph: (element: number) => void;
   /** With what the person has to know of it. */
   onAdd: (board: Board, first?: Words, sets?: Press[][]) => void;
   /** What the inputs do, in several ways. One of them is in the drawing. */
@@ -214,6 +232,15 @@ export function BoardPage({
   start?: number;
   /** Shows a panel in a window of its own, up to a moment. */
   onApart?: (panel: Panel, until: number) => void;
+  /** The circuit is an automaton: its graph stands in the place of the drawing,
+   * which is made of it. */
+  machine?: {
+    graph: Graph;
+    is: Machine;
+    onChange: (graph: Graph) => void;
+    onFunctions: (graph: Graph) => Promise<Functions>;
+    onPaths: (graph: Graph) => Promise<Paths>;
+  };
   /** Entries of the program in the menu. */
   children?: ReactNode;
 }) {
@@ -248,6 +275,17 @@ export function BoardPage({
     if (!same) onChange(next);
   };
   const [chosen, choose] = useState<Choice>(nothing);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  /** What is seen on the graph in copper, as long as the graph is the same. */
+  const [way, setWay] = useState<(Lit & { of: string }) | null>(null);
+  const graph = machine?.graph;
+  const sketched = useMemo(() => JSON.stringify(graph ?? null), [graph]);
+  if (way && (way.of !== sketched || !views.table)) setWay(null);
+  /** One thing is marked at a time. */
+  const point = (next: Picked | null) => {
+    setPicked(next);
+    if (next) setWay(null);
+  };
   const [tool, setTool] = useState<Tool | null>(null);
   /** The person goes over the sheet with the keyboard and not with a mouse. */
   const [keyed, setKeyed] = useState(false);
@@ -284,12 +322,14 @@ export function BoardPage({
   const known = useLatest(whole, ask);
   const run = shown?.is ?? null;
   const later = whole && known ? known.is : run;
+  /** The state of the automaton. */
+  const state = run?.states.at(0)?.[1] ?? 0;
   const signals = useMemo(
     () => pick(later?.signals ?? [], board.diagram),
     [later, board.diagram],
   );
   const asked = useMemo(
-    () => (views.table ? { ...board, presses: [], time: 0 } : null),
+    () => (views.table && !machine ? { ...board, presses: [], time: 0 } : null),
     // Neither the time nor what was pressed changes the table.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [views.table, board.elements, board.wires, board.names, board.library, board.table], // prettier-ignore
@@ -399,8 +439,8 @@ export function BoardPage({
   );
   const change = (next: Board, now?: Choice) => {
     const drawn = (b: Board) => drawnAs(b) + b.library.length;
-    if (closed && drawn(next) !== drawn(board)) {
-      say(texts.closed);
+    if ((closed || machine) && drawn(next) !== drawn(board)) {
+      say(machine ? texts.onGraph : texts.closed);
       return;
     }
     if (now) choose(now);
@@ -490,6 +530,25 @@ export function BoardPage({
           .map((name) => run.signals.find((s) => s.name === name)?.value ?? "")
           .join("")
       : null;
+  /** C of an automaton goes to 0 and then to 1, and the outputs answer. What C
+   * would have done later belongs to another run. */
+  const pulse = () => {
+    const at = neat(time + 10);
+    const before = board.presses.filter((p) => p.signal !== "C" || p.at < time);
+    const presses = tidyPresses([
+      ...before,
+      { at: time, signal: "C", value: false },
+      { at, signal: "C", value: true },
+    ]);
+    if (running !== null) {
+      store({ ...board, presses });
+      return;
+    }
+    const answer = machine?.graph.delays?.[1] ?? 1;
+    const then = Math.min(most, Math.ceil(at + answer) + 1);
+    setFar((f) => Math.max(f, then));
+    store({ ...board, presses, time: then });
+  };
   const live = useRef<(by: number) => void>(() => undefined);
   useEffect(() => {
     live.current = (by) => goTo(time + by);
@@ -624,6 +683,13 @@ export function BoardPage({
     const command = e.ctrlKey || e.metaKey;
     // The words of a memory are copied there, and only the steps are shared.
     if (at.closest(".contents") && !(command && /^[zy]$/.test(key))) return;
+    if (way && e.key === "Escape") {
+      e.preventDefault();
+      setWay(null);
+      return;
+    }
+    // What stands on the graph has its own keys.
+    if (machine && !(command && /^[zy]$/.test(key)) && key !== " ") return;
     const act: (() => void) | undefined = command
       ? {
           z: () => step(!e.shiftKey),
@@ -656,8 +722,12 @@ export function BoardPage({
             // The last one that was put stays chosen, with its settings.
             if (!putting) choose(nothing);
           }
-        : key === " " && clock && !at.closest("button, [role]:not(svg)")
-          ? tact
+        : key === " " &&
+            (clock || machine) &&
+            !at.closest("button, [role]:not(svg)")
+          ? machine
+            ? pulse
+            : tact
           : putting && key === "enter"
             ? () => setTool(null)
             : held && ["+", "=", "-"].includes(key)
@@ -775,7 +845,7 @@ export function BoardPage({
             </button>
             <div id={menu} popover="auto" className="menu board-menu">
               <ul>
-                <li hidden={closed}>
+                <li hidden={closed || Boolean(machine)}>
                   <label>
                     {t(texts.openAfdk)}
                     <input
@@ -847,6 +917,13 @@ export function BoardPage({
         createPortal(
           closed ? (
             <p className="hint aside">{t(texts.closed)}</p>
+          ) : machine ? (
+            <GraphSide
+              graph={machine.graph}
+              picked={picked}
+              onPick={point}
+              onChange={machine.onChange}
+            />
           ) : (
             <Library
               board={board}
@@ -865,57 +942,89 @@ export function BoardPage({
         )}
       {!only && (
         <div className="desk">
-          <Desk
-            svg={svg}
-            circuit={shownCircuit}
-            board={board}
-            parts={parts}
-            run={run}
-            titleOf={(key) => titleOf(key, board.library, t)}
-            tool={tool}
-            onTool={hold}
-            chosen={chosen}
-            onChoose={choose}
-            keyed={keyed}
-            onKeyed={setKeyed}
-            onChange={change}
-            onPress={toggle}
-            onRename={() => requestAnimationFrame(toBar)}
-            onInside={(i) => {
-              const { part } = board.elements[i];
-              if (linked(part)) onInside(circuitBehind(part));
-            }}
-          >
-            {(place) =>
-              held ? (
-                <Placing
-                  part={held}
-                  library={board.library}
-                  standard={standard}
-                  onPart={(key) => setTool({ as: "part", key, more: putting })}
-                />
-              ) : (
-                <Inspector
-                  board={board}
-                  parts={parts}
-                  chosen={chosen}
-                  run={run}
-                  place={place}
-                  onChange={change}
-                  onRemove={erase}
-                  onDone={(stop) => {
-                    if (stop) setTool(null);
-                    if (keyed && !tool) {
-                      fromBar();
-                      return;
+          {machine && (
+            <GraphDesk
+              svg={svg}
+              circuit={shownCircuit}
+              graph={machine.graph}
+              machine={machine.is}
+              state={machine.is.states.at(state)}
+              way={way?.way}
+              closed={closed}
+              picked={picked}
+              onPick={point}
+              onEnter={toBar}
+              onChange={machine.onChange}
+            />
+          )}
+          {machine && !closed && (
+            <GraphBar
+              graph={machine.graph}
+              picked={picked}
+              onChange={machine.onChange}
+              onDone={(gone) => {
+                if (gone) setPicked(null);
+                toSheet();
+              }}
+            />
+          )}
+          {!machine && (
+            <Desk
+              svg={svg}
+              circuit={shownCircuit}
+              board={board}
+              parts={parts}
+              run={run}
+              titleOf={(key) => titleOf(key, board.library, t)}
+              tool={tool}
+              onTool={hold}
+              chosen={chosen}
+              onChoose={choose}
+              keyed={keyed}
+              onKeyed={setKeyed}
+              onChange={change}
+              onPress={toggle}
+              onRename={() => requestAnimationFrame(toBar)}
+              onInside={(i) => {
+                const { part } = board.elements[i];
+                if (linked(part)) onInside(circuitBehind(part));
+                else if (!closed && folded(board, part)) onGraph(i);
+              }}
+            >
+              {(place) =>
+                held ? (
+                  <Placing
+                    part={held}
+                    library={board.library}
+                    standard={standard}
+                    onPart={(key) =>
+                      setTool({ as: "part", key, more: putting })
                     }
-                    choose(nothing);
-                    toSheet();
-                  }}
-                />
-              )
-            }
-          </Desk>
+                  />
+                ) : (
+                  <Inspector
+                    board={board}
+                    parts={parts}
+                    chosen={chosen}
+                    run={run}
+                    place={place}
+                    onChange={change}
+                    onRemove={erase}
+                    onGraph={closed ? undefined : onGraph}
+                    onDone={(stop) => {
+                      if (stop) setTool(null);
+                      if (keyed && !tool) {
+                        fromBar();
+                        return;
+                      }
+                      choose(nothing);
+                      toSheet();
+                    }}
+                  />
+                )
+              }
+            </Desk>
+          )}
           <div className="steps" role="group" aria-label={t(texts.steps)}>
             <button
               type="button"
@@ -939,7 +1048,7 @@ export function BoardPage({
           <p className="said" role="status">
             {said && t(said)}
           </p>
-          {clean && !tool && (
+          {clean && !tool && !machine && (
             <div className="start">
               <p>{t(texts.empty)}</p>
             </div>
@@ -1007,6 +1116,15 @@ export function BoardPage({
                   +{n}
                 </button>
               ))}
+              {machine && !only && (
+                <button
+                  type="button"
+                  title={t(graphTexts.tact)}
+                  onClick={pulse}
+                >
+                  {t(texts.tact)}
+                </button>
+              )}
               {clock && !only && (
                 <button type="button" title={t(texts.tactKey)} onClick={tact}>
                   {t(texts.tact)}
@@ -1091,7 +1209,7 @@ export function BoardPage({
                     title={named ? undefined : t(texts.noSignals)}
                     onClick={() => show(id)}
                   >
-                    {t(texts[id])}
+                    {t(machine && id === "table" ? graphTexts.steps : texts[id])}
                   </button>,
                 )}
               </div>
@@ -1121,7 +1239,29 @@ export function BoardPage({
             ))}
         </section>
       )}
-      {views.table && (
+      {views.table && machine && (
+        <Steps
+          graph={machine.graph}
+          machine={machine.is}
+          state={running === null ? state : undefined}
+          lit={way?.row}
+          onLit={(next) => {
+            setPicked(null);
+            setWay(next ? { ...next, of: sketched } : null);
+          }}
+          onFunctions={machine.onFunctions}
+          onPaths={machine.onPaths}
+          onFail={fail}
+          onShow={(block) => point({ block })}
+          wide={only ? undefined : views.wide}
+          onWide={only ? undefined : (wide) => setViews({ ...given, wide })}
+          onClose={() => {
+            show("table", false);
+            toSheet();
+          }}
+        />
+      )}
+      {views.table && !machine && (
         <Truth
           table={rows}
           now={inputs}

@@ -15,6 +15,10 @@ pub const IN_IF: u8 = 3;
 pub const OUT_IF: u8 = 5;
 pub const BOTH: u8 = 7;
 
+/// Beside the trigger of an automaton: it was drawn here and not in AFDK. R
+/// leads it to the first state then, and an output that no operation sets is 0.
+pub const OWN_MACHINE: u8 = 0x80;
+
 fn pin(name: &str, width: usize, kind: u8, inverted: bool, leg: usize) -> Pin {
     Pin {
         width: width as u8,

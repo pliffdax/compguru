@@ -10,6 +10,8 @@
 | input, output | вхід, вихід | the named ends of a circuit; its legs when it is an element |
 | project | проєкт | circuits that belong together, and the libraries they use; one `.cg` file |
 | library | бібліотека | a project whose circuits are elements in another one, which keeps a copy of it |
+| automaton | автомат | a circuit that is drawn as a graph; its states, inputs and outputs come out of it |
+| graph, block | граф, блок | begin, operation, condition and end, and the lines between them |
 | run | робота схеми | a circuit at work: its state, inputs and time |
 | word | слово | several signals shown as one number |
 | set of inputs | набір входів | what the inputs do in time; a circuit may have several |

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cell, Figure, useSpeech, type Shape } from "../board";
+import { folderOf, written } from "../lib/folders";
 import { Dialog } from "./Dialog";
 import {
   dressed,
@@ -24,6 +25,9 @@ const around = 2;
 export function LookDialog({
   name,
   title: first,
+  note: said,
+  folder: lies,
+  folders,
   rows: before,
   onTry,
   onLook,
@@ -32,13 +36,22 @@ export function LookDialog({
   /** What is written on it if nothing else is. */
   name: string;
   title: string;
+  /** What the author says of the element. */
+  note: string;
+  folder: string[];
+  /** Those of the other circuits, to choose from. */
+  folders: string[];
   rows: Row[];
   onTry: (face: Face) => Promise<Shape>;
-  onLook: (face: Face) => void;
+  /** Says whether the core has taken it. */
+  onLook: (face: Face) => Promise<boolean>;
   onClose: () => void;
 }) {
   const { t } = useSpeech();
   const [title, setTitle] = useState(first);
+  const [note, setNote] = useState(said);
+  const [folder, setFolder] = useState(written(lies));
+  const list = useId();
   const [rows, setRows] = useState(before);
   const [chosen, setChosen] = useState<string | null>(null);
   const [shape, setShape] = useState<Shape>();
@@ -108,7 +121,7 @@ export function LookDialog({
       title={t(texts.legsTitle)}
       kind="look"
       onClose={onClose}
-      onDone={() => onLook(faceOf(title, rows))}
+      onDone={() => onLook(faceOf(title, rows, note, folderOf(folder)))}
     >
       {rows.length === 0 && <p className="hint">{t(texts.noLegs)}</p>}
       <label>
@@ -226,6 +239,35 @@ export function LookDialog({
           ))}
         </p>
       )}
+      <label>
+        {t(texts.folder)}
+        <input
+          value={folder}
+          list={list}
+          maxLength={400}
+          onChange={(e) => {
+            setFolder(e.target.value);
+            // The window stays open then, with all that was done in it.
+            const all = folderOf(e.target.value);
+            const long = all.length > 8 || all.some((f) => f.length > 100);
+            e.target.setCustomValidity(long ? t(texts.folderLong) : "");
+          }}
+        />
+        <datalist id={list}>
+          {folders.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      </label>
+      <label>
+        {t(texts.note)}
+        <textarea
+          rows={2}
+          value={note}
+          maxLength={255}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
     </Dialog>
   );
 }

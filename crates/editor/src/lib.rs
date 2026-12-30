@@ -8,7 +8,10 @@ mod store;
 
 use compguru_board::{
     doc::{Board, Kit, Own},
+    functions::functions,
+    graph::Graph,
     library, own,
+    paths::paths,
     run::{self, Stopped},
 };
 use compguru_net::Diagnostic;
@@ -20,7 +23,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     time::Duration,
 };
-pub use store::{Element, Label, Listed, Overview, Shelf, Store, Taken, View};
+pub use store::{Element, Label, Listed, Overview, Shelf, Store, Taken, Unfolded, View};
 
 pub type Result<T> = std::result::Result<T, Diagnostic>;
 
@@ -100,6 +103,7 @@ struct About {
     label: Said,
     /// How the circuit looks as an element.
     face: Face,
+    graph: Option<Graph>,
 }
 
 #[derive(Default, Deserialize)]
@@ -183,6 +187,15 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
             let act = if a.laid { Store::lay } else { Store::change };
             text(&act(store, id, a.circuit()?, a.base, board)?)
         }
+        "graph_change" => {
+            let graph = a.graph.clone().unwrap_or_default();
+            text(&store.draw(id, a.circuit()?, a.base, graph)?)
+        }
+        "graph_functions" => text(&functions(&a.graph.unwrap_or_default())),
+        "graph_paths" => text(&paths(&a.graph.unwrap_or_default())),
+        // `name` is the ID of the element.
+        "graph_take" => text(&store.unfold(id, a.circuit()?, &a.name)?),
+        "graph_add" => text(&store.add_graph(id, &a.name, a.graph, a.board)?),
         "circuit_undo" => text(&store.back(id, a.circuit()?, true)?),
         "circuit_redo" => text(&store.back(id, a.circuit()?, false)?),
         "circuit_add" => text(&store.add(id, &a.name, a.board)?),

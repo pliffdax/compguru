@@ -7,6 +7,7 @@ import { browser } from "./program/browser";
 import { desktop, here } from "./program/desktop";
 import "./style/base.css";
 import "./style/board.css";
+import "./style/graph.css";
 import "./style/app.css";
 
 const shell = here() ? desktop : browser;

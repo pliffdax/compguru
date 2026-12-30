@@ -15,6 +15,13 @@ pub fn encode(ch: char) -> Option<u8> {
     }
 }
 
+/// So much of a text as AFDK can hold, with a sign for what its letters do not
+/// have.
+pub fn fitting(text: &str) -> String {
+    let one = |c: char| if encode(c).is_some() { c } else { '?' };
+    text.chars().take(255).map(one).collect()
+}
+
 fn decode(byte: u8) -> char {
     match byte {
         0..0x80 => byte as char,

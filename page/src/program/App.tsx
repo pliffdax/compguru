@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, base64, explain, fileName, Icon, Item, Problem, program, shelved, Speaks, useNow, useSpeech, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { api, base64, explain, fileName, Icon, Item, Problem, program, Speaks, useNow, useSpeech, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { byFolder } from "../lib/folders";
 import { circuitOf, core, type Label, type Overview, type Taken } from "./core";
 import { GiveDialog, NameDialog, UpdateDialog, type Offer } from "./Dialog";
 import { Looks } from "./Looks";
@@ -165,6 +166,25 @@ function Window({
   };
 
   // Circuits -----------------------------------------------------------------
+  /** A name that no circuit has yet. The first automaton has no number. */
+  const free = (kind: Words, n = 1): string => {
+    const name = n > 1 || kind === texts.circuit ? `${t(kind)} ${n}` : t(kind);
+    const taken = now?.circuits.some((c) => c.name === name);
+    return taken ? free(kind, n + 1) : name;
+  };
+  /** The tab waits for the list, which names it. */
+  const opened = (come: Promise<string>, words?: Words) => {
+    if (!now) return;
+    come
+      .then(async (id) => {
+        const o = await core.project(now.id);
+        setOverview(o);
+        setChecked(o);
+        ways.open(id);
+        if (words) setSaid(words);
+      })
+      .catch(fail);
+  };
   const ways: Ways = {
     // A circuit is open in one place, and asking for it again goes there.
     open: (id, half) => {
@@ -203,23 +223,18 @@ function Window({
     },
     add: (board, name, words, sets) => {
       if (!now) return;
-      const free = (n: number): string => {
-        const name = `${t(texts.circuit)} ${n}`;
-        return now.circuits.some((c) => c.name === name) ? free(n + 1) : name;
-      };
-      core
-        .add(now.id, name ?? free(now.circuits.length + 1), board)
-        .then(async (id) => {
-          if (sets) await core.putSets(now.id, id, sets);
-          // The tab waits for the list, which names it.
-          core.project(now.id).then((o) => {
-            setOverview(o);
-            setChecked(o);
-            ways.open(id);
-            if (words) setSaid(words);
-          }, fail);
-        }, fail);
+      const { id } = now;
+      const called = name ?? free(texts.circuit, now.circuits.length + 1);
+      const come = core.add(id, called, board).then(async (circuit) => {
+        if (sets) await core.putSets(id, circuit, sets);
+        return circuit;
+      });
+      opened(come, words);
     },
+    machine: (graph, name, like) => {
+      if (now) opened(core.addGraph(now.id, name ?? free(texts.machine), graph, like)); // prettier-ignore
+    },
+    come: (circuit, words) => opened(circuit, words),
     remove: (id) => {
       const name = now?.circuits.find((c) => c.id === id)?.name;
       if (!now || !name) return;
@@ -260,7 +275,8 @@ function Window({
       const found = await api.read(file);
       const open = shown.halves[shown.at].open;
       if (!("library" in found)) setSaid(texts.notLibrary);
-      else if (!open || open.startsWith(shelved)) setSaid(texts.noCircuit);
+      else if (!now.circuits.some((c) => c.id === open && !c.machine))
+        setSaid(texts.noCircuit);
       else setBrought(found.library);
       return;
     }
@@ -423,6 +439,15 @@ function Window({
             <button
               type="button"
               className="icon"
+              aria-label={t(texts.addMachine)}
+              title={t(texts.addMachine)}
+              onClick={() => ways.machine()}
+            >
+              <Icon is="flow" />
+            </button>
+            <button
+              type="button"
+              className="icon"
               aria-label={t(texts.add)}
               title={t(texts.add)}
               onClick={() => ways.add()}
@@ -430,57 +455,71 @@ function Window({
               <Icon is="plus" />
             </button>
           </h2>
-          <ul>
-            {now.circuits.map((c) => {
-              const here = shown.halves[shown.at]?.open;
-              const own = now.circuits.find((o) => o.id === here);
-              const inside = own?.around.includes(c.id);
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    aria-current={
-                      c.id === here ? "page" : seen.has(c.id) || undefined
-                    }
-                    onClick={() => ways.open(c.id)}
-                  >
-                    {c.name}
-                  </button>
-                  {now.circuits.length > 1 && (
-                    <button
-                      type="button"
-                      className="drop"
-                      aria-label={`${t(texts.drop)}: ${c.name}`}
-                      title={t(texts.drop)}
-                      onClick={() => ways.remove(c.id)}
-                    >
-                      <Icon is="bin" />
-                    </button>
-                  )}
-                  {own && c.id !== here && (
-                    <button
-                      type="button"
-                      className="put"
-                      disabled={inside}
-                      aria-label={`${t(texts.put)}: ${c.name}`}
-                      title={t(inside ? texts.around : texts.put)}
-                      data-draggable
-                      onPointerDown={(e) => {
-                        if (e.button === 0 && e.pointerType === "mouse")
-                          setAsked({ id: c.id, byKeys: false });
-                      }}
-                      onClick={(e) => {
-                        if (e.detail === 0)
-                          setAsked({ id: c.id, byKeys: true });
-                      }}
-                    >
-                      <Icon is="chip" />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="list">
+            {byFolder(now.circuits).map(({ folder, all }) => (
+              <Fragment key={folder}>
+                {folder && <h3>{folder}</h3>}
+                <ul>
+                  {all.map((c) => {
+                    const here = shown.halves[shown.at]?.open;
+                    const own = now.circuits.find((o) => o.id === here);
+                    const inside = own?.around.includes(c.id);
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          aria-current={
+                            c.id === here ? "page" : seen.has(c.id) || undefined
+                          }
+                          title={c.note || undefined}
+                          onClick={() => ways.open(c.id)}
+                        >
+                          {c.name}
+                        </button>
+                        {now.circuits.length > 1 && (
+                          <button
+                            type="button"
+                            className="drop"
+                            aria-label={`${t(texts.drop)}: ${c.name}`}
+                            title={t(texts.drop)}
+                            onClick={() => ways.remove(c.id)}
+                          >
+                            <Icon is="bin" />
+                          </button>
+                        )}
+                        {own && c.id !== here && (
+                          <button
+                            type="button"
+                            className="put"
+                            disabled={inside || own.machine}
+                            aria-label={`${t(texts.put)}: ${c.name}`}
+                            title={t(
+                              own.machine
+                                ? texts.intoGraph
+                                : inside
+                                  ? texts.around
+                                  : texts.put,
+                            )}
+                            data-draggable
+                            onPointerDown={(e) => {
+                              if (e.button === 0 && e.pointerType === "mouse")
+                                setAsked({ id: c.id, byKeys: false });
+                            }}
+                            onClick={(e) => {
+                              if (e.detail === 0)
+                                setAsked({ id: c.id, byKeys: true });
+                            }}
+                          >
+                            <Icon is="chip" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Fragment>
+            ))}
+          </div>
         </section>
         <div ref={setSide} className="elements" />
       </aside>

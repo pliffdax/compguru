@@ -320,6 +320,16 @@ svg text.edge {
   font-size: 13px;
   font-weight: 400;
 }
+/* A folder of a library. */
+.library h3 {
+  padding: 8px 8px 2px;
+  color: var(--pale);
+  font-size: 12px;
+  font-weight: 400;
+}
+.library .shelf h3 {
+  padding-inline-start: 26px;
+}
 /* A library of the project: its elements have names and no signs. */
 .shelf {
   position: relative;
@@ -481,6 +491,16 @@ svg text.edge {
 .bar-line:not(:has(> .icon)) {
   padding-inline-end: 12px;
 }
+/* One row of it. All of it is in its tip. */
+.bar-note {
+  flex: 0 1 auto;
+  max-inline-size: 44ch;
+  overflow: hidden;
+  color: var(--pale);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bar-part {
   display: flex;
   align-items: center;
@@ -568,7 +588,13 @@ svg text.edge {
   border-radius: 6px;
   color: var(--pale);
 }
-.bar-more:hover {
+.bar-word {
+  margin-inline: -8px;
+  block-size: 28px;
+  padding-inline: 8px;
+  border-radius: 6px;
+}
+:is(.bar-more, .bar-word):hover {
   background: var(--hover);
 }
 .bar-more[aria-expanded="true"] {
@@ -1029,6 +1055,14 @@ svg text.edge {
 }
 .chips [aria-pressed="true"]:not([data-side]) {
   text-decoration: overline;
+}
+/* An inverted name. */
+.not {
+  text-decoration: overline;
+}
+/* Its index has no line, as on the drawing. */
+.not :is(sub, sup) {
+  display: inline-block;
 }
 /* Legs that an element may have or not: those that it has are underlined. */
 .extras {

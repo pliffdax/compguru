@@ -20,7 +20,7 @@ fn known(part: Part, shape: &Shape) -> Option<String> {
     alike(&standard.element.shape, shape).then(|| standard.key.into())
 }
 
-fn number(v: f32) -> f64 {
+pub(crate) fn number(v: f32) -> f64 {
     let v = f64::from(v);
     let round = (v * 100.0).round() / 100.0;
     if (v - round).abs() <= CHANCE * v {
@@ -266,14 +266,14 @@ pub fn library(file: &File) -> Result<Vec<Own>> {
     let mut item = file.item.clone();
     turn(&mut item);
     let mut all = vec![];
-    collect(&item.items, id, &mut all);
+    collect(&item.items, id, &mut vec![], &mut all);
     let content: Vec<_> = all.iter().map(|o| (&o.name, &o.shape, &o.body)).collect();
     let edition = library::digest(&content).max(1);
     all.iter_mut().for_each(|o| o.edition = edition);
     Ok(all)
 }
 
-fn collect(items: &[file::Item], id: i32, all: &mut Vec<Own>) {
+fn collect(items: &[file::Item], id: i32, way: &mut Vec<String>, all: &mut Vec<Own>) {
     for item in items {
         if let Content::Element(e) = &item.content {
             let part = [id, e.id];
@@ -283,12 +283,16 @@ fn collect(items: &[file::Item], id: i32, all: &mut Vec<Own>) {
                     key: format!("{id:08x}-{:08x}", e.id),
                     name: item.name.clone(),
                     part: Some(part),
+                    note: item.note.trim().into(),
+                    folder: way.clone(),
                     shape: e.shape.clone(),
                     body: Body::Model(Box::new((e.model.clone(), e.params.clone()))),
                     ..Default::default()
                 });
             }
         }
-        collect(&item.items, id, all);
+        way.push(item.name.clone());
+        collect(&item.items, id, way, all);
+        way.pop();
     }
 }
