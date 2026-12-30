@@ -8,9 +8,11 @@ export {
   type Brought,
   type Own,
   type Press,
+  type Shape,
   type Shelf,
 } from "./sheet";
 export { api, fileName } from "./api";
+export { cell, Figure } from "./Figure";
 export { Icon } from "../lib/Icon";
 export { connect, Problem, program, type Host } from "../lib/host";
 export { Speaks, useSpeech } from "../lib/language";

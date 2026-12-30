@@ -735,6 +735,9 @@ svg text.edge {
   font-size: 9px;
   text-anchor: start;
 }
+.drawn .group[data-side="right"] {
+  text-anchor: end;
+}
 .drawn .part circle {
   fill: var(--sheet);
   stroke: var(--graphite);

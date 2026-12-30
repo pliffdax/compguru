@@ -119,9 +119,10 @@ test("a repaired element is repaired in the circuit beside it", async ({
 
 test("lines stay on their legs when the legs change", async ({ page }) => {
   await nested(page);
-  await menu(page, 0, "Входи й виходи…");
+  await menu(page, 0, "Вигляд елемента…");
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "a: нижче" }).click();
+  await dialog.getByRole("button", { name: "a: ліворуч, 1" }).press("ArrowDown"); // prettier-ignore
+  await expect(dialog.locator(".leg")).toHaveText(["b", "a", "y"]);
   await dialog.getByRole("button", { name: "Готово" }).click();
   await page.locator(".circuits li").nth(1).getByRole("button").first().click();
   const labels = page.locator(".sheet .part .leg");
@@ -134,6 +135,50 @@ test("lines stay on their legs when the legs change", async ({ page }) => {
     return [fresh.length, ...board.names.map((n: { name: string; at: number[] }) => `${n.name} ${n.at[1]}`)]; // prettier-ignore
   };
   await expect.poll(names).toEqual([0, "p 12", "q 11", "r 11"]);
+});
+
+test("an element gets a look of its own", async ({ page }) => {
+  await nested(page);
+  await menu(page, 0, "Вигляд елемента…");
+  const dialog = page.getByRole("dialog");
+  const leg = (name: string) => dialog.getByRole("button", { name });
+  await dialog.getByRole("textbox", { name: "Напис" }).fill("&&");
+  await expect(dialog.locator(".title")).toHaveText("&&");
+  // `b` is pulled to the other side.
+  const from = await leg("b: ліворуч, 2").boundingBox();
+  const to = await leg("y: праворуч, 1").boundingBox();
+  if (!from || !to) throw new Error("no legs");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height * 1.5, { steps: 6 }); // prettier-ignore
+  await page.mouse.up();
+  await expect(leg("b: праворуч, 2")).toBeVisible();
+  await expect(leg("a: ліворуч, 1")).toBeVisible();
+  // It gets a line above with a name, and a circle.
+  await dialog.getByRole("checkbox", { name: "Кружок" }).check();
+  await dialog.getByRole("checkbox", { name: "Лінія над ним" }).check();
+  await dialog.getByRole("textbox", { name: "Назва групи" }).fill("S");
+  await expect(leg("b: праворуч, 3")).toBeVisible();
+  await expect(dialog.locator(".group")).toHaveText("S");
+  await expect(dialog.locator("circle")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  // The circuit around it works as before.
+  await page.locator(".circuits li").nth(1).getByRole("button").first().click();
+  await expect(page.locator(".sheet .part .leg")).toHaveText(["a", "y", "b"]);
+  await expect(page.locator(".sheet .part .title")).toHaveText("&&");
+  await expect(digit(page, 0, "r")).toHaveText("1");
+  await half(page, 0).getByRole("switch", { name: "p", exact: true }).click();
+  await expect(digit(page, 0, "r")).toHaveText("0");
+});
+
+test("a leg is hidden and comes back", async ({ page }) => {
+  await nested(page);
+  await menu(page, 0, "Вигляд елемента…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "a: ліворуч, 1" }).press("Delete");
+  await expect(dialog.locator(".leg")).toHaveText(["b", "y"]);
+  await dialog.locator(".hidden").getByRole("button", { name: "a" }).click();
+  await expect(dialog.locator(".leg")).toHaveText(["b", "a", "y"]);
 });
 
 test("a circuit is renamed, and one that is in use stays", async ({ page }) => {

@@ -116,8 +116,20 @@ export const Figure = memo(function Figure({
           )}
         </g>
       ))}
-      {shape?.right_lines.map(([, row], i) => (
-        <path key={i} d={`M${w - column} ${row * cell}H${w}`} />
+      {shape?.right_lines.map(([text, row], i) => (
+        <g key={i}>
+          <path d={`M${w - column} ${row * cell}H${w}`} />
+          {text && (
+            <text
+              className="group"
+              data-side="right"
+              x={w - column - 4}
+              y={row * cell + 10}
+            >
+              {text}
+            </text>
+          )}
+        </g>
       ))}
       {shape?.left.map((l, i) => (
         <text key={i} className="leg" x={column / 2} y={l.row * cell + 4}>

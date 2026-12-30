@@ -128,7 +128,7 @@ test("an update says what it changes, and undo brings the old one back", async (
   await expect(labels).toHaveText(["a", "b", "y"]);
   const [circuit] = library.ids;
   await library.change(circuit, gate("and2", ["a", "c", "y"]));
-  await ask(page, "circuit_legs", { project: library.id, circuit, names: ["c", "a", "y"] }); // prettier-ignore
+  await ask(page, "circuit_look", { project: library.id, circuit, face: { legs: ["c", "a", "y"].map((n) => [n, {}]) } }); // prettier-ignore
   await ask(page, "circuit_add", { project: library.id, name: "Новий", board: gate("or2") }); // prettier-ignore
   await add(page, await library.file());
   const dialog = page.getByRole("dialog");

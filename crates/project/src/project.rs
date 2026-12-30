@@ -1,5 +1,5 @@
 //! Circuits that belong together.
-use crate::{Circuit, Given, HERE, LIBRARY, MOST_LEGS, library, linked, new_id};
+use crate::{Circuit, Face, Given, HERE, LIBRARY, MOST_LEGS, library, linked, new_id};
 use compguru_afdk::file::Model;
 use compguru_board::{
     doc::{Board, Body, Own},
@@ -185,8 +185,9 @@ impl Project {
         let mut legs = own::signals(&board);
         legs.retain(|s| s.leg);
         legs.sort_by_key(|s| !s.input);
-        let names = legs.into_iter().take(MOST_LEGS).map(|s| s.name);
-        self.get_mut(id)?.put_legs(id, names);
+        let legs = legs.into_iter().take(MOST_LEGS);
+        let legs = legs.map(|s| (s.name, own::Look::default())).collect();
+        self.get_mut(id)?.put_legs(id, legs);
         Ok(())
     }
 
@@ -200,13 +201,22 @@ impl Project {
         self.inside(&key, Room::new(&Cell::new(UNFOLDED)))
     }
 
+    /// How a circuit of the project would look with another face.
+    pub fn tried(&self, circuit: &str, face: Face) -> Result<Own> {
+        face.check()?;
+        let mut other = self.clone();
+        other.get_mut(circuit)?.put_face(circuit, face);
+        other.element(circuit)
+    }
+
     fn inside(&self, key: &str, room: Room) -> Result<Own> {
         let missing = || Diagnostic::new("circuit_missing", key);
         let (of, id) = self.behind(key).ok_or_else(missing)?;
         let circuit = of.get(id)?;
-        let names: Vec<String> = circuit.legs.iter().map(|l| l.name.clone()).collect();
+        let Face { title, legs } = circuit.face();
         let board = of.fill(&circuit.board, room)?;
-        let mut own = own::element(&board, key, &circuit.name, &names);
+        let title = title.as_deref().unwrap_or(&circuit.name);
+        let mut own = own::drawn(&board, key, &circuit.name, title, &legs);
         let shown = own.shape.left.iter().chain(&own.shape.right);
         // A name that no signal has any more is not a leg.
         let ids = shown.filter_map(|l| circuit.legs.iter().find(|c| c.name == l.label));

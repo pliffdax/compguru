@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { api, BoardPage, Icon, Item, lowered, useSpeech, shelved, type Board, type Own, type Panel, type Press, type Shelf, type Views, type Words } from "../board"; // prettier-ignore
 import { circuitOf, core, type InputSet, type Overview } from "./core";
-import { LegsDialog, NameDialog, type Signal } from "./Dialog";
+import { NameDialog } from "./Dialog";
+import type { Face, Row } from "./look";
+import { LookDialog } from "./LookDialog";
 import { useCircuit } from "./useCircuit";
 import { texts } from "./words";
 
@@ -180,7 +182,7 @@ export function Shown({
   const { t } = useSpeech();
   const project = overview.id;
   const { view, board, change, lay, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
-  const [asking, setAsking] = useState<"name" | "set" | Signal[] | null>(null);
+  const [asking, setAsking] = useState<"name" | "set" | Row[] | null>(null);
   const element = useCallback(
     (id: string) => core.element(project, id),
     [project],
@@ -189,19 +191,31 @@ export function Shown({
     (key: string) => core.fromAfdk(project, key),
     [project],
   );
+  const tryLook = useCallback(
+    (face: Face) =>
+      core.tryLook(project, circuit, face).then((own) => own.shape),
+    [project, circuit],
+  );
   const name = circuitOf(overview, circuit)?.name;
   const closed = circuit.startsWith(shelved);
   if (!view || !board || name === undefined) return null;
   /** Those that are legs already come first and in their order. */
   const askLegs = () => {
     api.signals(project, board).then((all) => {
-      const place = (s: Signal) => view.legs.findIndex((l) => l.name === s.name); // prettier-ignore
-      const now = view.legs.length
-        ? all
-            .map((s) => ({ ...s, leg: place(s) >= 0 }))
-            .sort((a, b) => (a.leg ? place(a) : 1e3) - (b.leg ? place(b) : 1e3))
-        : [...all].sort((a, b) => Number(b.input) - Number(a.input));
-      setAsking(now);
+      const place = (name: string) =>
+        view.legs.findIndex((l) => l.name === name);
+      const rows = all.map((s): Row => {
+        const look = view.legs.at(place(s.name))?.look ?? {};
+        return view.legs.length
+          ? place(s.name) < 0
+            ? { ...s, leg: false, look: {} }
+            : { ...s, leg: true, look }
+          : { ...s, look: {} };
+      });
+      const last = (r: Row) => (r.leg ? place(r.name) : 1e3);
+      setAsking(
+        view.legs.length ? rows.sort((a, b) => last(a) - last(b)) : rows,
+      );
     }, ways.fail);
   };
   return (
@@ -290,9 +304,12 @@ export function Shown({
         />
       )}
       {Array.isArray(asking) && (
-        <LegsDialog
-          signals={asking}
-          onLegs={(names) => core.legs(project, circuit, names).catch(ways.fail)} // prettier-ignore
+        <LookDialog
+          name={name}
+          title={view.title ?? ""}
+          rows={asking}
+          onTry={tryLook}
+          onLook={(face) => core.look(project, circuit, face).catch(ways.fail)}
           onClose={() => setAsking(null)}
         />
       )}

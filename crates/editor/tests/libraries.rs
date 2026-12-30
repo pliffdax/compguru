@@ -1,6 +1,7 @@
 //! Libraries of an open project: taken in, updated, undone and given away.
 use compguru_board::doc::{Board, Item, Name};
 use compguru_editor::{Store, Taken};
+use compguru_project::Face;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -20,6 +21,14 @@ fn gate(part: &str) -> Board {
             ..Default::default()
         }],
         names: vec![name("a", [9, 11]), name("b", [9, 12]), name("y", [16, 11])],
+        ..Default::default()
+    }
+}
+
+fn legs(names: &[&str]) -> Face {
+    let legs = names.iter().map(|&n| (n.into(), Default::default()));
+    Face {
+        legs: legs.collect(),
         ..Default::default()
     }
 }
@@ -205,8 +214,8 @@ fn a_leg_that_goes_or_comes_is_told_and_the_others_keep_their_lines() {
         b.names[1].at = [9, 31];
         b.names.push(name("c", [9, 12]));
     });
-    let names = ["c", "a", "y"].map(String::from);
-    author.store.legs(author.id, &author.gate, &names).unwrap();
+    let face = legs(&["c", "a", "y"]);
+    author.store.look(author.id, &author.gate, face).unwrap();
     let Taken::Offer { changes, .. } = store.take_library(id, &author.file(), false).unwrap()
     else {
         panic!("an offer")
@@ -242,8 +251,7 @@ fn laying_lines_anew_is_no_step() {
     store
         .change(*id, &user, 0, placed(store, *id, gate))
         .unwrap();
-    let names = ["b", "a", "y"].map(String::from);
-    store.legs(*id, gate, &names).unwrap();
+    store.look(*id, gate, legs(&["b", "a", "y"])).unwrap();
     let view = store.view(*id, &user).unwrap();
     let mut board = view.board;
     board.library = view.fresh;
@@ -349,7 +357,7 @@ fn the_inside_of_a_library_is_seen_and_not_changed() {
         "library_closed"
     );
     assert_eq!(code(store.back(id, &key, true)), "library_closed");
-    assert_eq!(code(store.legs(id, &key, &[])), "library_closed");
+    assert_eq!(code(store.look(id, &key, legs(&[]))), "library_closed");
     assert_eq!(code(store.add_set(id, &key, "")), "library_closed");
     assert_eq!(code(store.rename(id, Some(&key), "x")), "library_closed");
     assert_eq!(code(store.view(id, "library/none/none")), "circuit_missing");
