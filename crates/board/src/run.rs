@@ -58,6 +58,8 @@ pub struct Run {
     pub next: Option<f64>,
     pub problems: Vec<Problem>,
     pub memories: Vec<Memory>,
+    /// Which elements are automata, and their states from 0.
+    pub states: Vec<(usize, usize)>,
 }
 
 /// A memory on the sheet at the moment that is shown.
@@ -139,6 +141,8 @@ impl<'a> Ready<'a> {
             }));
         }
         let mut sim = Sim::new(&placed, self.lines.count, &|part| self.kit.find(part));
+        // Without delays there is no pulse.
+        sim.pulses = self.board.pulses && !self.board.instant;
         if self.board.instant {
             sim.instant();
         } else if self.board.spread > 0.0 {
@@ -404,6 +408,9 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
         next: sim.next().map(round),
         problems,
         memories: (0..board.elements.len()).filter_map(memory).collect(),
+        states: (0..board.elements.len())
+            .filter_map(|i| Some((i, sim.automaton(i)?)))
+            .collect(),
     })
 }
 

@@ -31,6 +31,8 @@ pub struct Element {
     /// `library/…`, by which it is put and looked at.
     pub key: String,
     pub name: String,
+    pub note: String,
+    pub folder: Vec<String>,
 }
 
 /// What has become of a file that was chosen as a library.
@@ -84,6 +86,8 @@ fn shelf(library: &Project, way: &str) -> Shelf {
     let element = |(id, circuit): &(String, compguru_project::Circuit)| Element {
         key: format!("{way}{id}"),
         name: circuit.name.clone(),
+        note: circuit.note.clone(),
+        folder: circuit.folder.clone(),
     };
     let below = library.libraries.iter();
     Shelf {

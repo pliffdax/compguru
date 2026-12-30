@@ -219,3 +219,52 @@ fn a_press_at_the_start_finds_a_circuit_at_rest() {
         assert_eq!(changes(&board, "q").last().unwrap().1, '0', "{at}");
     }
 }
+
+/// `x` falls and `¬x` rises one step later, so `x ∨ ¬x` is 0 for one step. An
+/// element that needs three steps for its answer does not notice that, unless
+/// short pulses pass. AFDK has the same choice.
+#[test]
+fn a_pulse_shorter_than_the_delay_passes_only_if_asked() {
+    let gate = |part: &str, at, delays: &[f64]| Item {
+        part: part.into(),
+        at,
+        delays: delays.into(),
+        ..Default::default()
+    };
+    let name = |name: &str, x, y| Name {
+        name: name.into(),
+        at: [x, y],
+        ..Default::default()
+    };
+    let press = |at, value| Press {
+        at,
+        signal: "x".into(),
+        value,
+    };
+    let mut board = Board {
+        elements: vec![
+            gate("inverter", [0, 0], &[]),
+            gate("or2", [20, 0], &[]),
+            gate("and2", [40, 0], &[3.0, 3.0]),
+        ],
+        names: vec![
+            name("x", -1, 1),
+            name("n", 5, 1),
+            name("x", 19, 1),
+            name("n", 19, 2),
+            name("g", 26, 1),
+            name("g", 39, 1),
+            name("h", 46, 1),
+        ],
+        presses: vec![press(0.0, true), press(20.0, false), press(40.0, true)],
+        time: 60.0,
+        ..Default::default()
+    };
+    assert_eq!(changes(&board, "g"), [(0.0, '1'), (21.0, '0'), (22.0, '1')]);
+    assert_eq!(changes(&board, "h"), [(0.0, '1')]);
+    board.pulses = true;
+    assert_eq!(changes(&board, "h"), [(0.0, '1'), (24.0, '0'), (25.0, '1')]);
+    // Without delays there is no pulse to pass.
+    board.instant = true;
+    assert_eq!(changes(&board, "h"), [(0.0, '1')]);
+}

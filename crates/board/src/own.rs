@@ -208,6 +208,8 @@ pub fn drawn(board: &Board, key: &str, name: &str, title: &str, legs: &[(String,
         name: name.into(),
         part: None,
         edition: 0,
+        note: String::new(),
+        folder: vec![],
         legs: vec![],
         shape: Shape {
             left,

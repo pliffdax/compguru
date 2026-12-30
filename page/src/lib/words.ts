@@ -121,6 +121,15 @@ export const problems: Record<string, Words> = {
     "A project has at least one circuit.",
     "У проєкті має бути хоча б одна схема.",
   ],
+  circuit_note: [
+    "The description or the folder is too long.",
+    "Опис або папка задовгі.",
+  ],
+  graph_missing: [
+    "The graph of this automaton cannot be read: its library is damaged.",
+    "Граф цього автомата не прочитати: його бібліотека пошкоджена.",
+  ],
+  graph_large: ["The graph is too large.", "Граф завеликий."],
   circuit_no_legs: [
     "Name the inputs and outputs of this circuit first:",
     "Спершу підпишіть входи й виходи цієї схеми:",

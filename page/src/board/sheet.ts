@@ -66,9 +66,14 @@ export interface Press {
 export interface Own {
   key: string;
   name: string;
+  /** What its author says of it, and where it lies in the library. */
+  note?: string;
+  folder?: string[];
   shape: Shape;
   /** The legs of a circuit by their IDs, which stay when their names change. */
   legs?: string[];
+  /** What it does. The core reads it, and the page only looks what it is. */
+  body?: unknown;
 }
 /** Before the ID of a circuit of the project, in the key of an element. */
 export const here = "here/";
@@ -83,6 +88,13 @@ export const circuitBehind = (key: string) =>
 export const keyOfCircuit = (circuit: string) =>
   circuit.startsWith(shelved) ? circuit : `${here}${circuit}`;
 
+/** Whether an element is an automaton of AFDK, whose graph is inside of it. */
+export function folded({ library }: Pick<Board, "library">, key: string) {
+  const own = library.find((o) => o.key === key);
+  const { model } = (own?.body ?? {}) as { model?: [object, unknown] };
+  return Boolean(model && "Automaton" in model[0]);
+}
+
 /** A library of the project, with those that lie in it. */
 export interface Shelf {
   id: string;
@@ -91,7 +103,7 @@ export interface Shelf {
   version: string | null;
   author: string;
   licence: string;
-  elements: { key: string; name: string }[];
+  elements: { key: string; name: string; note: string; folder: string[] }[];
   libraries: Shelf[];
 }
 /** An element out of a library of AFDK, for the list. */
@@ -100,6 +112,8 @@ export interface Brought {
   name: string;
   /** What is written inside of it. */
   title: string;
+  note?: string;
+  folder?: string[];
 }
 export interface Board {
   elements: Item[];
@@ -116,6 +130,8 @@ export interface Board {
   chance: number;
   /** Elements answer at once, whatever their delays are. */
   instant: boolean;
+  /** A gate lets a pulse through that is shorter than its delay. */
+  pulses: boolean;
   /** How many inputs one output may feed. 0 is any number. */
   load: number;
 }
@@ -132,6 +148,7 @@ export const empty: Board = {
   spread: 0,
   chance: 0,
   instant: false,
+  pulses: false,
   load: 0,
 };
 /**

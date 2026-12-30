@@ -18,6 +18,7 @@ import {
   circled,
   count,
   ends,
+  folded,
   from,
   legible,
   nothing,
@@ -50,6 +51,7 @@ export function Inspector({
   onChange,
   onRemove,
   onDone,
+  onGraph,
 }: {
   board: Board;
   parts: Parts;
@@ -60,6 +62,8 @@ export function Inspector({
   onRemove: () => void;
   /** The name is typed. With `stop` the person wants no more of them. */
   onDone: (stop: boolean) => void;
+  /** The automaton with this key is to become a graph of the project. */
+  onGraph?: (element: number) => void;
 }) {
   const { t } = useSpeech();
   const all = count(chosen);
@@ -129,8 +133,25 @@ export function Inspector({
       now={run?.memories.find((m) => m.element === i)}
       onChange={onChange}
     >
+      <Note board={board} part={item.part} />
+      {onGraph && folded(board, item.part) && (
+        <button type="button" className="bar-word" onClick={() => onGraph(i)}>
+          {t(texts.changeGraph)}
+        </button>
+      )}
       {drop}
     </Element>
+  );
+}
+
+/** What the author of an element says of it. */
+function Note({ board, part }: { board: Board; part: string }) {
+  const { note } = board.library.find((o) => o.key === part) ?? {};
+  if (!note) return null;
+  return (
+    <span className="bar-note" title={note}>
+      {note}
+    </span>
   );
 }
 
@@ -531,7 +552,7 @@ function Element({
   );
 }
 
-function Amount({
+export function Amount({
   name,
   value,
   onChange,

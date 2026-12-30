@@ -7,7 +7,8 @@ use crate::{
 };
 use compguru_afdk::file::{Leg as ShapeLeg, Shape};
 use compguru_board::{
-    doc::{Board, Body, Item, Name, Own, Press, Products},
+    doc::{Board, Body, Item, Name, Own, Press, Products, word},
+    graph::Graph,
     own,
 };
 use compguru_net::{Diagnostic, Result, fail};
@@ -42,6 +43,8 @@ fn usual(look: &own::Look) -> bool {
 pub struct Face {
     /// Nothing if it is the name of the circuit.
     pub title: Option<String>,
+    pub note: String,
+    pub folder: Vec<String>,
     /// The legs from the top to the bottom by the names of their signals.
     pub legs: Vec<(String, own::Look)>,
 }
@@ -49,8 +52,35 @@ pub struct Face {
 /// Letters in a title and in the sign of a group of legs.
 const TITLE: usize = 100;
 const SIGN: usize = 40;
+/// AFDK takes no longer text.
+const NOTE: usize = 255;
+/// Letters in the name of a folder, and folders inside of folders.
+const FOLDER: usize = 100;
+const DEEP: usize = 8;
+/// A file of AFDK has no more of them.
+const FOLDERS: usize = 32;
 
 impl Face {
+    /// The same with everything cut that is too much. Only what a file brings
+    /// can be so.
+    pub(crate) fn mended(mut self) -> Self {
+        let cut = |text: &str, most: usize| -> String { text.trim().chars().take(most).collect() };
+        self.title = self.title.map(|t| cut(&t, TITLE)).filter(|t| !t.is_empty());
+        self.note = cut(&self.note, NOTE);
+        self.folder = self.folder.iter().map(|f| cut(f, FOLDER)).collect();
+        self.folder.retain(|f| !f.is_empty());
+        self.folder.truncate(DEEP);
+        for (_, look) in &mut self.legs {
+            look.line = look.line.as_deref().map(|l| cut(l, SIGN));
+        }
+        if !own::fits(&self.legs) {
+            for (_, look) in &mut self.legs {
+                (look.gap, look.line) = (0, None);
+            }
+        }
+        self
+    }
+
     pub fn check(&self) -> Result<()> {
         let short = |text: &str, most: usize| text.chars().nth(most).is_none();
         let names: HashSet<&str> = self.legs.iter().map(|l| l.0.as_str()).collect();
@@ -58,6 +88,13 @@ impl Face {
         let fits = self.legs.len() <= MOST_LEGS
             && own::fits(&self.legs)
             && self.title.as_deref().is_none_or(|t| short(t, TITLE));
+        let folder = self
+            .folder
+            .iter()
+            .all(|f| !f.trim().is_empty() && short(f, FOLDER));
+        if !folder || self.folder.len() > DEEP || !short(&self.note, NOTE) {
+            return fail("circuit_note", "");
+        }
         if !fits || names.len() < self.legs.len() || !signs.all(|t| short(t, SIGN)) {
             return fail("circuit_legs", "");
         }
@@ -78,8 +115,15 @@ pub struct Circuit {
     pub name: String,
     /// What is written on it as an element, if it is not the name.
     pub title: Option<String>,
+    /// What the element is for, in the words of its author.
+    pub note: String,
+    /// Where it lies in the library, from the outermost folder.
+    pub folder: Vec<String>,
     /// The legs in their order. Nothing means that nobody has used it yet.
     pub legs: Vec<Leg>,
+    /// A state machine. The drawing below is made of it then, and what the
+    /// person changes is the graph.
+    pub graph: Option<Graph>,
     /// The drawing with the presses of the current set. Its library has the
     /// looks of the circuits that it uses, and elements of AFDK's libraries.
     pub board: Board,
@@ -234,6 +278,12 @@ struct Text {
     #[serde(default)]
     title: Option<String>,
     #[serde(default)]
+    note: String,
+    #[serde(default)]
+    folder: Vec<String>,
+    #[serde(default)]
+    graph: Option<Graph>,
+    #[serde(default)]
     legs: Vec<Leg>,
     #[serde(default)]
     elements: Vec<Placed>,
@@ -259,6 +309,8 @@ struct Text {
     chance: u32,
     #[serde(default)]
     instant: bool,
+    #[serde(default)]
+    pulses: bool,
     #[serde(default)]
     load: usize,
 }
@@ -336,24 +388,84 @@ impl Circuit {
         }
     }
 
+    /// A state machine instead of a drawing.
+    pub fn machine(name: &str, graph: Graph) -> Self {
+        let mut circuit = Self::new(name);
+        circuit.draw(graph);
+        circuit
+    }
+
+    /// Takes a changed graph. A leg goes along when one signal gets another
+    /// name and nothing else happens.
+    pub fn draw(&mut self, graph: Graph) {
+        let old = self.graph.replace(graph);
+        let names = |g: &Graph| g.machine().names();
+        let now = self.graph.as_ref().map(names).unwrap_or_default();
+        let was = old.as_ref().map(names).unwrap_or_default();
+        for (was, now) in was.iter().zip(&now) {
+            let gone: Vec<_> = was.iter().filter(|n| !now.contains(n)).collect();
+            let come: Vec<_> = now.iter().filter(|n| !was.contains(n)).collect();
+            if let ([gone], [come]) = (&gone[..], &come[..]) {
+                self.call(gone, come);
+            }
+            // A leg of that name may have stayed without a signal. It gets it back.
+            if let ([gone], [come]) = (&gone[..], &come[..])
+                && self.legs.iter().all(|l| l.name != **come)
+                && let Some(leg) = self.legs.iter_mut().find(|l| l.name == **gone)
+            {
+                leg.name.clone_from(come);
+            }
+        }
+        self.change(self.board.clone());
+    }
+
+    /// A signal has another name: so do its presses and its rows.
+    fn call(&mut self, old: &str, new: &str) {
+        let sets = self.sets.iter_mut().map(|s| &mut s.presses);
+        for p in sets.chain([&mut self.board.presses]).flatten() {
+            if p.signal == old {
+                p.signal = new.into();
+            }
+        }
+        for row in self.board.table.iter_mut().chain(&mut self.board.diagram) {
+            if row == old {
+                *row = new.into();
+            } else if let Some(mut parts) = word(row).filter(|w| w.iter().any(|p| p == old)) {
+                parts
+                    .iter_mut()
+                    .filter(|p| *p == old)
+                    .for_each(|p| *p = new.into());
+                *row = parts.join(", ");
+            }
+        }
+    }
+
     /// Takes a changed drawing. Elements that are new get an ID, and a leg
     /// whose signal has another name in the same place goes along.
     pub fn change(&mut self, mut board: Board) {
+        if let Some(graph) = &self.graph {
+            let made = graph.board();
+            (board.elements, board.wires) = (made.elements, made.wires);
+            (board.names, board.library) = (made.names, made.library);
+        }
         let mut known = HashSet::new();
         for item in &mut board.elements {
             while item.id.is_empty() || !known.insert(item.id.clone()) {
                 item.id = new_id();
             }
         }
+        let mut taken: HashSet<String> = self.legs.iter().map(|l| l.name.clone()).collect();
         for leg in &mut self.legs {
-            if board.names.iter().any(|n| n.name == leg.name) {
+            if self.graph.is_some() || board.names.iter().any(|n| n.name == leg.name) {
                 continue;
             }
             let places = self.board.names.iter().filter(|n| n.name == leg.name);
             let now = places
                 .filter_map(|old| board.names.iter().find(|n| n.at == old.at))
                 .next();
-            if let Some(now) = now {
+            if let Some(now) = now
+                && taken.insert(now.name.clone())
+            {
                 leg.name.clone_from(&now.name);
             }
         }
@@ -362,12 +474,7 @@ impl Circuit {
         board
             .library
             .retain(|o| !linked(&o.key) || used.contains(o.key.as_str()));
-        for own in &mut board.library {
-            // What is inside comes from the project, always anew.
-            if linked(&own.key) {
-                own.body = Body::Shape;
-            }
-        }
+        board.library.iter_mut().for_each(bare);
         board.time = 0.0;
         if let Some(set) = self.sets.get_mut(self.current) {
             set.presses.clone_from(&board.presses);
@@ -380,6 +487,8 @@ impl Circuit {
     /// project or in a copy of it, gives the same IDs.
     pub fn put_face(&mut self, circuit: &str, face: Face) {
         self.title = face.title.filter(|t| *t != self.name);
+        self.note = face.note.trim().into();
+        self.folder = face.folder.iter().map(|f| f.trim().into()).collect();
         self.put_legs(circuit, face.legs);
     }
 
@@ -408,6 +517,8 @@ impl Circuit {
         let legs = self.legs.iter().map(|l| (l.name.clone(), l.look.clone()));
         Face {
             title: self.title.clone(),
+            note: self.note.clone(),
+            folder: self.folder.clone(),
             legs: legs.collect(),
         }
     }
@@ -416,7 +527,13 @@ impl Circuit {
     pub(crate) fn dressed(&self) -> bool {
         let sign = |l: &ShapeLeg| l.circle != 0 || l.slash != 0;
         let looks = self.board.library.iter().filter(|o| linked(&o.key));
+        let told = |o: &Own| !o.note.is_empty() || !o.folder.is_empty();
         self.title.is_some()
+            || !self.note.is_empty()
+            || !self.folder.is_empty()
+            || self.board.library.iter().any(told)
+            || self.graph.is_some()
+            || self.board.pulses
             || self.legs.iter().any(|l| !usual(&l.look))
             || looks.map(|o| (o, &o.shape)).any(|(o, s)| {
                 o.name != s.title
@@ -438,20 +555,49 @@ impl Circuit {
         if let Some(title) = &self.title {
             fields.push(one("title", json(title)));
         }
+        if !self.note.is_empty() {
+            fields.push(one("note", json(&self.note)));
+        }
+        if !self.folder.is_empty() {
+            fields.push(one("folder", json(&self.folder)));
+        }
+        if let Some(graph) = &self.graph {
+            let blocks: Vec<String> = graph.blocks.iter().map(json).collect();
+            let blocks = blocks.join(",\n    ");
+            // All the rest of it stands on the first line.
+            let empty = Graph {
+                blocks: vec![],
+                ..graph.clone()
+            };
+            let head = json(&empty);
+            let head = head.strip_suffix("[]}").expect("the blocks come last");
+            fields.push(one("graph", format!("{head}[\n    {blocks}\n  ]}}")));
+        }
         let mut add = |name: &str, lines: Vec<String>| {
             if !lines.is_empty() {
                 fields.push(list(name, lines));
             }
         };
+        // What is made of a graph is made again when the file is read.
+        let nothing = Board::default();
+        let drawn = match &self.graph {
+            Some(_) => &nothing,
+            None => &self.board,
+        };
         let b = &self.board;
         add("legs", self.legs.iter().map(json).collect());
         add(
             "elements",
-            b.elements.iter().map(|e| json(&Placed::new(e))).collect(),
+            drawn
+                .elements
+                .iter()
+                .map(|e| json(&Placed::new(e)))
+                .collect(),
         );
-        add("wires", b.wires.iter().map(json).collect());
-        add("names", b.names.iter().map(json).collect());
-        let (looks, afdk): (Vec<&Own>, Vec<&Own>) = b.library.iter().partition(|o| linked(&o.key));
+        add("wires", drawn.wires.iter().map(json).collect());
+        add("names", drawn.names.iter().map(json).collect());
+        let (looks, afdk): (Vec<&Own>, Vec<&Own>) =
+            drawn.library.iter().partition(|o| linked(&o.key));
         add("looks", looks.iter().map(|o| json(&Look::new(o))).collect());
         add("afdk", afdk.iter().map(json).collect());
         let named = self.sets.iter().any(|s| !s.name.is_empty());
@@ -475,6 +621,9 @@ impl Circuit {
         if b.instant {
             fields.push(one("instant", json(&b.instant)));
         }
+        if b.pulses {
+            fields.push(one("pulses", json(&b.pulses)));
+        }
         if b.load != 0 {
             fields.push(one("load", json(&b.load)));
         }
@@ -489,7 +638,11 @@ impl Circuit {
         let elements: Result<Vec<Item>> = text.elements.into_iter().map(Placed::item).collect();
         let looks: Result<Vec<Own>> = text.looks.into_iter().map(Look::own).collect();
         let mut library = looks?;
-        if text.afdk.iter().any(|o| linked(&o.key)) {
+        if text
+            .afdk
+            .iter()
+            .any(|o| linked(&o.key) || o.folder.len() > FOLDERS)
+        {
             return fail("project_damaged", "afdk");
         }
         library.extend(text.afdk);
@@ -512,6 +665,7 @@ impl Circuit {
             spread: text.spread,
             chance: text.chance,
             instant: text.instant,
+            pulses: text.pulses,
             load: text.load,
         };
         board.validate()?;
@@ -523,9 +677,18 @@ impl Circuit {
         {
             return fail("project_damaged", "id");
         }
-        let circuit = Self {
+        let graph = text.graph;
+        if graph.as_ref().is_some_and(|g| !g.fits())
+            || graph.is_some() && !(board.elements.is_empty() && board.names.is_empty())
+        {
+            return fail("project_damaged", "graph");
+        }
+        let mut circuit = Self {
             name: text.name,
             title: text.title,
+            note: text.note,
+            folder: text.folder,
+            graph: None,
             legs: text.legs,
             board,
             sets,
@@ -533,7 +696,20 @@ impl Circuit {
         };
         let wrong = |_| Diagnostic::new("project_damaged", "legs");
         circuit.face().check().map_err(wrong)?;
+        if let Some(graph) = graph {
+            circuit.draw(graph);
+        }
         Ok(circuit)
+    }
+}
+
+/// What is inside of a circuit in use, and what is said of it, comes from the
+/// project, always anew.
+pub fn bare(own: &mut Own) {
+    if linked(&own.key) {
+        own.body = Body::Shape;
+        own.note.clear();
+        own.folder.clear();
     }
 }
 

@@ -2,8 +2,9 @@
 use crate::{Circuit, Face, Given, HERE, LIBRARY, MOST_LEGS, library, linked, new_id};
 use compguru_afdk::file::Model;
 use compguru_board::{
-    doc::{Board, Body, Own},
-    own,
+    doc::{Board, Body, Item, Own},
+    graph::{CLOCK, RESET},
+    own, taken,
 };
 use compguru_net::{Diagnostic, Result, fail};
 use std::{
@@ -17,6 +18,9 @@ const DEPTH: usize = 8;
 /// Elements, lines and names of a drawing with all that is inside of it. A file
 /// of a few lines can ask for more than any memory holds.
 pub(crate) const UNFOLDED: usize = 2_000_000;
+
+/// Letters in the name of a circuit.
+const LONG: usize = 100;
 
 /// How much deeper and how much larger it may still get.
 #[derive(Clone, Copy)]
@@ -46,7 +50,16 @@ impl<'a> Room<'a> {
     }
 
     fn with(self, board: &Board) -> Result<Self> {
-        let size = 1 + board.elements.len() + board.wires.len() + board.names.len();
+        // An automaton has large tables, and they are copied with it.
+        let tables = |o: &Own| match &o.body {
+            Body::Model(m) => match &m.0 {
+                Model::Automaton { cube, nodes, .. } => cube.len() / 64 + nodes.len(),
+                _ => 0,
+            },
+            _ => 0,
+        };
+        let tables: usize = board.library.iter().map(tables).sum();
+        let size = 1 + board.elements.len() + board.wires.len() + board.names.len() + tables;
         let Some(left) = self.left.get().checked_sub(size) else {
             return fail("board_size", "library");
         };
@@ -186,7 +199,14 @@ impl Project {
         legs.retain(|s| s.leg);
         legs.sort_by_key(|s| !s.input);
         let legs = legs.into_iter().take(MOST_LEGS);
-        let legs = legs.map(|s| (s.name, own::Look::default())).collect();
+        let machine = self.get(id)?.graph.is_some();
+        let look = |name: &str| own::Look {
+            // As at a register: a clock, and a reset by 0.
+            slash: machine && name == CLOCK,
+            circle: machine && name == RESET,
+            ..Default::default()
+        };
+        let legs = legs.map(|s| (s.name.clone(), look(&s.name))).collect();
         self.get_mut(id)?.put_legs(id, legs);
         Ok(())
     }
@@ -213,7 +233,12 @@ impl Project {
         let missing = || Diagnostic::new("circuit_missing", key);
         let (of, id) = self.behind(key).ok_or_else(missing)?;
         let circuit = of.get(id)?;
-        let Face { title, legs } = circuit.face();
+        let Face {
+            title,
+            legs,
+            note,
+            folder,
+        } = circuit.face();
         let board = of.fill(&circuit.board, room)?;
         let title = title.as_deref().unwrap_or(&circuit.name);
         let mut own = own::drawn(&board, key, &circuit.name, title, &legs);
@@ -221,20 +246,24 @@ impl Project {
         // A name that no signal has any more is not a leg.
         let ids = shown.filter_map(|l| circuit.legs.iter().find(|c| c.name == l.label));
         own.legs = ids.map(|l| l.id.clone()).collect();
+        (own.note, own.folder) = (note, folder);
         Ok(own)
     }
 
     /// The elements out of AFDK's libraries that some circuit has, each once.
     pub fn from_afdk(&self) -> Vec<&Own> {
         let mut seen = HashSet::new();
-        let all = self.circuits.iter().flat_map(|(_, c)| &c.board.library);
+        let drawn = self.circuits.iter().filter(|(_, c)| c.graph.is_none());
+        let all = drawn.flat_map(|(_, c)| &c.board.library);
         all.filter(|o| !linked(&o.key) && seen.insert(&o.key))
             .collect()
     }
 
     /// One of them for another circuit, and after it all that it is made of.
     pub fn with_parts(&self, key: &str) -> Result<Vec<Own>> {
-        let has = |c: &&(String, Circuit)| c.1.board.library.iter().any(|o| o.key == key);
+        let has = |(_, c): &&(String, Circuit)| {
+            c.graph.is_none() && c.board.library.iter().any(|o| o.key == key)
+        };
         let Some((_, circuit)) = self.circuits.iter().find(has) else {
             return fail("circuit_missing", key);
         };
@@ -260,6 +289,71 @@ impl Project {
             }
         }
         Ok(all.into_iter().cloned().collect())
+    }
+
+    /// An automaton out of a library of AFDK becomes a circuit of the project,
+    /// and stands in the drawing instead of this element and of all like it. The
+    /// lines stay where they are. Returns the ID of the circuit, and the changed
+    /// drawing.
+    pub fn unfold(&mut self, circuit: &str, element: &str) -> Result<(String, Board)> {
+        let mut board = self.get(circuit)?.board.clone();
+        let missing = || Diagnostic::new("circuit_missing", element);
+        let mut items = board.elements.iter();
+        let chosen = items.find(|e| e.id == element).ok_or_else(missing)?.clone();
+        let own = board.library.iter().find(|o| o.key == chosen.part);
+        let own = own.ok_or_else(missing)?.clone();
+        let taken =
+            taken::taken(&own).ok_or_else(|| Diagnostic::new("graph_missing", &own.name))?;
+        let short = |text: &str| -> String { text.trim().chars().take(LONG).collect() };
+        let names = [short(&own.name), short(&own.shape.title), "FSM".into()];
+        let name = names.into_iter().find(|n| !n.is_empty());
+        let mut graph = taken.graph;
+        // The delays may have been changed where the element stands.
+        for (to, d) in graph.delays.iter_mut().zip(&chosen.delays) {
+            *to = *d;
+        }
+        let new = Circuit::machine(&name.unwrap_or_default(), graph);
+        let face = Face {
+            title: Some(own.shape.title.clone()),
+            note: own.note,
+            folder: own.folder,
+            legs: taken.legs,
+        };
+        let face = face.mended();
+        face.check()?;
+        let id = self.add(new);
+        self.get_mut(&id)?.put_face(&id, face);
+        let legs = &self.get(&id)?.legs;
+        let mut shape = own.shape;
+        for (leg, now) in shape.left.iter_mut().chain(&mut shape.right).zip(legs) {
+            leg.circle = now.look.circle.into();
+        }
+        // As a look may be kept. The lines go to the new one at once.
+        shape.size = shape.size.map(|n| n.clamp(1, 1000));
+        shape.column = shape.column.clamp(1, 1000);
+        let key = format!("{HERE}{id}");
+        // The element of AFDK stays: others may have it inside.
+        board.library.push(Own {
+            key: key.clone(),
+            name: own.name,
+            legs: legs.iter().map(|l| l.id.clone()).collect(),
+            shape,
+            ..Default::default()
+        });
+        let like = |e: &&mut Item| e.part == chosen.part && e.delays == chosen.delays;
+        for item in board.elements.iter_mut().filter(like) {
+            item.part.clone_from(&key);
+            // The delays are those of the graph now.
+            item.delays.clear();
+            for leg in &taken.turned {
+                match item.inverted.iter().position(|l| l == leg) {
+                    Some(i) => drop(item.inverted.remove(i)),
+                    None => item.inverted.push(*leg),
+                }
+            }
+            item.inverted.sort_unstable();
+        }
+        Ok((id, board))
     }
 
     /// The drawing with everything that its elements have inside.
@@ -291,6 +385,7 @@ impl Project {
             look.name.clone_from(&now.name);
             look.shape.title.clone_from(&now.shape.title);
             look.body = now.body;
+            (look.note, look.folder) = (now.note, now.folder);
         }
         Ok(board)
     }

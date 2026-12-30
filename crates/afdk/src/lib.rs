@@ -15,3 +15,4 @@ pub use circuit::project;
 pub use compguru_net::{Diagnostic, Result, fail};
 pub use file::File;
 pub use storage::{Device, Storage};
+pub use stream::fitting;

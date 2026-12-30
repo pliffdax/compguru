@@ -42,6 +42,9 @@ pub struct Board {
     /// Elements answer at once, whatever their delays are.
     #[serde(skip_serializing_if = "none")]
     pub instant: bool,
+    /// A gate lets a pulse through that is shorter than its delay.
+    #[serde(skip_serializing_if = "none")]
+    pub pulses: bool,
     /// How many inputs one output may feed. 0 is any number.
     #[serde(skip_serializing_if = "none")]
     pub load: usize,
@@ -163,6 +166,12 @@ pub struct Own {
     /// numbers to different elements.
     #[serde(skip_serializing_if = "none")]
     pub edition: u32,
+    /// What its author says of it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// The folder of the library where it lies, from the outermost one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folder: Vec<String>,
     pub shape: Shape,
     pub body: Body,
     /// What the legs are called for ever, down the left side and then the

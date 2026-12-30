@@ -9,11 +9,17 @@ import {
   type Brought,
   type Shelf,
 } from "../board";
+import type { Functions, Graph, Machine, Paths } from "../graph";
 import type { Face, Look } from "./look";
 
 export interface Listed {
   id: string;
   name: string;
+  /** What it is for as an element, and where it lies in the library. */
+  note: string;
+  folder: string[];
+  /** An automaton, which has a graph and no elements. */
+  machine: boolean;
   revision: number;
   /** The names of the circuits that have it inside. */
   users: string[];
@@ -94,6 +100,9 @@ export interface View {
   /** What is written on it as an element, if it is not the name. */
   title: string | null;
   legs: Leg[];
+  /** Of an automaton, and what the core has found in it. */
+  graph: Graph | null;
+  machine: Machine | null;
   board: Board;
   /** The names of the sets of inputs, and which of them is in the board. */
   sets: string[];
@@ -158,6 +167,18 @@ export const core = {
     call<View>("sets_put", { project, circuit, sets }),
   add: (project: number, name: string, board?: Board) =>
     call<string>("circuit_add", { project, name, board }),
+  /** An automaton: a copy of a graph, or a new one. The inputs, the rows and the
+   * settings of a run are those of `board`. */
+  addGraph: (project: number, name: string, graph?: Graph, board?: Board) =>
+    call<string>("graph_add", { project, name, graph, board }),
+  functions: (graph: Graph) => call<Functions>("graph_functions", { graph }),
+  paths: (graph: Graph) => call<Paths>("graph_paths", { graph }),
+  /** An automaton out of a library of AFDK, by the ID of its element, becomes a
+   * circuit of the project. */
+  takeGraph: (project: number, circuit: string, name: string) =>
+    call<{ id: string; view: View }>("graph_take", { project, circuit, name }),
+  draw: (project: number, circuit: string, base: number, graph: Graph) =>
+    call<View>("graph_change", { project, circuit, base, graph }),
   rename: (project: number, circuit: string, name: string) =>
     call<null>("circuit_rename", { project, circuit, name }),
   remove: (project: number, circuit: string) =>

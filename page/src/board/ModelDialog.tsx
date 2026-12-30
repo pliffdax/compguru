@@ -64,6 +64,17 @@ export function ModelDialog({
           <p className="hint">{t(texts.instantHint)}</p>
         </div>
         <div hidden={board.instant}>
+          <label className="setting">
+            <span>{t(texts.pulses)}</span>
+            <input
+              type="checkbox"
+              checked={board.pulses}
+              onChange={(e) => onChange({ ...board, pulses: e.target.checked })}
+            />
+          </label>
+          <p className="hint">{t(texts.pulsesHint)}</p>
+        </div>
+        <div hidden={board.instant}>
           {number("spread", 90, 5)}
           <p className="hint">{t(texts.spreadHint)}</p>
           {board.spread > 0 && (

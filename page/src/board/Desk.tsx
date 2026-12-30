@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "../lib/Icon";
+import { wheeled } from "../lib/wheel";
 import { useSpeech } from "../lib/language";
 import { Name as Sign } from "../lib/Sign";
 import {
@@ -281,52 +282,14 @@ export function Desk({
     },
     [takeOver],
   );
-  useEffect(() => {
-    const node = box.current;
-    if (!node) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const at = node.getBoundingClientRect();
-      const line = e.deltaMode ? 16 : 1;
-      const [dx, dy] = [e.deltaX * line, e.deltaY * line];
-      if (e.ctrlKey || e.metaKey)
-        zoomAt(
-          Math.exp(-Math.max(-60, Math.min(60, dy)) / 90),
-          e.clientX - at.x,
-          e.clientY - at.y,
-        );
-      else {
-        const side = e.shiftKey && !dx;
-        takeOver();
-        setView((v) => ({
-          ...v,
-          x: v.x - (side ? dy : dx),
-          y: v.y - (side ? 0 : dy),
-        }));
-      }
-    };
-    // WebKit has its own events for two fingers on a trackpad.
-    let last = 1;
-    const pinch = (e: Event) => {
-      e.preventDefault();
-      const { scale, clientX, clientY } = e as Event & {
-        scale: number;
-        clientX: number;
-        clientY: number;
-      };
-      const at = node.getBoundingClientRect();
-      if (e.type === "gesturechange")
-        zoomAt(scale / last, clientX - at.x, clientY - at.y);
-      last = e.type === "gesturestart" ? 1 : scale;
-    };
-    const own = ["gesturestart", "gesturechange"];
-    node.addEventListener("wheel", wheel, { passive: false });
-    for (const name of own) node.addEventListener(name, pinch);
-    return () => {
-      node.removeEventListener("wheel", wheel);
-      for (const name of own) node.removeEventListener(name, pinch);
-    };
-  }, [takeOver, zoomAt]);
+  const pan = useCallback(
+    (dx: number, dy: number) => {
+      takeOver();
+      setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+    },
+    [takeOver],
+  );
+  useEffect(() => wheeled(box.current, zoomAt, pan), [zoomAt, pan]);
 
   // Places -----------------------------------------------------------------
   const legs = useMemo(() => legsOf(board, parts), [board, parts]);

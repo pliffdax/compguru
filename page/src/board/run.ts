@@ -27,6 +27,8 @@ export interface Run {
   quiet: boolean;
   problems: Trouble[];
   memories: Memory[];
+  /** Which elements are automata, and their states from 0. */
+  states: [element: number, state: number][];
 }
 /** A memory on the sheet at the moment that is shown. */
 export interface Memory {

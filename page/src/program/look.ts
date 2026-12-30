@@ -18,6 +18,10 @@ export interface Row {
 /** A circuit as an element. Without a title its name is written there. */
 export interface Face {
   title: string | null;
+  /** What its author says of it. */
+  note?: string;
+  /** Where it lies in the library, from the outermost folder. */
+  folder?: string[];
   legs: [string, Look][];
 }
 
@@ -27,8 +31,14 @@ const below = 3;
 const usual = (row: Row) => (row.input ? "left" : "right");
 export const sideOf = (row: Row) => row.look.side ?? usual(row);
 
-export const faceOf = (title: string, rows: Row[]): Face => ({
+export const faceOf = (
+  title: string,
+  rows: Row[],
+  note = "",
+  folder: string[] = [],
+): Face => ({
   title: title.trim() || null,
+  ...{ note, folder },
   legs: rows.filter((r) => r.leg).map((r) => [r.name, r.look]),
 });
 

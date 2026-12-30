@@ -1,6 +1,7 @@
 //! Projects of several circuits: what they are, and how their files are kept.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
+    graph::{Block, Graph, Kind},
     own::{Look, Side},
     run,
 };
@@ -191,6 +192,7 @@ fn face() -> Face {
     Face {
         title: Some("HA".into()),
         legs: legs.map(|(name, look)| (name.into(), look)).into(),
+        ..Default::default()
     }
 }
 
@@ -235,6 +237,90 @@ fn the_look_of_an_element_is_kept_and_changes_nothing_else() {
     let mut text = String::new();
     zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
     assert!(text.contains(&format!("\"format\": {FORMAT}")));
+}
+
+/// Y1 and then Y2, or nothing while X is 0.
+fn machine() -> Graph {
+    let block = |id: &str, is, text: &str, next: &[&str]| Block {
+        id: id.into(),
+        is,
+        at: [0, 6 * id.len() as i32],
+        text: text.into(),
+        next: next.first().map(|n| (*n).into()),
+        other: next.get(1).map(|n| (*n).into()),
+    };
+    Graph {
+        blocks: vec![
+            block("a", Kind::Begin, "", &["aa"]),
+            block("aa", Kind::Condition, "X", &["aaa", "aa"]),
+            block("aaa", Kind::Operation, "Y1", &["aaaa"]),
+            block("aaaa", Kind::Operation, "Y2", &["a5"]),
+            block("a5", Kind::End, "", &[]),
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_state_machine_is_a_circuit_like_any_other() {
+    let mut project = Project::new("P", "Machine");
+    let main = project.main.clone();
+    project.circuits[0].1 = Circuit::machine("Machine", machine());
+    project.give_legs(&main).unwrap();
+    let names = |p: &Project| -> Vec<String> {
+        let legs = &p.get(&main).unwrap().legs;
+        legs.iter().map(|l| l.name.clone()).collect()
+    };
+    assert_eq!(names(&project), ["X", "C", "R", "Y1", "Y2"]);
+    let mut board = Board::default();
+    place(
+        &project,
+        &mut board,
+        &main,
+        [20, 0],
+        &["x", "c", "r", "p", "q"],
+    );
+    let user = project.add(Circuit::new("User"));
+    project.get_mut(&user).unwrap().change(board);
+    let press = |at, signal: &str, value| Press {
+        at,
+        signal: signal.into(),
+        value,
+    };
+    let last = |project: &Project| -> String {
+        let mut board = project.filled(&project.get(&user).unwrap().board).unwrap();
+        board.presses = [10.0, 30.0]
+            .into_iter()
+            .flat_map(|t| [press(t, "c", false), press(t + 10.0, "c", true)])
+            .collect();
+        board.time = 45.0;
+        let run = run::run(&board, &|| false).unwrap();
+        let value = |n: &str| run.signals.iter().find(|s| s.name == n).unwrap().value;
+        ["p", "q"].map(value).iter().collect()
+    };
+    assert_eq!(last(&project), "01");
+    // Its file has the graph and nothing that is made of it.
+    let bytes = write(&project).unwrap();
+    let back = read(&bytes).unwrap();
+    assert_eq!(back, project);
+    assert!(back.from_afdk().is_empty());
+    // Another name of a signal is no other leg.
+    let id = project.get(&main).unwrap().legs[3].id.clone();
+    let mut graph = machine();
+    graph.blocks[2].text = "load".into();
+    project.get_mut(&main).unwrap().draw(graph);
+    let leg = |name: &str| {
+        let legs = &project.get(&main).unwrap().legs;
+        legs.iter().find(|l| l.name == name).map(|l| l.id.clone())
+    };
+    assert_eq!(leg("load"), Some(id));
+    assert_eq!(last(&project), "01");
+    // While something is wrong the element keeps its legs and stands still.
+    let mut graph = project.get(&main).unwrap().graph.clone().unwrap();
+    graph.blocks[2].next = None;
+    project.get_mut(&main).unwrap().draw(graph);
+    assert_eq!(project.element(&main).unwrap().legs.len(), 5);
+    assert_eq!(last(&project), "00");
 }
 
 #[test]
@@ -396,4 +482,113 @@ fn a_project_that_unfolds_without_end_is_refused() {
     let board = &project.get(&below).unwrap().board;
     let refused = project.filled(board).unwrap_err();
     assert!(["board_depth", "board_size"].contains(&refused.code));
+}
+
+#[test]
+fn an_element_has_a_note_and_a_folder() {
+    let mut project = Project::new("P", "Counter");
+    let main = project.main.clone();
+    let plain = write(&project).unwrap();
+    let face = Face {
+        note: "  Counts to 10.\nThen stops. ".into(),
+        folder: vec!["Counters".into(), " BCD ".into()],
+        ..Default::default()
+    };
+    project.get_mut(&main).unwrap().put_face(&main, face);
+    let circuit = project.get(&main).unwrap();
+    assert_eq!(circuit.note, "Counts to 10.\nThen stops.");
+    assert_eq!(circuit.folder, ["Counters", "BCD"]);
+    let own = project.element(&main).unwrap();
+    assert_eq!(
+        (own.note, own.folder),
+        (circuit.note.clone(), circuit.folder.clone())
+    );
+    let bytes = write(&project).unwrap();
+    assert_eq!(read(&bytes).unwrap(), project);
+    // Only then the file is one that an older program does not know.
+    let format = |bytes: Vec<u8>| {
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut text = String::new();
+        zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
+        text.contains(&format!("\"format\": {FORMAT}"))
+    };
+    assert!(format(bytes) && !format(plain));
+}
+
+#[test]
+fn a_note_and_a_folder_have_limits() {
+    let check = |note: &str, folder: &[&str]| {
+        let folder = folder.iter().map(|f| (*f).into()).collect();
+        let note = note.into();
+        Face {
+            note,
+            folder,
+            ..Default::default()
+        }
+        .check()
+        .map_err(|e| e.code)
+    };
+    assert_eq!(check(&"я".repeat(255), &["A"; 8]), Ok(()));
+    for (note, folder) in [
+        (&*"я".repeat(256), &[][..]),
+        ("", &["A"; 9]),
+        ("", &[" "]),
+        ("", &[&*"A".repeat(101)]),
+    ] {
+        assert_eq!(check(note, folder).unwrap_err().to_string(), "circuit_note");
+    }
+}
+
+/// A leg whose signal has gone gets it back with the name, and no two legs have
+/// one name: such a file would not open any more.
+#[test]
+fn two_legs_never_get_one_name() {
+    let mut project = Project::new("P", "Machine");
+    let main = project.main.clone();
+    let graph = |a: &str, b: &str| {
+        let mut graph = machine();
+        graph.blocks[1].text = a.into();
+        graph.blocks.push(Block {
+            id: "more".into(),
+            is: Kind::Condition,
+            text: b.into(),
+            next: Some("a5".into()),
+            other: Some("a5".into()),
+            ..Default::default()
+        });
+        graph
+    };
+    project.circuits[0].1 = Circuit::machine("Machine", graph("a", "b"));
+    project.give_legs(&main).unwrap();
+    let circuit = project.get_mut(&main).unwrap();
+    // `a` has no signal for a moment, and then `b` is called so.
+    circuit.draw(graph("b", "b"));
+    circuit.draw(graph("a", "a"));
+    let names: Vec<&str> = circuit.legs.iter().map(|l| &*l.name).collect();
+    assert_eq!(names, ["a", "b", "C", "R", "Y1", "Y2"]);
+    assert_eq!(read(&write(&project).unwrap()).unwrap(), project);
+}
+
+/// An input of a graph gets another name, and what was drawn for it stays.
+#[test]
+fn presses_and_rows_go_along_with_a_name_in_a_graph() {
+    let mut circuit = Circuit::machine("Machine", machine());
+    let press = |signal: &str| Press {
+        at: 5.0,
+        signal: signal.into(),
+        value: false,
+    };
+    let mut board = circuit.board.clone();
+    board.presses = vec![press("X")];
+    (board.table, board.diagram) = (vec!["X, Y1".into()], vec!["X".into(), "Y1".into()]);
+    circuit.change(board);
+    let mut graph = machine();
+    graph.blocks[1].text = "go".into();
+    circuit.draw(graph);
+    assert_eq!(circuit.board.presses, [press("go")]);
+    assert_eq!(circuit.sets[0].presses, [press("go")]);
+    assert_eq!(
+        (&*circuit.board.table[0], &circuit.board.diagram[..]),
+        ("go, Y1", &["go".to_owned(), "Y1".into()][..])
+    );
 }

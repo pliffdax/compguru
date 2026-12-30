@@ -1,5 +1,5 @@
 //! Projects that are open: who owns them, and what is never lost.
-use compguru_board::doc::{Board, Item, Name, Press};
+use compguru_board::doc::{Board, Body, Item, Name, Own, Press};
 use compguru_editor::Store;
 use compguru_project::Face;
 use serde_json::{Value, json};
@@ -141,6 +141,26 @@ fn a_changed_circuit_reaches_those_that_use_it() {
     assert_eq!((refused.code, &*refused.field), ("circuit_used", "Full"));
     store.remove(id, &full).unwrap();
     assert_eq!(code(store.remove(id, &half)), "circuit_last");
+}
+
+#[test]
+fn a_graph_changes_step_by_step() {
+    let (store, id, _) = one();
+    let machine = store.add_graph(id, "Machine", None, None).unwrap();
+    let view = store.view(id, &machine).unwrap();
+    let mut graph = view.graph.unwrap();
+    assert_eq!(view.machine.unwrap().faults, []);
+    graph.blocks[0].next = None;
+    let view = store.draw(id, &machine, 0, graph.clone()).unwrap();
+    assert_eq!(view.machine.unwrap().faults[0].code, "graph_open");
+    assert_eq!(code(store.draw(id, &machine, 0, graph)), "circuit_changed");
+    let back = store.back(id, &machine, true).unwrap();
+    assert_eq!(back.machine.unwrap().faults, []);
+    // The page has only the inputs of the drawing to change.
+    let mut board = back.board;
+    board.elements.clear();
+    let view = store.change(id, &machine, back.revision, board).unwrap();
+    assert_eq!((view.board.elements.len(), view.undo), (1, false));
 }
 
 #[test]
@@ -386,4 +406,249 @@ fn a_circuit_has_several_sets_of_inputs() {
         store.put_sets(other, &main, vec![]).unwrap_err().code,
         "set_missing"
     );
+}
+
+/// AFDK's automaton on a sheet, as its library brings it: R acts by 1, and the
+/// blocks call the signals by numbers.
+fn brought() -> Board {
+    use compguru_afdk::file::{Block, Leg, Model, Params, Pin, Shape};
+    let block = |kind, y, text: &str, links| Block {
+        at: [10, y],
+        kind,
+        text: text.into(),
+        links,
+    };
+    let pin = |name: &str, kind, width, leg| Pin {
+        name: name.into(),
+        kind,
+        width,
+        leg,
+        shown: 1,
+        inverted: 0,
+    };
+    let leg = |(i, label): (usize, &&str)| Leg {
+        label: (*label).into(),
+        row: i as u8 + 2,
+        ..Default::default()
+    };
+    let side = |all: &[&str]| all.iter().enumerate().map(leg).collect();
+    let model = Model::Automaton {
+        flags: [1, 3, 2, 2],
+        nodes: vec![
+            block(1, 2, "", [2, 0]),
+            block(3, 9, "Y2", [3, 0]),
+            block(4, 16, "X1", [4, 2]),
+            block(3, 23, "Y1,Y2", [5, 0]),
+            block(2, 30, "", [1, 0]),
+        ],
+        wires: vec![],
+        tables: Default::default(),
+        size: [0, 0],
+        depth: 0,
+        cube: vec![],
+        pins: vec![
+            pin("X", 2, 2, 1),
+            pin("Y", 4, 2, 5),
+            pin("C", 2, 1, 3),
+            pin("R", 2, 1, 4),
+        ],
+    };
+    let own = Own {
+        key: "afdk-1".into(),
+        name: "Control".into(),
+        shape: Shape {
+            left: side(&["go", "stop", "CLK", "RES"]),
+            right: side(&["load", "shift"]),
+            fields: 2,
+            column: 3,
+            size: [10, 7],
+            title: "FSM".into(),
+            at: [1, 1],
+            ..Default::default()
+        },
+        body: Body::Model(Box::new((model, Params::Automaton([1.0, 2.0])))),
+        ..Default::default()
+    };
+    Board {
+        elements: vec![Item {
+            part: "afdk-1".into(),
+            at: [20, 10],
+            delays: vec![1.0, 3.0],
+            ..Default::default()
+        }],
+        library: vec![own],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_automaton_of_afdk_becomes_a_circuit() {
+    let store = Store::default();
+    let id = store.create("P", "Sheet").unwrap();
+    let main = store.overview(id).unwrap().main;
+    let before = store.change(id, &main, 0, brought()).unwrap();
+    assert_eq!(code(store.unfold(id, &main, "nobody")), "circuit_missing");
+    let done = store
+        .unfold(id, &main, &before.board.elements[0].id)
+        .unwrap();
+    // Both the graph and the element speak of the signals at the legs.
+    let new = store.view(id, &done.id).unwrap();
+    assert_eq!((&*new.name, new.title.as_deref()), ("Control", Some("FSM")));
+    let graph = new.graph.unwrap();
+    let texts: Vec<&str> = graph.blocks.iter().map(|b| &*b.text).collect();
+    assert_eq!(texts, ["", "load", "stop", "shift, load", ""]);
+    assert_eq!(graph.delays, [1.0, 3.0]);
+    assert_eq!(new.machine.unwrap().faults, []);
+    let item = &done.view.board.elements[0];
+    assert_eq!(
+        (item.at, &*item.part),
+        ([20, 10], &*format!("here/{}", done.id))
+    );
+    // R still acts by 1, and nothing says the opposite on the sheet.
+    assert_eq!((&item.inverted[..], item.delays.len()), (&[4][..], 0));
+    let names = |own: &Own| -> Vec<String> {
+        let legs = own.shape.left.iter().chain(&own.shape.right);
+        legs.map(|l| l.label.clone()).collect()
+    };
+    let there = done.view.board.library.last().unwrap();
+    assert_eq!(names(there), ["go", "stop", "C", "R", "load", "shift"]);
+    // `go` is asked nowhere, so nothing is left of it but the line.
+    let now = &done.view.fresh[0];
+    assert_eq!(names(now), ["stop", "C", "R", "load", "shift"]);
+    // One step back, and the element of AFDK is there again.
+    let back = store.back(id, &main, true).unwrap();
+    assert_eq!(back.board, before.board);
+}
+
+/// Others stay as they are: those with other delays, and those that have the
+/// automaton inside.
+#[test]
+fn only_elements_like_the_chosen_one_become_a_circuit() {
+    let store = Store::default();
+    let id = store.create("P", "Sheet").unwrap();
+    let main = store.overview(id).unwrap().main;
+    let mut board = brought();
+    for (i, delays) in [vec![1.0, 3.0], vec![1.0, 30.0]].into_iter().enumerate() {
+        let mut item = board.elements[0].clone();
+        (item.at, item.delays) = ([20, 30 + 20 * i as i32], delays);
+        board.elements.push(item);
+    }
+    let before = store.change(id, &main, 0, board).unwrap();
+    let done = store
+        .unfold(id, &main, &before.board.elements[1].id)
+        .unwrap();
+    let parts: Vec<_> = done
+        .view
+        .board
+        .elements
+        .iter()
+        .map(|e| e.part.starts_with("here/"))
+        .collect();
+    assert_eq!(parts, [true, true, false]);
+    assert!(done.view.board.library.iter().any(|o| o.key == "afdk-1"));
+}
+
+/// What a stranger's library has too much of is cut, and the project still opens.
+#[test]
+fn an_automaton_with_an_odd_look_becomes_a_circuit() {
+    let store = Store::default();
+    let id = store.create("P", "Sheet").unwrap();
+    let main = store.overview(id).unwrap().main;
+    let mut board = brought();
+    let own = &mut board.library[0];
+    own.folder = ["", "A", &"x".repeat(300), "B", "C", "D", "E", "F", "G", "H"]
+        .map(Into::into)
+        .into();
+    own.note = "n".repeat(400);
+    own.shape.size = [0, 5000];
+    own.shape.column = -3;
+    own.shape.left_lines = vec![("s".repeat(90), 1)];
+    own.shape.left[2].slash = 1;
+    let before = store.change(id, &main, 0, board).unwrap();
+    let done = store
+        .unfold(id, &main, &before.board.elements[0].id)
+        .unwrap();
+    let new = store.view(id, &done.id).unwrap();
+    assert!(new.legs[2].look.slash && new.legs[3].look.circle);
+    let bytes = store.bytes(id).unwrap();
+    store.take(&bytes).unwrap();
+}
+
+/// Undo of a graph leaves what the inputs do, and the legs that others use.
+#[test]
+fn undo_of_a_graph_keeps_presses_and_legs() {
+    let store = Store::default();
+    let id = store.create("P", "Sheet").unwrap();
+    let machine = store.add_graph(id, "Machine", None, None).unwrap();
+    let view = store.view(id, &machine).unwrap();
+    let mut graph = view.graph.unwrap();
+    let end = graph.blocks[1].id.clone();
+    let condition = |id: &str, text: &str, to: &str| compguru_board::graph::Block {
+        id: id.into(),
+        is: compguru_board::graph::Kind::Condition,
+        text: text.into(),
+        next: Some(to.into()),
+        other: Some(to.into()),
+        ..Default::default()
+    };
+    graph.blocks[0].next = Some("c1".into());
+    graph.blocks.push(condition("c1", "X1", &end));
+    store.draw(id, &machine, 0, graph.clone()).unwrap();
+    graph.blocks[2] = condition("c1", "X1", "c2");
+    graph.blocks.push(condition("c2", "X2", &end));
+    let view = store.draw(id, &machine, 1, graph).unwrap();
+    let mut board = view.board;
+    let press = |signal: &str| Press {
+        at: 5.0,
+        signal: signal.into(),
+        value: false,
+    };
+    board.presses = vec![press("X1"), press("X2")];
+    store.change(id, &machine, view.revision, board).unwrap();
+    let legs = store.element(id, &machine).unwrap().legs;
+    assert_eq!(legs.len(), 4);
+    let back = store.back(id, &machine, true).unwrap();
+    // C has not got what X2 did, whose row it has now.
+    assert_eq!(back.board.presses, [press("X1"), press("X2")]);
+    let ids: Vec<_> = back.legs.iter().map(|l| l.id.clone()).collect();
+    assert_eq!(ids, legs);
+}
+
+/// A press is no step, also beside an element of which something is said.
+#[test]
+fn a_press_beside_an_element_with_a_note_keeps_redo() {
+    let store = Store::default();
+    let id = store.create("P", "Sheet").unwrap();
+    let main = store.overview(id).unwrap().main;
+    let part = store.add(id, "Part", Some(gate("and2"))).unwrap();
+    let face = Face {
+        note: "It is said".into(),
+        ..legs(&["a", "b", "y"])
+    };
+    store.look(id, &part, face).unwrap();
+    let own = store.element(id, &part).unwrap();
+    let item = Item {
+        part: own.key.clone(),
+        at: [30, 30],
+        ..Default::default()
+    };
+    let board = Board {
+        elements: vec![item.clone()],
+        library: vec![own],
+        names: vec![name("p", 29, 31)],
+        ..Default::default()
+    };
+    let first = store.change(id, &main, 0, board).unwrap();
+    let mut more = first.board.clone();
+    more.names.push(name("q", 29, 32));
+    store.change(id, &main, first.revision, more).unwrap();
+    let back = store.back(id, &main, true).unwrap();
+    assert!(back.redo);
+    let mut board = back.board;
+    board.presses = vec![Press {
+        at: 5.0,
+        signal: "p".into(),
+        value: false,
+    }];
+    assert!(store.change(id, &main, back.revision, board).unwrap().redo);
 }

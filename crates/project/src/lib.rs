@@ -6,7 +6,7 @@ mod library;
 mod project;
 mod standard;
 
-pub use circuit::{Circuit, Face, HERE, InputSet, Leg, MOST_LEGS};
+pub use circuit::{Circuit, Face, HERE, InputSet, Leg, MOST_LEGS, bare};
 pub use file::{EXTENSION, read, read_files, read_folder, write, write_folder};
 pub use library::{Difference, Given, LIBRARY, Version, linked};
 pub use project::Project;

@@ -8,11 +8,16 @@ export const texts = {
     "No such element. Try “trigger”, “adder” or “&”.",
     "Такого елемента немає. Спробуйте «тригер», «суматор» або «&».",
   ],
+  changeGraph: ["Change the graph", "Змінити граф"],
   signalName: ["Input or output", "Вхід або вихід"],
   dropLibrary: ["Take the library away", "Прибрати бібліотеку"],
   closed: [
     "This circuit is in a library. Its inputs can be changed here, and its drawing in the library itself.",
     "Це схема з бібліотеки. Тут можна змінювати входи, а креслення – лише в самій бібліотеці.",
+  ],
+  onGraph: [
+    "This is an automaton: it has blocks of a graph and no elements.",
+    "Це автомат: у ньому блоки графа, а не елементи.",
   ],
   brought: ["From AFDK libraries", "З бібліотек AFDK"],
   ourSize: ["not in AFDK", "немає в AFDK"],
@@ -128,6 +133,11 @@ export const texts = {
   instantHint: [
     "Elements answer at once, so there are no false signals and no clock is too fast.",
     "Елементи відповідають миттєво: помилкових сигналів немає, і жоден генератор не зашвидкий.",
+  ],
+  pulses: ["Short pulses pass", "Короткі імпульси проходять"],
+  pulsesHint: [
+    "A gate lets a pulse through even if it is shorter than its delay.",
+    "Елемент пропускає навіть імпульс, коротший за його затримку.",
   ],
   spread: ["Spread of delays, ± %", "Розкид затримок, ± %"],
   spreadHint: [

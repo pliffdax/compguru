@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
-import { api, BoardPage, Icon, Item, lowered, useSpeech, shelved, type Board, type Own, type Panel, type Press, type Shelf, type Views, type Words } from "../board"; // prettier-ignore
+import { api, boardOf, BoardPage, Icon, Item, lowered, useSpeech, shelved, type Board, type Own, type Panel, type Press, type Shelf, type Views, type Words } from "../board"; // prettier-ignore
+import type { Graph } from "../graph";
+import { written } from "../lib/folders";
 import { circuitOf, core, type InputSet, type Overview } from "./core";
 import { NameDialog } from "./Dialog";
 import type { Face, Row } from "./look";
@@ -25,6 +27,10 @@ export interface Ways {
   /** Shows only the diagram or the table in a window. */
   apart: (circuit: string, panel: Panel, time: number) => void;
   add: (board?: Board, name?: string, said?: Words, sets?: InputSet[]) => void;
+  /** An automaton: a copy with its name, or a new one. */
+  machine: (graph?: Graph, name?: string, like?: Board) => void;
+  /** A circuit that the core is making opens when it is there. */
+  come: (circuit: Promise<string>, said: Words) => void;
   remove: (circuit: string) => void;
   dropLibrary: (library: Shelf) => void;
   /** The elements of AFDK have come to their circuit. */
@@ -181,7 +187,7 @@ export function Shown({
 }) {
   const { t } = useSpeech();
   const project = overview.id;
-  const { view, board, change, lay, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
+  const { view, board, graph, change, draw, lay, step, act } = useCircuit(overview, circuit, ways.fail); // prettier-ignore
   const [asking, setAsking] = useState<"name" | "set" | Row[] | null>(null);
   const element = useCallback(
     (id: string) => core.element(project, id),
@@ -199,6 +205,26 @@ export function Shown({
   const name = circuitOf(overview, circuit)?.name;
   const closed = circuit.startsWith(shelved);
   if (!view || !board || name === undefined) return null;
+  const own = overview.circuits.find((c) => c.id === circuit);
+  /**
+   * It waits for the changes before it. By then the element may be a circuit
+   * already, if the person has asked twice.
+   */
+  const takeGraph = (element: number) => {
+    const key = board.elements.at(element)?.part;
+    const made = new Promise<string>((done) => {
+      act(async () => {
+        const now = await core.circuit(project, circuit);
+        const { part, id: chosen } =
+          boardOf(now.board).elements.at(element) ?? {};
+        if (part !== key || !chosen) return now;
+        const { id, view } = await core.takeGraph(project, circuit, chosen);
+        done(id);
+        return view;
+      });
+    });
+    ways.come(made, texts.graphTaken);
+  };
   /** Those that are legs already come first and in their order. */
   const askLegs = () => {
     api.signals(project, board).then((all) => {
@@ -248,6 +274,7 @@ export function Shown({
         onStep={step}
         onCircuit={element}
         onInside={(id) => ways.open(id)}
+        onGraph={takeGraph}
         onAdd={(board, first, sets) =>
           ways.add(board, undefined, first, sets && allOf(board, sets))
         }
@@ -269,13 +296,30 @@ export function Shown({
         }
         only={panel?.is}
         start={panel?.time}
+        machine={
+          graph && view.machine
+            ? {
+                graph,
+                is: view.machine,
+                onChange: draw,
+                onFunctions: core.functions,
+                onPaths: core.paths,
+              }
+            : undefined
+        }
       >
         <ul hidden={closed}>
           <Item onClick={() => setAsking("name")}>{t(texts.rename)}</Item>
           <Item hint={t(texts.legsFor)} onClick={askLegs}>
             {t(texts.legs)}
           </Item>
-          <Item onClick={() => ways.add(board, `${name} (${t(texts.copyOf)})`)}>
+          <Item
+            onClick={() => {
+              const copy = `${name} (${t(texts.copyOf)})`;
+              if (graph) ways.machine(graph, copy, board);
+              else ways.add(board, copy);
+            }}
+          >
             {t(texts.duplicate)}
           </Item>
         </ul>
@@ -307,9 +351,22 @@ export function Shown({
         <LookDialog
           name={name}
           title={view.title ?? ""}
+          note={own?.note ?? ""}
+          folder={own?.folder ?? []}
+          folders={[
+            ...new Set(overview.circuits.map((c) => written(c.folder))),
+          ].filter(Boolean)}
           rows={asking}
           onTry={tryLook}
-          onLook={(face) => core.look(project, circuit, face).catch(ways.fail)}
+          onLook={(face) =>
+            core.look(project, circuit, face).then(
+              () => true,
+              (e: unknown) => {
+                ways.fail(e);
+                return false;
+              },
+            )
+          }
           onClose={() => setAsking(null)}
         />
       )}

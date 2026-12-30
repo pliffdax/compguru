@@ -50,7 +50,9 @@ moment shown, so looking at a circuit never changes its file.
 `looks` says how the circuits in use looked when the lines to them were drawn: size, and the ID, name
 and row of each leg. A line belongs to the ID.
 
-**A circuit as an element** is written with its name, or with `title` if it has one. Inputs stand on
+**A circuit as an element** is written with its name, or with `title` if it has one. `note` is what its
+author says of it, up to 255 letters, and `folder` is where it lies in a library, from the outermost
+folder: `["Counters", "BCD"]`. Inputs stand on
 the left and outputs on the right in the order of `legs`. A leg that is drawn in another way says so:
 
 ```json
@@ -59,6 +61,23 @@ the left and outputs on the right in the order of `legs`. A leg that is drawn in
 
 `gap` are free rows above it, and `line` is a line above it with what is written under this line. A
 circle and a slash are only drawn: the leg does the same as without them.
+
+**An automaton** has a `graph` in the place of elements, wires and names, which are made of it:
+
+```json
+"graph": {"type": "mealy", "blocks": [
+  {"id":"b1","is":"begin","at":[0,0],"next":"o1"},
+  {"id":"o1","is":"operation","at":[0,6],"text":"Y1, Y2","next":"c1"},
+  {"id":"c1","is":"condition","at":[0,12],"text":"X1","next":"e1","other":"o1"},
+  {"id":"e1","is":"end","at":[0,18]}
+]}
+```
+
+`type` is `mealy` or `moore`. `next` is the block after this one; of a condition, that at 1, and `other`
+that at 0. The inputs and outputs are the names in the blocks, and C and R are always there.
+
+`"trigger"` is `t` or `jk` if the formulas are not for D flip-flops, and `"delays"` are the times from
+R and from C to the outputs if they are not `[1.0,1.0]`.
 
 **`table` and `diagram`** list signals. One entry may join several into a number: `RG[7..0]`, or
 `a, b, c` with the highest digit first. **`inputs`** are the sets: what the inputs do in time.
@@ -73,8 +92,8 @@ ones, as one that nobody has written.
 - A newer format and unknown fields are refused with a message.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
   belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
-  `"controls": ["up", "reset"]` of `std/register`. Format 4 added `title` and `look`, and the same signs
-  in `looks`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
+  `"controls": ["up", "reset"]` of `std/register`. Format 4 added `title`, `note`, `folder`, `look`, `graph` and `pulses`, and the
+  signs of a `look` in `looks`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
   one of format 2, and 0.0.3 one of format 3. Older formats are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,
