@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Functions, Graph } from "../src/graph";
 import { ask, opened, project, shown, still } from "./circuits";
 
@@ -530,4 +530,158 @@ test("lines are drawn and taken away with the keyboard", async ({ page }) => {
   await expect(aim).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(steps(page)).not.toHaveCount(0);
+});
+
+/** Where each exit leads, by the texts of the blocks. */
+const leads = (page: Page) =>
+  expect.poll(async () => {
+    const { blocks } = await kept(page);
+    const name = (id?: string) => {
+      const b = blocks.find((b) => b.id === id);
+      return b ? (b.text ?? b.is) : "-";
+    };
+    return blocks
+      .filter((b) => b.is !== "end")
+      .sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0])
+      .map((b) =>
+        b.is === "condition"
+          ? `${name(b.id)}: ${name(b.next)}, ${name(b.other)}`
+          : `${name(b.id)}: ${name(b.next)}`,
+      );
+  });
+const started = async (page: Page) => {
+  await opened(page, { elements: [{ part: "and2", at: [10, 10] }] });
+  await page.getByRole("button", { name: "Новий автомат" }).click();
+  await expect(block(page, "Кінець")).toBeVisible();
+  await still(page);
+};
+/** Presses at a point, goes to another one, and does something before it lets go. */
+const drag = async (
+  page: Page,
+  [x, y]: [number, number],
+  [tx, ty]: [number, number],
+  before?: () => Promise<void>,
+) => {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(tx, ty, { steps: 6 });
+  await before?.();
+  await page.mouse.up();
+};
+const middleOf = async (at: Locator): Promise<[number, number]> => {
+  const box = await at.boundingBox();
+  if (!box) throw new Error("out of sight");
+  return [box.x + box.width / 2, box.y + box.height / 2];
+};
+const lit = (page: Page) => page.locator(".graph [data-line][data-aim]");
+const emptySheet = { position: { x: 24, y: 220 } };
+
+test("a block without a place comes before the end", async ({ page }) => {
+  await started(page);
+  await put(page, "Операція", "Y1");
+  await leads(page).toEqual(["begin: Y1", "Y1: end"]);
+  await page.locator(".graph").click(emptySheet);
+  await put(page, "Умова", "X1");
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: -, end"]);
+  await put(page, "Операція", "Y2");
+  // Both branches lead to the end, and the next block takes both.
+  await page.locator(".graph").click(emptySheet);
+  await put(page, "Операція", "Y3");
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, Y3", "Y2: Y3", "Y3: end"]); // prettier-ignore
+  // The same with the end chosen, and one step back takes it away.
+  await block(page, "Кінець").click();
+  await put(page, "Операція", "Y4");
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, Y3", "Y2: Y3", "Y3: Y4", "Y4: end"]); // prettier-ignore
+  await expect(page.locator(".graph [data-faulty]")).toHaveCount(0);
+  // No block lies on another one.
+  const { blocks } = await kept(page);
+  for (const a of blocks)
+    for (const b of blocks)
+      if (a !== b)
+        expect(Math.abs(a.at[0] - b.at[0]) >= 8 || Math.abs(a.at[1] - b.at[1]) >= 4).toBe(true); // prettier-ignore
+});
+
+test("a block is dragged from the list onto a line", async ({ page }) => {
+  await started(page);
+  await put(page, "Операція", "Y1");
+  await still(page);
+  // Onto the line that leads to the end.
+  const line = await middleOf(page.locator('[data-line$=" next"] .line').last()); // prettier-ignore
+  const from = await middleOf(tile(page, "Умова"));
+  await drag(page, from, line, () => expect(lit(page)).toHaveCount(1));
+  await expect(page.locator(".placing input")).toBeFocused();
+  await page.keyboard.type("X1");
+  await page.keyboard.press("Enter");
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: -, end"]);
+  await still(page);
+  // Onto a block it comes after it.
+  const y1 = await middleOf(block(page, "Y1").locator(".body"));
+  await drag(page, await middleOf(tile(page, "Операція")), y1, () =>
+    expect(page.locator(".graph .block[data-aim]")).toHaveCount(1),
+  );
+  await page.keyboard.type("Y2");
+  await page.keyboard.press("Enter");
+  await leads(page).toEqual(["begin: Y1", "Y1: Y2", "Y2: X1", "X1: -, end"]);
+  // Escape, or the place where it came from, leave the graph as it was.
+  await still(page);
+  await drag(page, from, y1, () => page.keyboard.press("Escape"));
+  await expect(page.locator(".graph .block")).toHaveCount(5);
+  await drag(page, from, [from[0], from[1] + 300]);
+  await still(page);
+  await expect(page.locator(".graph .block")).toHaveCount(5);
+  // Beside everything it stands alone, and then it is dragged onto a line.
+  const sheet = await page.locator(".graph").boundingBox();
+  await drag(page, await middleOf(tile(page, "Операція")), [(sheet?.x ?? 0) + 90, y1[1]]); // prettier-ignore
+  await page.keyboard.type("Y3");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".graph .block[data-faulty]")).not.toHaveCount(0);
+  await still(page);
+  const last = await middleOf(page.locator('[data-line$=" other"] .line'));
+  await drag(page, await middleOf(block(page, "Y3").locator(".body")), last, () => expect(lit(page)).toHaveCount(1)); // prettier-ignore
+  await leads(page).toEqual(["begin: Y1", "Y1: Y2", "Y2: X1", "X1: -, Y3", "Y3: end"]); // prettier-ignore
+  // It was one step.
+  await page.keyboard.press("ControlOrMeta+z");
+  await leads(page).toContain("X1: -, end");
+  await expect(block(page, "Y3")).toBeVisible();
+});
+
+test("a block that has its lines keeps them wherever it goes", async ({
+  page,
+}) => {
+  await drawn(page);
+  const before = (await kept(page)).blocks.map((b) => [b.next, b.other]);
+  const line = await middleOf(page.locator('[data-line$=" next"] .line').first()); // prettier-ignore
+  await still(page);
+  const y2 = await middleOf(block(page, "Y2").locator(".body"));
+  await drag(page, y2, line, () => expect(lit(page)).toHaveCount(0));
+  await still(page);
+  const now = (await kept(page)).blocks.map((b) => [b.next, b.other]);
+  expect(now).toEqual(before);
+});
+
+test("a line is pulled by its arrow", async ({ page }) => {
+  await drawn(page);
+  const arrow = async (exit: string) => {
+    await chooseLine(page, exit);
+    await still(page);
+    return middleOf(page.locator(`[data-line$=" ${exit}"][data-chosen] [data-tail] .grip`)); // prettier-ignore
+  };
+  const all = ["begin: Y1", "Y1: X1", "X1: Y2, end", "Y2: end"];
+  await leads(page).toEqual(all);
+  // A click only chooses it.
+  const at = await arrow("other");
+  await page.mouse.click(...at);
+  await expect(page.locator(".placing")).toContainText("Лінія при 0");
+  // Escape puts it back.
+  await drag(page, at, [at[0] - 200, at[1]], () => page.keyboard.press("Escape")); // prettier-ignore
+  await still(page);
+  await leads(page).toEqual(all);
+  // To another block, and then to nowhere.
+  await drag(page, await arrow("other"), await middleOf(block(page, "Y1").locator(".body"))); // prettier-ignore
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, Y1", "Y2: end"]);
+  const [x, y] = await arrow("other");
+  await drag(page, [x, y], [x - 180, y + 10]);
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, -", "Y2: end"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, Y1", "Y2: end"]);
 });

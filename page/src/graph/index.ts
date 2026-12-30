@@ -4,4 +4,12 @@ export { GraphDesk } from "./GraphDesk";
 export { GraphSide } from "./GraphSide";
 export { Steps } from "./Steps";
 export { texts as graphTexts } from "./words";
-export type { Functions, Graph, Lit, Paths, Machine, Picked } from "./graph";
+export type {
+  Functions,
+  Graph,
+  Kind,
+  Lit,
+  Paths,
+  Machine,
+  Picked,
+} from "./graph";

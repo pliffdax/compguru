@@ -18,11 +18,17 @@ import { wheeled } from "../lib/wheel";
 import {
   aimAfter,
   aimBeside,
+  added,
   blockAt,
   changed,
   door,
+  dropped,
   exitsOf,
   firstAim,
+  freshBlock,
+  isLoose,
+  lineUnder,
+  middle,
   removed,
   rowsOf,
   size,
@@ -30,6 +36,8 @@ import {
   type Block,
   type Exit,
   type Graph,
+  type Kind,
+  type Line,
   type Machine,
   type Picked,
   type Step,
@@ -47,8 +55,11 @@ const path = (points: Point[]) =>
 type Drag =
   | { as: "pan"; from: Point; view: View }
   | { as: "block"; id: string; from: Point; at: Point; now: Point }
-  /** With `aim` it is the keyboard that looks for the end of the line. */
-  | { as: "line"; block: string; exit: Exit; to: Point; aim?: string };
+  /** A block that comes from the list. */
+  | { as: "new"; block: Block }
+  /** With `aim` it is the keyboard that looks for the end of the line. With
+   * `tail` a line is held by its arrow, since that point of the sheet. */
+  | { as: "line"; block: string; exit: Exit; to: Point; aim?: string; tail?: Point; moved?: boolean }; // prettier-ignore
 
 /** The flowchart. The lines find their ways by themselves. */
 export function GraphDesk({
@@ -60,7 +71,9 @@ export function GraphDesk({
   way,
   closed,
   picked,
+  bringing,
   onPick,
+  onBrought,
   onEnter,
   onChange,
 }: {
@@ -75,7 +88,10 @@ export function GraphDesk({
   /** It is looked at and not changed. */
   closed: boolean;
   picked: Picked | null;
+  /** The kind of block that has been taken from the list. */
+  bringing: Kind | null;
   onPick: (picked: Picked | null) => void;
+  onBrought: () => void;
   /** From the block that is picked to the strip that speaks of it. */
   onEnter: () => void;
   onChange: (graph: Graph) => void;
@@ -161,20 +177,35 @@ export function GraphDesk({
 
   // What is drawn -------------------------------------------------------------
   const moving = drag?.as === "block" ? drag : null;
+  const brought = drag?.as === "new" ? drag.block : null;
   const drawn = useMemo(
-    () => (moving ? changed(graph, moving.id, { at: moving.now }) : graph),
-    [graph, moving],
+    () =>
+      moving
+        ? changed(graph, moving.id, { at: moving.now })
+        : brought
+          ? { ...graph, blocks: [...graph.blocks, brought] }
+          : graph,
+    [graph, moving, brought],
   );
-  const lines = useMemo(() => routes(drawn), [drawn]);
+  const held = drawn.blocks.find((b) => b.id === (moving?.id ?? brought?.id));
+  const loose = held && isLoose(graph, held) ? held : undefined;
+  const lines = useMemo(() => routes(drawn, loose?.id), [drawn, loose?.id]);
+  /** The line that takes the block in when it is let go, and for a new block
+   * also the block that it comes after. */
+  const over = loose && lineUnder(drawn, lines, loose);
+  const under = over ? undefined : brought && blockAt(graph, middle(brought));
   const onWay = new Set(way?.map(([block, exit]) => `${block} ${exit}`));
   const passed = new Set(way?.map(([block]) => block));
-  // Lines may share a part, and there the one of the way lies on top.
-  const inTurn = onWay.size
-    ? [false, true].flatMap((last) =>
-        lines.filter((l) => onWay.has(`${l.block} ${l.exit}`) === last),
-      )
-    : lines;
-  const pulled = drag?.as === "line" ? drag : null;
+  // Lines may share a part, and there the one of the way lies on top, and the
+  // one that is picked on top of it.
+  const rank = (l: Line) =>
+    picked?.block === l.block && picked.exit === l.exit
+      ? 2
+      : Number(onWay.has(`${l.block} ${l.exit}`));
+  const inTurn = [...lines].sort((a, b) => rank(a) - rank(b));
+  // A line that is held by its arrow stays until the hand has moved.
+  const pulled =
+    drag?.as === "line" && (!drag.tail || drag.moved) ? drag : null;
   const target =
     pulled &&
     (pulled.aim
@@ -197,7 +228,7 @@ export function GraphDesk({
   const about = graph.blocks.find((b) => b.id === fault?.block);
 
   // Hands ---------------------------------------------------------------------
-  const at = (e: React.PointerEvent | React.MouseEvent): Point => {
+  const at = (e: { clientX: number; clientY: number }): Point => {
     const own = box.current?.getBoundingClientRect();
     return [
       (e.clientX - (own?.x ?? 0) - view.x) / view.zoom / cell,
@@ -225,20 +256,26 @@ export function GraphDesk({
     } else if (e.button === 0 && line) {
       const [of, exit] = line.split(" ") as [string, Exit];
       onPick({ block: of, exit });
+      if (on.closest("[data-tail]"))
+        setDrag({ as: "line", block: of, exit, to: at(e), tail: at(e) });
     } else {
       onPick(null);
       setDrag({ as: "pan", from: [e.clientX, e.clientY], view });
     }
   };
   const move = (e: React.PointerEvent) => {
-    if (!drag || pulled?.aim) return;
+    if (!drag || drag.as === "new" || pulled?.aim) return;
     if (drag.as === "pan") {
       const [dx, dy] = [e.clientX - drag.from[0], e.clientY - drag.from[1]];
       if (!own && Math.hypot(dx, dy) < 4) return;
       setOwn(true);
       setView({ ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy });
-    } else if (drag.as === "line") setDrag({ ...drag, to: at(e) });
-    else {
+    } else if (drag.as === "line") {
+      const to = at(e);
+      const [x, y] = drag.tail ?? to;
+      const moved = drag.moved || Math.hypot(to[0] - x, to[1] - y) > 0.5;
+      setDrag({ ...drag, to, moved });
+    } else {
       const [x, y] = at(e);
       const now: Point = [
         drag.at[0] + Math.round(x - drag.from[0]),
@@ -247,13 +284,81 @@ export function GraphDesk({
       if (!same(now, drag.now)) setDrag({ ...drag, now });
     }
   };
-  const up = () => {
-    if (pulled?.aim) return;
+  const up = (e: React.PointerEvent) => {
+    if (drag?.as === "new" || pulled?.aim) return;
     setDrag(null);
-    if (moving && !same(moving.now, moving.at)) onChange(drawn);
-    if (pulled && aim)
-      onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
+    if (moving && !same(moving.now, moving.at))
+      onChange(over && held ? dropped(graph, held, over) : drawn);
+    if (!pulled) return;
+    if (aim) {
+      if (
+        graph.blocks.find((b) => b.id === pulled.block)?.[pulled.exit] !==
+        aim.id
+      )
+        // prettier-ignore
+        onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
+    } else if (pulled.tail && !target && isOver(e))
+      onChange(removed(graph, pulled));
   };
+  const isOver = (e: { clientX: number; clientY: number }) =>
+    Boolean(box.current?.contains(document.elementFromPoint(e.clientX, e.clientY))); // prettier-ignore
+  /** Where a new block lies under the pointer. */
+  const bring = (block: Block, e: PointerEvent) => {
+    const [x, y] = at(e);
+    const spot: Point = [Math.round(x - size[0] / 2), Math.round(y - size[1] / 2)]; // prettier-ignore
+    return { ...block, at: spot };
+  };
+  const onEnd = useNow(onBrought);
+  const hands = useNow({
+    carry: (block: Block, e: PointerEvent) => {
+      const next = isOver(e) ? bring(block, e) : null;
+      if (next && brought && same(next.at, brought.at)) return;
+      setDrag(next && { as: "new", block: next });
+    },
+    put: (from: Block, e: PointerEvent) => {
+      if (!isOver(e)) return;
+      const block = bring(from, e);
+      const all = { ...graph, blocks: [...graph.blocks, block] };
+      const line = lineUnder(all, routes(all, block.id), block);
+      const after = blockAt(graph, middle(block));
+      onChange(
+        line
+          ? dropped(graph, block, line)
+          : after
+            ? added(graph, block.is, { block: after.id }, block.id).graph
+            : all,
+      );
+      onPick({ block: block.id });
+    },
+  });
+  // The hand comes from the list, so the window follows it and not the sheet.
+  useEffect(() => {
+    if (!bringing) return;
+    const block = freshBlock(bringing);
+    const over = (e?: PointerEvent) => {
+      setDrag(null);
+      onEnd.current();
+      if (e) hands.current.put(block, e);
+    };
+    const follow = (e: PointerEvent) => hands.current.carry(block, e);
+    const put = (e: PointerEvent) => over(e);
+    const leave = () => over();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      over();
+    };
+    window.addEventListener("pointermove", follow);
+    window.addEventListener("pointerup", put);
+    window.addEventListener("pointercancel", leave);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", put);
+      window.removeEventListener("pointercancel", leave);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [bringing, hands, onEnd]);
   /** The keyboard points at the block where a line shall lead. */
   const point = (from: { block: string; exit: Exit }, to?: Block) => {
     if (!to) return;
@@ -262,6 +367,13 @@ export function GraphDesk({
   };
   const keys = (e: React.KeyboardEvent) => {
     if (closed || e.ctrlKey || e.metaKey) return;
+    // What the hand holds goes back to where it was.
+    if (e.key === "Escape" && drag && !pulled?.aim) {
+      setDrag(null);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const by = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, Point>)[e.key] as Point | undefined; // prettier-ignore
     const press = e.key === "Enter" || e.key === " ";
     // What has the focus counts, also when nothing is picked any more.
@@ -307,7 +419,7 @@ export function GraphDesk({
         role="application"
         aria-label={t(texts.sheet)}
         tabIndex={0}
-        data-drag={drag?.as === "pan" || moving ? "move" : undefined}
+        data-drag={drag?.as === "pan" || held ? "move" : undefined}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -353,7 +465,11 @@ export function GraphDesk({
         >
           {inTurn.map(({ block, exit, points }) => {
             const chosen = picked?.block === block && picked.exit === exit;
-            const hand = pulled?.block === block && pulled.exit === exit && aim;
+            const hand =
+              pulled?.block === block &&
+              pulled.exit === exit &&
+              (aim || pulled.tail);
+            const [ex, ey] = points[points.length - 1];
             const on = onWay.has(`${block} ${exit}`);
             return hand ? null : (
               <g
@@ -361,6 +477,7 @@ export function GraphDesk({
                 data-line={`${block} ${exit}`}
                 data-chosen={chosen || undefined}
                 data-way={on || undefined}
+                data-aim={(over?.block === block && over.exit === exit) || undefined} // prettier-ignore
               >
                 <path data-screen className="reach" d={path(points)} />
                 <path
@@ -368,6 +485,22 @@ export function GraphDesk({
                   d={path(points)}
                   markerEnd={`url(#${on ? lit : arrow})`}
                 />
+                {!closed && (
+                  <g data-screen data-tail>
+                    <circle
+                      className="grip"
+                      cx={ex * cell}
+                      cy={ey * cell - 6}
+                      r={9}
+                    />
+                    <circle
+                      className="tail"
+                      cx={ex * cell}
+                      cy={ey * cell - 6}
+                      r={5}
+                    />
+                  </g>
+                )}
               </g>
             );
           })}
@@ -386,7 +519,8 @@ export function GraphDesk({
                   className="block"
                   data-is={block.is}
                   data-chosen={(picked?.block === block.id && !picked.exit) || undefined} // prettier-ignore
-                  data-aim={aim?.id === block.id || undefined}
+                  data-aim={(aim ?? under)?.id === block.id || undefined}
+                  data-held={loose?.id === block.id || undefined}
                   data-way={passed.has(block.id) || undefined}
                   data-now={state === block.id || undefined}
                   data-faulty={faulty.has(block.id) || undefined}
