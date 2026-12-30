@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased: 0.0.6
+## 0.0.6 (30 December 2026)
 
 - Automata are drawn as graphs: a new kind of circuit with operations, conditions and an end, of Mealy
   or of Moore. The program makes the states and the transitions, says what is wrong with the graph,
