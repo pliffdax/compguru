@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased: 0.0.7
+## 0.0.7 (30 December 2026)
 
 - Lines of a graph are drawn with the keyboard: Tab goes from a block to its exits, Enter takes the line,
   arrows or Tab choose the block, Enter connects. Delete takes a line away.
