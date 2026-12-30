@@ -37,7 +37,8 @@
     "windows": {
       "nsis": {
         "installerIcon": "../brand/icons/compguru.ico",
-        "languages": ["English", "Ukrainian"]
+        "languages": ["English", "Ukrainian"],
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   }
