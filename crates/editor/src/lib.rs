@@ -12,7 +12,7 @@ use compguru_board::{
     run::{self, Stopped},
 };
 use compguru_net::Diagnostic;
-use compguru_project::InputSet;
+use compguru_project::{Face, InputSet};
 pub use files::{Files, Import, files, import};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -98,6 +98,8 @@ struct About {
     library: String,
     /// What a person says of the project that they give to others.
     label: Said,
+    /// How the circuit looks as an element.
+    face: Face,
 }
 
 #[derive(Default, Deserialize)]
@@ -191,7 +193,8 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "set_rename" => text(&store.rename_set(id, a.circuit()?, a.index, &a.name)?),
         "set_remove" => text(&store.remove_set(id, a.circuit()?, a.index)?),
         "sets_put" => text(&store.put_sets(id, a.circuit()?, a.sets.clone())?),
-        "circuit_legs" => text(&store.legs(id, a.circuit()?, &a.names)?),
+        "circuit_look" => text(&store.look(id, a.circuit()?, a.face.clone())?),
+        "look_try" => text(&store.try_look(id, a.circuit()?, a.face.clone())?),
         "afdk_element" => text(&store.from_afdk(id, a.circuit()?)?),
         "circuit_element" => text(&store.element(id, a.circuit()?)?),
         "wait" => text(&store.wait(a.version, WAIT)),

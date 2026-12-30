@@ -9,6 +9,7 @@ import {
   type Brought,
   type Shelf,
 } from "../board";
+import type { Face, Look } from "./look";
 
 export interface Listed {
   id: string;
@@ -84,11 +85,14 @@ export interface InputSet {
 export interface Leg {
   id: string;
   name: string;
+  look?: Look;
 }
 /** A circuit as the core gives it to the window that draws it. */
 export interface View {
   revision: number;
   name: string;
+  /** What is written on it as an element, if it is not the name. */
+  title: string | null;
   legs: Leg[];
   board: Board;
   /** The names of the sets of inputs, and which of them is in the board. */
@@ -158,8 +162,11 @@ export const core = {
     call<null>("circuit_rename", { project, circuit, name }),
   remove: (project: number, circuit: string) =>
     call<null>("circuit_remove", { project, circuit }),
-  legs: (project: number, circuit: string, names: string[]) =>
-    call<View>("circuit_legs", { project, circuit, names }),
+  look: (project: number, circuit: string, face: Face) =>
+    call<View>("circuit_look", { project, circuit, face }),
+  /** How it would look. Nothing is changed. */
+  tryLook: (project: number, circuit: string, face: Face) =>
+    call<Own>("look_try", { project, circuit, face }),
   element: (project: number, circuit: string) =>
     call<Own>("circuit_element", { project, circuit }),
   /** One of `afdk`, and after it all that it is made of. */

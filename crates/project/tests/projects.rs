@@ -1,9 +1,12 @@
 //! Projects of several circuits: what they are, and how their files are kept.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
+    own::{Look, Side},
     run,
 };
-use compguru_project::{Circuit, HERE, Leg, Project, read, read_folder, write, write_folder};
+use compguru_project::{
+    Circuit, FORMAT, Face, HERE, Leg, Project, read, read_folder, write, write_folder,
+};
 use std::io::{Cursor, Read, Write};
 
 fn item(part: &str, x: i32, y: i32) -> Item {
@@ -139,6 +142,7 @@ fn a_line_stays_on_its_leg_whatever_happens_to_the_others() {
         Leg {
             id: "extra".into(),
             name: "e".into(),
+            look: Look::default(),
         },
     );
     let mut board = circuit.board.clone();
@@ -163,6 +167,95 @@ fn a_leg_follows_the_new_name_of_its_signal() {
     assert_eq!(rows(&project, &full), SUM);
     let shown = project.shown(&full).unwrap();
     assert!(shown.library[0].shape.right.iter().any(|l| l.label == "S1"));
+}
+
+/// `p` stands on the left now, and `a` on the right under a line.
+fn face() -> Face {
+    let look = |side| Look {
+        side: Some(side),
+        ..Default::default()
+    };
+    let a = Look {
+        gap: 2,
+        line: Some("in".into()),
+        circle: true,
+        slash: true,
+        ..look(Side::Right)
+    };
+    let legs = [
+        ("b", Look::default()),
+        ("p", look(Side::Left)),
+        ("s", Look::default()),
+        ("a", a),
+    ];
+    Face {
+        title: Some("HA".into()),
+        legs: legs.map(|(name, look)| (name.into(), look)).into(),
+    }
+}
+
+#[test]
+fn the_look_of_an_element_is_kept_and_changes_nothing_else() {
+    let (mut project, half, full) = adder();
+    let before = project.clone();
+    let tried = project.tried(&half, face()).unwrap();
+    assert_eq!(project, before);
+    project.get_mut(&half).unwrap().put_face(&half, face());
+    let own = project.element(&half).unwrap();
+    assert_eq!(own.shape, tried.shape);
+    assert_eq!((&*own.name, &*own.shape.title), ("Half adder", "HA"));
+    let side = |legs: &[compguru_afdk::file::Leg]| -> Vec<_> {
+        let one = |l: &compguru_afdk::file::Leg| (l.label.clone(), l.row, l.circle + l.slash);
+        legs.iter().map(one).collect()
+    };
+    assert_eq!(
+        side(&own.shape.left),
+        [("b".into(), 1, 0), ("p".into(), 2, 0)]
+    );
+    assert_eq!(
+        side(&own.shape.right),
+        [("s".into(), 1, 0), ("a".into(), 5, 2)]
+    );
+    assert_eq!(own.shape.right_lines, [("in".into(), 4)]);
+    assert_eq!(own.shape.size[1], 6);
+    // The lines know their legs by ID, wherever these stand.
+    assert_eq!(rows(&project, &full), SUM);
+
+    let mut board = Board::default();
+    place(&project, &mut board, &half, [20, 0], &["y", "g", "u", "x"]);
+    let user = project.add(Circuit::new("User"));
+    project.get_mut(&user).unwrap().change(board);
+    // The table has the inputs first: y, x and then g, u.
+    assert_eq!(rows(&project, &user), ["0000", "0101", "1001", "1110"]);
+
+    let bytes = write(&project).unwrap();
+    let back = read(&bytes).unwrap();
+    assert_eq!(back, project);
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut text = String::new();
+    zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
+    assert!(text.contains(&format!("\"format\": {FORMAT}")));
+}
+
+#[test]
+fn a_look_without_room_for_its_legs_is_refused() {
+    let (mut project, half, _) = adder();
+    let code = |change: &dyn Fn(&mut Face)| {
+        let mut face = face();
+        change(&mut face);
+        project.tried(&half, face).unwrap_err().code
+    };
+    let refused = "circuit_legs";
+    assert_eq!(code(&|f| f.legs[0].1.gap = 255), refused);
+    assert_eq!(code(&|f| f.legs[0].0 = "a".into()), refused);
+    assert_eq!(code(&|f| f.title = Some("x".repeat(101))), refused);
+    assert_eq!(code(&|f| f.legs[0].1.line = Some("x".repeat(41))), refused);
+    // A file cannot bring it either.
+    project.get_mut(&half).unwrap().legs[0].look.gap = 255;
+    assert_eq!(
+        read(&write(&project).unwrap()).unwrap_err().code,
+        "project_damaged"
+    );
 }
 
 #[test]
@@ -244,9 +337,9 @@ fn a_strange_file_gets_a_message() {
         assert_eq!(code(&bytes), "project_damaged", "{name}");
     }
 
-    let newer = replaced(0, "\"format\": 2", "\"format\": 4, \"new\": []");
+    let newer = replaced(0, "\"format\": 2", "\"format\": 5, \"new\": []");
     let refused = read(&newer).unwrap_err();
-    assert_eq!((refused.code, &*refused.field), ("project_newer", "4"));
+    assert_eq!((refused.code, &*refused.field), ("project_newer", "5"));
     for (file, from, to, wanted) in [
         (0, "\"kind\"", "\"kin\"", "project_damaged"),
         (0, "\"project\"", "\"library\"", "project_newer"),

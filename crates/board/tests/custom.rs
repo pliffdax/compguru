@@ -474,6 +474,62 @@ fn own_adder() -> Vec<Own> {
     }]
 }
 
+/// An output on the left and an input on the right are still what they are, in
+/// our program and in the files for AFDK.
+#[test]
+fn a_leg_does_the_same_on_the_other_side() {
+    let full = own_adder().remove(0);
+    let Body::Board(inner) = &full.body else {
+        panic!("a drawn one")
+    };
+    let to = |side| own::Look {
+        side: Some(side),
+        circle: true,
+        ..Default::default()
+    };
+    let legs = [
+        ("P", to(own::Side::Left)),
+        ("X", own::Look::default()),
+        ("Y", own::Look::default()),
+        ("S", own::Look::default()),
+        ("C", to(own::Side::Right)),
+    ];
+    let legs = legs.map(|(name, look)| (name.to_owned(), look));
+    let own = own::drawn(inner, "full", "FA", "SM", &legs);
+    assert_eq!(own.shape.left.len(), 3);
+    let at = [10, 10];
+    let ends: Vec<_> = sheet::ends(&own.shape, at).collect();
+    let names = ["p", "x", "y", "s", "c"].into_iter().zip(ends);
+    let board = Board {
+        elements: vec![part("full")],
+        names: names
+            .map(|(name, at)| Name {
+                name: name.into(),
+                at,
+                shift: [0, -1],
+            })
+            .collect(),
+        library: vec![own],
+        table: ["x", "y", "c", "p", "s"].map(String::from).into(),
+        ..Default::default()
+    };
+    let rows = |board: &Board| {
+        let table = run::table(board, &|| false).unwrap();
+        assert_eq!(table.inputs, ["x", "y", "c"]);
+        table.rows
+    };
+    assert_eq!(rows(&board), SUM);
+    for whole in [false, true] {
+        let files = write(&board, 46000.0, whole).unwrap();
+        let mut back = afp::read(&files.file).unwrap();
+        if let Some(library) = &files.library {
+            back.library.extend(afp::library(library).unwrap());
+        }
+        back.table.clone_from(&board.table);
+        assert_eq!(rows(&back), SUM, "whole: {whole}");
+    }
+}
+
 fn elements<'a>(item: &'a Entry, to: &mut Vec<(&'a str, &'a Element)>) {
     if let Content::Element(e) = &item.content {
         to.push((&item.name, e));

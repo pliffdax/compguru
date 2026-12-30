@@ -8,6 +8,7 @@ import { texts } from "./words";
 export function Dialog({
   title,
   wide,
+  kind,
   act,
   onClose,
   onDone,
@@ -16,6 +17,8 @@ export function Dialog({
   title: string;
   /** Names in one column, fields in the next. */
   wide?: boolean;
+  /** For the style of a window of its own. */
+  kind?: string;
   /** What the main button does, if it is more than to agree. */
   act?: string;
   onClose: () => void;
@@ -30,7 +33,7 @@ export function Dialog({
   return (
     <dialog
       ref={dialog}
-      className={wide ? "ask own" : "ask"}
+      className={["ask", wide && "own", kind].filter(Boolean).join(" ")}
       aria-labelledby={heading}
       onClose={onClose}
     >
@@ -234,78 +237,6 @@ export function UpdateDialog({
           {t(texts.freshElements)}: {list(fresh)}
         </p>
       )}
-    </Dialog>
-  );
-}
-
-export interface Signal {
-  name: string;
-  input: boolean;
-  /** Whether it is a leg, or would be one by itself. */
-  leg: boolean;
-}
-
-/** Which signals are legs, and in what order. */
-export function LegsDialog({
-  signals,
-  onLegs,
-  onClose,
-}: {
-  signals: Signal[];
-  onLegs: (names: string[]) => void;
-  onClose: () => void;
-}) {
-  const { t } = useSpeech();
-  const [rows, setRows] = useState(signals);
-  const move = (i: number, by: number) => {
-    const next = [...rows];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    setRows(next);
-  };
-  return (
-    <Dialog
-      title={t(texts.legsTitle)}
-      onClose={onClose}
-      onDone={() => onLegs(rows.filter((s) => s.leg).map((s) => s.name))}
-    >
-      <p className="hint">{t(rows.length ? texts.legsHint : texts.noLegs)}</p>
-      <ol className="legs">
-        {rows.map((s, i) => (
-          <li key={s.name}>
-            <label>
-              <input
-                type="checkbox"
-                checked={s.leg}
-                onChange={() =>
-                  setRows(
-                    rows.map((r) => (r === s ? { ...r, leg: !r.leg } : r)),
-                  )
-                }
-              />
-              <span aria-hidden>{s.input ? "→" : "←"}</span>
-              {s.name}
-            </label>
-            <button
-              type="button"
-              className="tool"
-              disabled={!i}
-              aria-label={`${s.name}: ${t(texts.up)}`}
-              onClick={() => move(i, -1)}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={i === rows.length - 1}
-              aria-label={`${s.name}: ${t(texts.down)}`}
-              onClick={() => move(i, 1)}
-            >
-              ↓
-            </button>
-          </li>
-        ))}
-      </ol>
     </Dialog>
   );
 }

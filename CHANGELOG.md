@@ -1,7 +1,11 @@
 # Changes
 
-## Unreleased
+## Unreleased: 0.0.6
 
+- A circuit gets a look of its own as an element: "Look of the element…" in its menu. Pins are dragged
+  to any place and to the other side, or hidden. A pin can have a circle, a slash and a line above it
+  with the name of a group, and the element can have a title of its own.
+- An automaton out of a library of AFDK works. Before, it was read and stood still.
 - On Windows the installer removes the old "CompGuru" first, so `.cg` files keep opening.
 
 ## 0.0.5 (28 December 2026)

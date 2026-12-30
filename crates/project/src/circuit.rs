@@ -6,7 +6,10 @@ use crate::{
     standard::{Controls, Sizes, key_of, name_of},
 };
 use compguru_afdk::file::{Leg as ShapeLeg, Shape};
-use compguru_board::doc::{Board, Body, Item, Name, Own, Press, Products};
+use compguru_board::{
+    doc::{Board, Body, Item, Name, Own, Press, Products},
+    own,
+};
 use compguru_net::{Diagnostic, Result, fail};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -25,6 +28,41 @@ pub struct Leg {
     pub id: String,
     /// The signal of that name.
     pub name: String,
+    #[serde(default, skip_serializing_if = "usual")]
+    pub look: own::Look,
+}
+
+fn usual(look: &own::Look) -> bool {
+    *look == own::Look::default()
+}
+
+/// How a circuit looks as an element, as the person has put it together.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Face {
+    /// Nothing if it is the name of the circuit.
+    pub title: Option<String>,
+    /// The legs from the top to the bottom by the names of their signals.
+    pub legs: Vec<(String, own::Look)>,
+}
+
+/// Letters in a title and in the sign of a group of legs.
+const TITLE: usize = 100;
+const SIGN: usize = 40;
+
+impl Face {
+    pub fn check(&self) -> Result<()> {
+        let short = |text: &str, most: usize| text.chars().nth(most).is_none();
+        let names: HashSet<&str> = self.legs.iter().map(|l| l.0.as_str()).collect();
+        let mut signs = self.legs.iter().filter_map(|l| l.1.line.as_deref());
+        let fits = self.legs.len() <= MOST_LEGS
+            && own::fits(&self.legs)
+            && self.title.as_deref().is_none_or(|t| short(t, TITLE));
+        if !fits || names.len() < self.legs.len() || !signs.all(|t| short(t, SIGN)) {
+            return fail("circuit_legs", "");
+        }
+        Ok(())
+    }
 }
 
 /// What the inputs do in time.
@@ -38,6 +76,8 @@ pub struct InputSet {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Circuit {
     pub name: String,
+    /// What is written on it as an element, if it is not the name.
+    pub title: Option<String>,
     /// The legs in their order. Nothing means that nobody has used it yet.
     pub legs: Vec<Leg>,
     /// The drawing with the presses of the current set. Its library has the
@@ -87,11 +127,19 @@ struct Placed {
 struct Look {
     #[serde(rename = "use")]
     key: String,
+    /// The name of the circuit if the title is another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     title: String,
     size: [i32; 2],
     column: i32,
     left: Vec<Seen>,
     right: Vec<Seen>,
+    /// Lines between the legs of each side: what stands under them, and the row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left_lines: Vec<(String, u8)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    right_lines: Vec<(String, u8)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,6 +148,14 @@ struct Seen {
     id: String,
     name: String,
     row: u8,
+    #[serde(default, skip_serializing_if = "none")]
+    circle: bool,
+    #[serde(default, skip_serializing_if = "none")]
+    slash: bool,
+}
+
+fn none(sign: &bool) -> bool {
+    !sign
 }
 
 impl Look {
@@ -110,16 +166,21 @@ impl Look {
                 id: ids.next().unwrap_or_default(),
                 name: l.label.clone(),
                 row: l.row,
+                circle: l.circle != 0,
+                slash: l.slash != 0,
             };
             legs.iter().map(one).collect()
         };
         Self {
             key: own.key.clone(),
+            name: Some(own.name.clone()).filter(|n| *n != own.shape.title),
             title: own.shape.title.clone(),
             size: own.shape.size,
             column: own.shape.column,
             left: side(&own.shape.left),
             right: side(&own.shape.right),
+            left_lines: own.shape.left_lines.clone(),
+            right_lines: own.shape.right_lines.clone(),
         }
     }
 
@@ -130,6 +191,7 @@ impl Look {
             || !self.size.into_iter().all(fits)
             || !fits(self.column)
             || self.left.len() + self.right.len() > MOST_LEGS
+            || self.left_lines.len() + self.right_lines.len() > MOST_LEGS
         {
             return fail("project_damaged", "looks");
         }
@@ -138,16 +200,20 @@ impl Look {
             let one = |l: Seen| ShapeLeg {
                 label: l.name,
                 row: l.row,
-                ..Default::default()
+                spare: 0,
+                circle: l.circle.into(),
+                slash: l.slash.into(),
             };
             legs.into_iter().map(one).collect()
         };
         Ok(Own {
             key: self.key,
-            name: self.title.clone(),
+            name: self.name.unwrap_or_else(|| self.title.clone()),
             shape: Shape {
                 left: side(self.left),
                 right: side(self.right),
+                left_lines: self.left_lines,
+                right_lines: self.right_lines,
                 fields: 2,
                 column: self.column,
                 size: self.size,
@@ -165,6 +231,8 @@ impl Look {
 #[serde(deny_unknown_fields)]
 struct Text {
     name: String,
+    #[serde(default)]
+    title: Option<String>,
     #[serde(default)]
     legs: Vec<Leg>,
     #[serde(default)]
@@ -310,13 +378,18 @@ impl Circuit {
     /// The legs in their order. One that is there keeps its ID. A new one gets it
     /// from its name: whoever takes this circuit for an element first, in this
     /// project or in a copy of it, gives the same IDs.
-    pub fn put_legs(&mut self, circuit: &str, names: impl IntoIterator<Item = String>) {
+    pub fn put_face(&mut self, circuit: &str, face: Face) {
+        self.title = face.title.filter(|t| *t != self.name);
+        self.put_legs(circuit, face.legs);
+    }
+
+    pub(crate) fn put_legs(&mut self, circuit: &str, legs: Vec<(String, own::Look)>) {
         let old = std::mem::take(&mut self.legs);
         let elements = self.board.elements.iter().map(|e| e.id.clone());
         let mut taken: HashSet<String> = elements.chain(old.iter().map(|l| l.id.clone())).collect();
-        let one = |name: String| {
-            if let Some(leg) = old.iter().find(|l| l.name == name) {
-                return leg.clone();
+        let one = |(name, look): (String, own::Look)| {
+            if let Some(Leg { id, name, .. }) = old.iter().find(|l| l.name == name).cloned() {
+                return Leg { id, name, look };
             }
             let mut text = format!("{circuit} {name}");
             while !taken.insert(id_of(&text)) {
@@ -325,9 +398,32 @@ impl Circuit {
             Leg {
                 id: id_of(&text),
                 name,
+                look,
             }
         };
-        self.legs = names.into_iter().map(one).collect();
+        self.legs = legs.into_iter().map(one).collect();
+    }
+
+    pub(crate) fn face(&self) -> Face {
+        let legs = self.legs.iter().map(|l| (l.name.clone(), l.look.clone()));
+        Face {
+            title: self.title.clone(),
+            legs: legs.collect(),
+        }
+    }
+
+    /// Whether a program that does not know looks cannot read it.
+    pub(crate) fn dressed(&self) -> bool {
+        let sign = |l: &ShapeLeg| l.circle != 0 || l.slash != 0;
+        let looks = self.board.library.iter().filter(|o| linked(&o.key));
+        self.title.is_some()
+            || self.legs.iter().any(|l| !usual(&l.look))
+            || looks.map(|o| (o, &o.shape)).any(|(o, s)| {
+                o.name != s.title
+                    || !s.left_lines.is_empty()
+                    || !s.right_lines.is_empty()
+                    || s.left.iter().chain(&s.right).any(sign)
+            })
     }
 
     /// The text of the file: one element, wire or name on a line.
@@ -339,6 +435,9 @@ impl Circuit {
             one(name, format!("[\n    {lines}\n  ]"))
         };
         let mut fields = vec![one("name", json(&self.name))];
+        if let Some(title) = &self.title {
+            fields.push(one("title", json(title)));
+        }
         let mut add = |name: &str, lines: Vec<String>| {
             if !lines.is_empty() {
                 fields.push(list(name, lines));
@@ -424,13 +523,17 @@ impl Circuit {
         {
             return fail("project_damaged", "id");
         }
-        Ok(Self {
+        let circuit = Self {
             name: text.name,
+            title: text.title,
             legs: text.legs,
             board,
             sets,
             current: text.current,
-        })
+        };
+        let wrong = |_| Diagnostic::new("project_damaged", "legs");
+        circuit.face().check().map_err(wrong)?;
+        Ok(circuit)
     }
 }
 
