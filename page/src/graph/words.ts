@@ -22,6 +22,11 @@ export const texts = {
   signals: ["Signals", "Сигнали"],
   input: ["Input", "Вхід"],
   line: ["Line", "Лінія"],
+  /** While the keyboard looks for the end of a line. */
+  leads: [
+    "To “%”. Arrows: another block, Enter: connect",
+    "До «%». Стрілки – інший блок, Enter – з’єднати",
+  ],
   atOne: ["at 1", "при 1"],
   atZero: ["at 0", "при 0"],
   remove: ["Delete", "Видалити"],

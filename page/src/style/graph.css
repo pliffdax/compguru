@@ -63,6 +63,10 @@
 .graph .block[data-faulty]:not([data-chosen]) .body {
   stroke-dasharray: 4 3;
 }
+/* What is said of the graph stands over the strip of what is picked. */
+.desk:has(.graph):has(.placing) .sheet > .hint {
+  inset-block-end: 54px;
+}
 .graph .grip {
   fill: transparent;
   cursor: crosshair;
@@ -77,6 +81,10 @@
   fill: var(--sheet);
   stroke: var(--ink);
 }
+.graph [data-exit] {
+  outline: none;
+}
+.graph [data-exit]:focus-visible .exit,
 .graph .grip:hover + .exit {
   fill: var(--ink);
   r: 5px;
