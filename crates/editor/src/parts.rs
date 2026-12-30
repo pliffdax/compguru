@@ -18,7 +18,7 @@ pub(crate) fn setting(model: &Model) -> Value {
             0 => json!({"delays": ["gate"]}),
             _ => json!({"delays": ["gate", "enable"]}),
         },
-        Model::Automaton { .. } => json!({"delays": ["gate", "enable"]}),
+        Model::Automaton { .. } => json!({"delays": ["set", "count"]}),
         Model::Register { .. } => json!({"delays": ["data", "output", "set", "count"]}),
         Model::Generator { pins, .. } => {
             let outputs: u32 = pins.iter().map(|p| u32::from(p.width)).sum();

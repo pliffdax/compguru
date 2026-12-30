@@ -3,7 +3,7 @@
 //! All events of one moment happen together, then the lines take their new
 //! values, and then every element whose inputs have changed plans its next
 //! events. This is the order in which AFDK does it.
-use compguru_afdk::file::{Element, Model, Params, Part, Pin};
+use compguru_afdk::file::{Bits, Element, Model, Params, Part, Pin};
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 /// Circuits of circuits. A library may be damaged and hold itself.
@@ -116,9 +116,28 @@ struct Matrix {
     sums: Vec<(Vec<(usize, bool)>, bool)>,
 }
 
+/// A state machine as AFDK has compiled it.
+#[derive(Debug)]
+struct Automaton {
+    /// What the inputs must be for a transition.
+    conditions: Vec<Product>,
+    /// What the outputs can be.
+    words: Vec<u64>,
+    /// For each condition and each state in it: the next state and the word.
+    steps: Vec<Option<(usize, usize)>>,
+    states: usize,
+    state: usize,
+    clock: bool,
+    reset: bool,
+    value: u64,
+    /// All outputs at 1.
+    ones: u64,
+}
+
 #[derive(Debug)]
 enum Kind {
     Gate { function: u8, enable: bool },
+    Automaton(Automaton),
     Register(Counter),
     Generator(Vec<[f64; 3]>),
     Memory(Store),
@@ -356,6 +375,22 @@ impl<'a> Flat<'_, 'a> {
                 };
                 (kind, pins, time(d))
             }
+            (
+                Model::Automaton {
+                    tables,
+                    size,
+                    depth,
+                    cube,
+                    pins,
+                    ..
+                },
+                Params::Automaton(d),
+            ) if pins.len() == 4 && pins[..2].iter().all(|p| p.width <= 64) => {
+                let steps = (*size, usize::from(*depth), &**cube);
+                let width = u32::from(pins[1].width);
+                let machine = Automaton::new(tables, steps, width);
+                (Kind::Automaton(machine), pins, time(d))
+            }
             (Model::Register { flags, pins }, Params::Register(d)) => {
                 let width = u32::from(flags[6]).min(64);
                 let counter = Counter {
@@ -460,6 +495,91 @@ fn matrix(size: [i32; 3], links: &[compguru_afdk::file::Set; 3]) -> Matrix {
     Matrix {
         products: (0..k).map(product).collect(),
         sums: (0..m.min(64)).map(sum).collect(),
+    }
+}
+
+/// A row of a table as a number. Its bits go from the highest one of a byte.
+fn row(table: &Bits, row: usize) -> Option<u64> {
+    let [rows, width] = table.size.map(usize::from);
+    let bit = |i: usize| {
+        let byte = table.bytes.get(i / 8).copied().unwrap_or(0);
+        u64::from(byte >> (7 - i % 8) & 1)
+    };
+    let all = row * width..(row + 1) * width;
+    (row < rows && width <= 64).then(|| all.fold(0, |word, i| word << 1 | bit(i)))
+}
+
+impl Automaton {
+    fn new(tables: &[Bits; 5], (size, depth, cube): ([u16; 2], usize, &[u8]), width: u32) -> Self {
+        let [count, states] = size.map(usize::from);
+        let condition = |i: usize| Product {
+            mask: row(&tables[1], 2 * i).unwrap_or(0),
+            value: row(&tables[1], 2 * i + 1).unwrap_or(0),
+        };
+        let words = (0..).map_while(|i| row(&tables[0], i)).take(256).collect();
+        // The states are counted from 1, and 0 says that there is no way.
+        let step = |i: usize| match cube.get(i * depth..i * depth + 2)? {
+            &[next, word] => Some((usize::from(next).checked_sub(1)?, usize::from(word))),
+            _ => None,
+        };
+        Self {
+            conditions: (0..count).map(condition).collect(),
+            words,
+            steps: (0..cube.len() / depth.max(1)).map(step).collect(),
+            states,
+            state: 0,
+            clock: false,
+            reset: false,
+            value: ones(width),
+            ones: ones(width),
+        }
+    }
+
+    /// The transition that fits the inputs, and the word that it gives.
+    fn step(&mut self, input: u64) -> Option<u64> {
+        let fits = |(i, c): (usize, &Product)| {
+            let step = self.steps.get(i * self.states + self.state).copied()??;
+            (input & c.mask == c.value).then_some(step)
+        };
+        let (next, word) = self.conditions.iter().enumerate().find_map(fits)?;
+        self.state = next;
+        self.words.get(word).copied()
+    }
+
+    /// While R is 1 the outputs are 1, and so they stay until the next clock.
+    fn happen(&mut self, slot: usize, value: u64) {
+        match slot {
+            0 => self.value = value,
+            _ => self.reset = value != 0,
+        }
+        if self.reset {
+            self.value = self.ones;
+        }
+    }
+
+    /// The pins are X, Y, C and R. The outputs take their word at the clock and
+    /// keep it, whatever the inputs do after that. R does not lead to the first
+    /// state: that is how AFDK does it.
+    fn react(
+        &mut self,
+        is: &dyn Fn(usize) -> bool,
+        seen: &dyn Fn(usize) -> Option<u64>,
+        delays: &[f64],
+        plans: &mut Vec<(usize, u64, f64)>,
+    ) {
+        if is(2) {
+            let clock = seen(2) == Some(1);
+            if clock
+                && !self.clock
+                && let Some(word) = self.step(seen(0).unwrap_or(0))
+            {
+                plans.push((0, word, delays[1]));
+            }
+            self.clock = clock;
+        }
+        if is(3) {
+            plans.push((1, seen(3).unwrap_or(0), delays[0]));
+        }
     }
 }
 
@@ -940,6 +1060,11 @@ impl Sim {
                 let after = if on { high } else { low };
                 self.plan(i, e.slot, u64::from(!on), after);
             }
+            Kind::Automaton(a) => {
+                a.happen(e.slot, e.value);
+                let value = a.value;
+                self.output(i, 1, value, lines);
+            }
             Kind::Register(r) => {
                 r.happen(e.slot, e.value);
                 let value = r.value;
@@ -1049,6 +1174,7 @@ impl Sim {
                 }
             }
             Kind::Generator(_) => {}
+            Kind::Automaton(a) => a.react(&is, &seen, &delays, &mut plans),
             Kind::Register(r) => r.react(&is, &seen, &delays, &mut plans),
             Kind::Memory(m) => {
                 if is(2) {
