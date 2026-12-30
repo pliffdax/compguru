@@ -16,10 +16,13 @@ import { useSpeech } from "../lib/language";
 import { useNow } from "../lib/now";
 import { wheeled } from "../lib/wheel";
 import {
+  aimAfter,
+  aimBeside,
   blockAt,
   changed,
   door,
   exitsOf,
+  firstAim,
   removed,
   rowsOf,
   size,
@@ -44,7 +47,8 @@ const path = (points: Point[]) =>
 type Drag =
   | { as: "pan"; from: Point; view: View }
   | { as: "block"; id: string; from: Point; at: Point; now: Point }
-  | { as: "line"; block: string; exit: Exit; to: Point };
+  /** With `aim` it is the keyboard that looks for the end of the line. */
+  | { as: "line"; block: string; exit: Exit; to: Point; aim?: string };
 
 /** The flowchart. The lines find their ways by themselves. */
 export function GraphDesk({
@@ -136,17 +140,20 @@ export function GraphDesk({
   useEffect(() => wheeled(box.current, zoomAt, pan), [zoomAt, pan]);
   // A new block may come under the edge of a sheet that the person has moved.
   const last = useRef(count);
-  const shows = useNow(() => {
-    const block = graph.blocks.find((b) => b.id === picked?.block);
+  const intoSight = (block?: Block) => {
     if (!block || !own) return;
     const at = (n: number, k: 0 | 1) => (k ? view.y : view.x) + n * cell * view.zoom; // prettier-ignore
-    const low = room[1] - barRoom - 12;
-    const by: Point = [
-      Math.min(0, room[0] - 12 - at(block.at[0] + size[0], 0)),
-      Math.min(0, low - at(block.at[1] + size[1], 1)),
-    ];
-    if (by[0] || by[1]) setView({ ...view, x: view.x + by[0], y: view.y + by[1] }); // prettier-ignore
-  });
+    /** How far it has to go to be between two edges. */
+    const by = (k: 0 | 1, from: number, to: number) => {
+      const [start, end] = [at(block.at[k], k), at(block.at[k] + size[k], k)];
+      return start < from ? from - start : Math.min(0, to - end);
+    };
+    const [x, y] = [by(0, 12, room[0] - 12), by(1, 48, room[1] - barRoom - 12)];
+    if (x || y) setView({ ...view, x: view.x + x, y: view.y + y });
+  };
+  const shows = useNow(() =>
+    intoSight(graph.blocks.find((b) => b.id === picked?.block)),
+  );
   useEffect(() => {
     if (count > last.current) shows.current();
     last.current = count;
@@ -168,10 +175,19 @@ export function GraphDesk({
       )
     : lines;
   const pulled = drag?.as === "line" ? drag : null;
-  const target = pulled && blockAt(drawn, pulled.to);
+  const target =
+    pulled &&
+    (pulled.aim
+      ? drawn.blocks.find((b) => b.id === pulled.aim)
+      : blockAt(drawn, pulled.to));
   const aim = target && target.is !== "begin" ? target : null;
   const faulty = new Set(machine.faults.map((f) => f.block));
   const nameOf = (b?: Block) => (b ? b.text || t(texts[b.is]) : "");
+  const lineName = (from: Block, exit: Exit, to?: Block) => {
+    const at = from.is === "condition" && t(exit === "next" ? texts.atOne : texts.atZero); // prettier-ignore
+    const line = [t(texts.line), at].filter(Boolean).join(" ");
+    return to ? `${line}: ${nameOf(to)}` : line;
+  };
   const marks = new Map<string, string>();
   machine.states.forEach((id, i) => {
     const block = drawn.blocks.find((b) => b.id === id);
@@ -215,7 +231,7 @@ export function GraphDesk({
     }
   };
   const move = (e: React.PointerEvent) => {
-    if (!drag) return;
+    if (!drag || pulled?.aim) return;
     if (drag.as === "pan") {
       const [dx, dy] = [e.clientX - drag.from[0], e.clientY - drag.from[1]];
       if (!own && Math.hypot(dx, dy) < 4) return;
@@ -232,21 +248,46 @@ export function GraphDesk({
     }
   };
   const up = () => {
+    if (pulled?.aim) return;
     setDrag(null);
     if (moving && !same(moving.now, moving.at)) onChange(drawn);
     if (pulled && aim)
       onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
   };
+  /** The keyboard points at the block where a line shall lead. */
+  const point = (from: { block: string; exit: Exit }, to?: Block) => {
+    if (!to) return;
+    setDrag({ ...from, as: "line", to: to.at, aim: to.id });
+    intoSight(to);
+  };
   const keys = (e: React.KeyboardEvent) => {
-    if (closed || e.ctrlKey || e.metaKey || !picked) return;
-    const block = graph.blocks.find((b) => b.id === picked.block);
-    const by = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; // prettier-ignore
-    if (e.key === "Delete" || e.key === "Backspace") {
-      onChange(removed(graph, picked));
-      onPick(null);
+    if (closed || e.ctrlKey || e.metaKey) return;
+    const by = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, Point>)[e.key] as Point | undefined; // prettier-ignore
+    const press = e.key === "Enter" || e.key === " ";
+    // What has the focus counts, also when nothing is picked any more.
+    const on = (e.target as Element).closest<SVGElement>("[data-exit]");
+    const exit = on?.dataset.exit as Exit | undefined;
+    const here = on?.closest<SVGElement>("[data-block]")?.dataset.block;
+    const spot = exit && here ? { block: here, exit } : picked;
+    const block = graph.blocks.find((b) => b.id === spot?.block);
+    if (pulled?.aim && aim) {
+      if (press)
+        onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
+      if (press || e.key === "Escape") setDrag(null);
+      else if (e.key === "Tab")
+        point(pulled, aimAfter(graph, aim, e.shiftKey ? -1 : 1)); // prettier-ignore
+      else if (by) point(pulled, aimBeside(graph, aim, by));
+      // No other key does anything until the line is somewhere.
+    } else if (!spot || !block) return;
+    else if (exit && press) {
+      onPick(spot);
+      point({ block: block.id, exit }, firstAim(graph, block, exit));
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      onChange(removed(graph, spot));
+      onPick(exit ? spot : null);
     } else if (e.key === "Escape") onPick(null);
     else if (e.key === "Enter") onEnter();
-    else if (by && block && !picked.exit)
+    else if (by && !spot.exit)
       onChange(
         changed(graph, block.id, {
           at: [block.at[0] + by[0], block.at[1] + by[1]],
@@ -338,69 +379,89 @@ export function GraphDesk({
             return (
               <g
                 key={block.id}
-                className="block"
                 data-block={block.id}
-                data-is={block.is}
-                data-chosen={(picked?.block === block.id && !picked.exit) || undefined} // prettier-ignore
-                data-aim={aim?.id === block.id || undefined}
-                data-way={passed.has(block.id) || undefined}
-                data-now={state === block.id || undefined}
-                data-faulty={faulty.has(block.id) || undefined}
                 transform={`translate(${x} ${y})`}
-                role="button"
-                tabIndex={0}
-                aria-label={nameOf(block)}
-                aria-pressed={picked?.block === block.id && !picked.exit}
-                onFocus={(e) => {
-                  if (e.currentTarget.matches(":focus-visible"))
-                    onPick({ block: block.id });
-                }}
               >
-                {block.is === "condition" ? (
-                  <path
-                    className="body"
-                    d={`M${w / 2} 0L${w} ${h / 2}L${w / 2} ${h}L0 ${h / 2}Z`}
-                  />
-                ) : (
-                  <rect
-                    className="body"
-                    width={w}
-                    height={h}
-                    rx={plain ? h / 2 : 2}
-                  />
-                )}
-                {(plain ? [t(texts[block.is])] : rows).map((row, i, all) => (
-                  <text
-                    key={i}
-                    x={w / 2}
-                    y={h / 2 + 4 + (i - (all.length - 1) / 2) * 13}
-                  >
-                    {row}
-                  </text>
-                ))}
-                {block.text && rows.join(" ") !== block.text && (
-                  <title>{block.text}</title>
-                )}
-                {marks.has(block.id) && (
-                  <text className="mark" x={w / 2 + 6} y={-3}>
-                    {marks.get(block.id)}
-                  </text>
-                )}
-                {block.is === "condition" && (
-                  <>
-                    <text className="digit-of" x={w + 6} y={h / 2 - 5}>
-                      1
+                <g
+                  className="block"
+                  data-is={block.is}
+                  data-chosen={(picked?.block === block.id && !picked.exit) || undefined} // prettier-ignore
+                  data-aim={aim?.id === block.id || undefined}
+                  data-way={passed.has(block.id) || undefined}
+                  data-now={state === block.id || undefined}
+                  data-faulty={faulty.has(block.id) || undefined}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={nameOf(block)}
+                  aria-pressed={picked?.block === block.id && !picked.exit}
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible"))
+                      onPick({ block: block.id });
+                  }}
+                >
+                  {block.is === "condition" ? (
+                    <path
+                      className="body"
+                      d={`M${w / 2} 0L${w} ${h / 2}L${w / 2} ${h}L0 ${h / 2}Z`}
+                    />
+                  ) : (
+                    <rect
+                      className="body"
+                      width={w}
+                      height={h}
+                      rx={plain ? h / 2 : 2}
+                    />
+                  )}
+                  {(plain ? [t(texts[block.is])] : rows).map((row, i, all) => (
+                    <text
+                      key={i}
+                      x={w / 2}
+                      y={h / 2 + 4 + (i - (all.length - 1) / 2) * 13}
+                    >
+                      {row}
                     </text>
-                    <text className="digit-of" x={-6} y={h / 2 - 5}>
-                      0
+                  ))}
+                  {block.text && rows.join(" ") !== block.text && (
+                    <title>{block.text}</title>
+                  )}
+                  {marks.has(block.id) && (
+                    <text className="mark" x={w / 2 + 6} y={-3}>
+                      {marks.get(block.id)}
                     </text>
-                  </>
-                )}
+                  )}
+                  {block.is === "condition" && (
+                    <>
+                      <text className="digit-of" x={w + 6} y={h / 2 - 5}>
+                        1
+                      </text>
+                      <text className="digit-of" x={-6} y={h / 2 - 5}>
+                        0
+                      </text>
+                    </>
+                  )}
+                </g>
                 {!closed &&
                   exitsOf(block).map((exit) => {
                     const [[ox, oy]] = wayOut({ ...block, at: [0, 0] }, exit);
+                    const to = graph.blocks.find((b) => b.id === block[exit]);
                     return (
-                      <g key={exit} data-screen data-exit={exit}>
+                      <g
+                        key={exit}
+                        data-screen
+                        data-exit={exit}
+                        role="button"
+                        // Only those of the block that one has come to.
+                        tabIndex={picked?.block === block.id ? 0 : -1}
+                        aria-label={lineName(block, exit, to)}
+                        onFocus={(e) => {
+                          e.stopPropagation();
+                          if (e.currentTarget.matches(":focus-visible"))
+                            onPick({ block: block.id, exit });
+                        }}
+                        onBlur={() => {
+                          if (pulled?.aim) setDrag(null);
+                        }}
+                      >
                         <circle
                           className="grip"
                           cx={ox * cell}
@@ -434,7 +495,11 @@ export function GraphDesk({
           )}
         </g>
       </svg>
-      <p className="hint">{fault ? t(faultOf(fault, nameOf(about))) : null}</p>
+      <p className="hint" role="status">
+        {pulled?.aim && aim
+          ? t(texts.leads).replace("%", () => nameOf(aim))
+          : fault && t(faultOf(fault, nameOf(about)))}
+      </p>
       <div className="zoom">
         <button
           type="button"

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased: 0.0.7
+
+- Lines of a graph are drawn with the keyboard: Tab goes from a block to its exits, Enter takes the line,
+  arrows or Tab choose the block, Enter connects. Delete takes a line away.
+- What is wrong with a graph is no longer hidden by the strip of the block that is chosen.
+
 ## 0.0.6 (30 December 2026)
 
 - Automata are drawn as graphs: a new kind of circuit with operations, conditions and an end, of Mealy

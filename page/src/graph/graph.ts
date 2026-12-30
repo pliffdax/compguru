@@ -201,6 +201,61 @@ export const blockAt = (graph: Graph, [x, y]: Point): Block | undefined =>
       x >= at[0] && x <= at[0] + size[0] && y >= at[1] - 1 && y <= at[1] + size[1], // prettier-ignore
   );
 
+const middle = ({ at: [x, y] }: Block): Point => [
+  x + size[0] / 2,
+  y + size[1] / 2,
+];
+/** The blocks that a line can lead to, as one reads the sheet. */
+const targets = ({ blocks }: Graph): Block[] =>
+  blocks
+    .filter((b) => b.is !== "begin")
+    .sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+
+/** Where the keyboard begins to look for the end of a line: where it leads now,
+ * or at the block that is next to go to. */
+export function firstAim(
+  graph: Graph,
+  from: Block,
+  exit: Exit,
+): Block | undefined {
+  const all = targets(graph);
+  const below = all.filter((b) => b.at[1] > from.at[1]);
+  return (
+    all.find((b) => b.id === from[exit]) ??
+    nearest(below, middle(from)) ??
+    all.at(0)
+  );
+}
+const nearest = (all: Block[], [x, y]: Point) =>
+  all
+    .map((b) => {
+      const [bx, by] = middle(b);
+      return { b, far: Math.hypot(bx - x, by - y) };
+    })
+    .sort((a, b) => a.far - b.far)
+    .at(0)?.b;
+
+/** The next block in a direction, or the same one if there is none. */
+export function aimBeside(graph: Graph, from: Block, [dx, dy]: Point): Block {
+  const [x, y] = middle(from);
+  const all = targets(graph).flatMap((b) => {
+    const [bx, by] = middle(b);
+    const ahead = (bx - x) * dx + (by - y) * dy;
+    const aside = Math.abs((bx - x) * dy) + Math.abs((by - y) * dx);
+    // What is more to the side than ahead lies in another direction.
+    return b.id !== from.id && ahead > 0 && aside <= 2 * ahead
+      ? [{ b, far: ahead + 2 * aside }]
+      : [];
+  });
+  return all.sort((a, b) => a.far - b.far).at(0)?.b ?? from;
+}
+/** The next one of all, so that there is a way to every block. */
+export function aimAfter(graph: Graph, from: Block, by: 1 | -1): Block {
+  const all = targets(graph);
+  const i = all.findIndex((b) => b.id === from.id);
+  return all.at((i + by) % all.length) ?? from;
+}
+
 /** The text in one or two rows, cut where it is too long. */
 export function rowsOf(text: string, long = 14): string[] {
   const cut = (s: string) => (s.length > long ? `${s.slice(0, long - 1)}…` : s); // prettier-ignore

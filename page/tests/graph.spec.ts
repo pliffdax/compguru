@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
 
 const block = (page: Page, name: string) =>
   page.locator(".graph").getByRole("button", { name, exact: true });
+const exitOf = (page: Page, of: string, exit: string) =>
+  page.locator("[data-block]").filter({ has: page.getByRole("button", { name: of, exact: true }) }).locator(`[data-exit="${exit}"]`); // prettier-ignore
 const tile = (page: Page, name: string) =>
   page.locator(".tiles").getByRole("button", { name });
 const view = (page: Page, name: string) =>
@@ -42,7 +44,7 @@ const drawn = async (page: Page) => {
 const pull = async (page: Page, from: string, exit: string, to: string) => {
   // The panel that has just opened may still move the sheet.
   await still(page);
-  const dot = await block(page, from).locator(`[data-exit="${exit}"] .grip`).boundingBox(); // prettier-ignore
+  const dot = await exitOf(page, from, exit).locator(".grip").boundingBox();
   const end = await block(page, to).locator(".body").boundingBox();
   if (!dot || !end) throw new Error("out of sight");
   await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
@@ -477,4 +479,55 @@ test("blocks far apart do not stop the window", async ({ page }) => {
   await ask(page, "graph_add", { project: id, name: "Далеко", graph });
   await page.locator(".circuits li").nth(1).getByRole("button").first().click();
   await expect(page.locator(".graph [data-line]")).toHaveCount(601, { timeout: 8000 }); // prettier-ignore
+});
+
+test("lines are drawn and taken away with the keyboard", async ({ page }) => {
+  await drawn(page);
+  await view(page, "Переходи").click();
+  await page.getByRole("button", { name: "Мура" }).click();
+  // Tab goes from a block to its exits, and from the last of them on.
+  await block(page, "Кінець").focus();
+  await page.keyboard.press("Tab");
+  await expect(block(page, "Y1")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(exitOf(page, "Y1", "next")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(block(page, "X1")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const other = exitOf(page, "X1", "other");
+  await expect(other).toBeFocused();
+  await expect(other).toHaveAttribute("aria-label", "Лінія при 0: Кінець");
+  // It begins where the line leads now, and the arrows go from block to block.
+  await page.keyboard.press("Enter");
+  const aim = page.locator(".graph [data-aim]");
+  const hint = page.locator(".sheet > .hint");
+  await expect(aim).toHaveAttribute("aria-label", "Кінець");
+  await expect(hint).toHaveText(/^До «Кінець»/);
+  // The strip of the line does not cover it.
+  const [low, bar] = await Promise.all([hint, page.locator(".placing")].map((l) => l.boundingBox())); // prettier-ignore
+  expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(aim).toHaveAttribute("aria-label", "Y1");
+  await page.keyboard.press("Enter");
+  await expect(aim).toHaveCount(0);
+  await expect(other).toBeFocused();
+  await expect(other).toHaveAttribute("aria-label", "Лінія при 0: Y1");
+  await expect(steps(page)).toHaveText(["S0 00S1 01Y1D1", "S1 01X1S2 10Y2D2", "S1 01¬X1S1 01Y1D1", "S2 10S0 00"]); // prettier-ignore
+  // Escape leaves the line where it was, and Delete takes it away.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(aim).toHaveAttribute("aria-label", "X1");
+  await page.keyboard.press("Escape");
+  await expect(aim).toHaveCount(0);
+  await expect(other).toHaveAttribute("aria-label", "Лінія при 0: Y1");
+  await page.keyboard.press("Delete");
+  await expect(other).toHaveAttribute("aria-label", "Лінія при 0");
+  // A line that is not there yet begins with the block that is next.
+  await page.keyboard.press("Enter");
+  await expect(aim).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(steps(page)).not.toHaveCount(0);
 });
