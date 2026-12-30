@@ -1,6 +1,7 @@
 //! Projects that are open: who owns them, and what is never lost.
 use compguru_board::doc::{Board, Item, Name, Press};
 use compguru_editor::Store;
+use compguru_project::Face;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -37,6 +38,14 @@ fn gate(part: &str) -> Board {
             ..Default::default()
         }],
         names: vec![name("a", 9, 11), name("b", 9, 12), name("y", 16, 11)],
+        ..Default::default()
+    }
+}
+
+fn legs(names: &[&str]) -> Face {
+    let legs = names.iter().map(|&n| (n.into(), Default::default()));
+    Face {
+        legs: legs.collect(),
         ..Default::default()
     }
 }
@@ -120,8 +129,7 @@ fn a_changed_circuit_reaches_those_that_use_it() {
     let mut board = now.board;
     board.names.push(name("z", 0, 0));
     store.change(id, &half, now.revision, board).unwrap();
-    let names = ["z", "a", "b", "y"].map(String::from);
-    store.legs(id, &half, &names).unwrap();
+    store.look(id, &half, legs(&["z", "a", "b", "y"])).unwrap();
     let view = store.view(id, &full).unwrap();
     assert_eq!(view.fresh[0].legs.len(), 4);
     assert_eq!(view.fresh[0].legs[1..], view.board.library[0].legs[..]);
@@ -133,6 +141,29 @@ fn a_changed_circuit_reaches_those_that_use_it() {
     assert_eq!((refused.code, &*refused.field), ("circuit_used", "Full"));
     store.remove(id, &full).unwrap();
     assert_eq!(code(store.remove(id, &half)), "circuit_last");
+}
+
+#[test]
+fn a_look_is_a_step_and_a_try_is_none() {
+    let (store, id, half) = one();
+    store.change(id, &half, 0, gate("and2")).unwrap();
+    let face = |title: &str| Face {
+        title: Some(title.into()),
+        ..legs(&["b", "a", "y"])
+    };
+    let tried = store.try_look(id, &half, face("&&")).unwrap();
+    assert_eq!(
+        (&*tried.shape.title, &*tried.shape.left[0].label),
+        ("&&", "b")
+    );
+    let view = store.view(id, &half).unwrap();
+    assert_eq!((view.revision, view.title), (1, None));
+    let view = store.look(id, &half, face("&&")).unwrap();
+    assert_eq!((view.revision, view.title.as_deref()), (2, Some("&&")));
+    // The name of the circuit says nothing new.
+    assert_eq!(store.look(id, &half, face("Half")).unwrap().title, None);
+    let back = store.back(id, &half, true).unwrap();
+    assert_eq!(back.title.as_deref(), Some("&&"));
 }
 
 #[test]

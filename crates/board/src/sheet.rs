@@ -218,11 +218,17 @@ pub(crate) fn kind(model: &Model, leg: usize) -> u8 {
 
 /// A circuit as an element: its signals are the legs with the same names.
 pub fn element(board: &Board, kit: &Kit, shape: &Shape) -> Model {
+    let signals = crate::own::signals_of(board, kit);
     let left = shape.left.len();
     let legs = shape.left.iter().chain(&shape.right).enumerate();
+    // Any leg can stand on any side.
+    let input = |i: usize, name: &str| {
+        let signal = signals.iter().find(|s| s.name == name);
+        signal.map_or(i < left, |s| s.input)
+    };
     let pins = legs.map(|(i, leg)| Pin {
         width: 1,
-        kind: if i < left { IN } else { OUT },
+        kind: if input(i, &leg.label) { IN } else { OUT },
         inverted: 0,
         shown: 1,
         leg: i as u8 + 1,

@@ -298,19 +298,74 @@
 .program:not([data-rail]) .half:first-child .tabs {
   padding-inline-start: 44px;
 }
-.legs {
-  max-block-size: 50dvh;
-  overflow-y: auto;
-
-  li {
-    display: flex;
-    align-items: center;
+/* The element on a sheet of its own, and what its chosen leg has. */
+.ask.look {
+  form {
+    inline-size: min(460px, calc(100vw - 60px));
   }
   label {
     display: flex;
-    flex: 1;
     align-items: center;
     gap: 8px;
+  }
+  form > label > input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  /* Nothing moves under the pointer while a leg is dragged or chosen. */
+  .paper {
+    display: grid;
+    justify-items: safe center;
+    align-items: start;
+    block-size: min(260px, 40dvh);
+    overflow: auto;
+  }
+  .chosen {
+    min-block-size: 76px;
+  }
+  .chosen [type="checkbox"] {
+    margin: 0;
+  }
+  .chosen > div {
+    display: grid;
+    gap: 12px;
+  }
+  .chosen .row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-block-size: 32px;
+  }
+  .chosen .row > input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .chosen .button {
+    margin-inline-start: auto;
+  }
+  .hold {
+    outline: none;
+    cursor: grab;
+    touch-action: none;
+  }
+  .hold rect {
+    fill: transparent;
+  }
+  .hold path {
+    stroke: var(--ink);
+    stroke-width: 2;
+  }
+  [data-held] .hold {
+    cursor: grabbing;
+  }
+  .hidden {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--pale);
+  }
+  .hidden button:hover {
+    color: var(--ink);
   }
 }
 

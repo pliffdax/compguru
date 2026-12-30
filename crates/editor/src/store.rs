@@ -6,7 +6,7 @@ use crate::Result;
 use compguru_board::doc::{Board, Own, Press};
 use compguru_net::{Diagnostic, fail};
 use compguru_project::{
-    Circuit, HERE, InputSet, LIBRARY, Leg, Project, linked, new_id, read, write,
+    Circuit, Face, HERE, InputSet, LIBRARY, Leg, Project, linked, new_id, read, write,
 };
 use libraries::Update;
 pub use libraries::{Element, Label, Shelf, Taken};
@@ -123,6 +123,8 @@ pub struct Listed {
 pub struct View {
     pub revision: u64,
     pub name: String,
+    /// What is written on it as an element, if it is not the name.
+    pub title: Option<String>,
     pub legs: Vec<Leg>,
     pub board: Board,
     /// The names of the sets of inputs, and which of them is in the board.
@@ -331,6 +333,7 @@ impl Open {
         Ok(View {
             revision: track.map_or(0, |t| t.revision),
             name: circuit.name.clone(),
+            title: circuit.title.clone(),
             legs: circuit.legs.clone(),
             board,
             // The inside of a library is only looked at, with its present set.
@@ -693,19 +696,22 @@ impl Store {
         })
     }
 
-    /// The legs that the person has chosen, in their order. One that was there
-    /// keeps its ID, so that the lines to it stay.
-    pub fn legs(&self, id: u32, circuit: &str, names: &[String]) -> Result<View> {
+    /// How the circuit looks as an element. A leg that was there keeps its ID,
+    /// so that the lines to it stay.
+    pub fn look(&self, id: u32, circuit: &str, face: Face) -> Result<View> {
+        face.check()?;
         self.with(id, |o| {
-            let mut seen = HashSet::new();
-            if names.len() > compguru_project::MOST_LEGS || !names.iter().all(|n| seen.insert(n)) {
-                return fail("circuit_legs", "");
-            }
-            o.change(circuit, true, |c| {
-                c.put_legs(circuit, names.iter().cloned());
-            })?;
+            o.change(circuit, true, |c| c.put_face(circuit, face))?;
             o.view(circuit)
         })
+    }
+
+    /// The same before the person has agreed to it: nothing is changed.
+    pub fn try_look(&self, id: u32, circuit: &str, face: Face) -> Result<Own> {
+        let project = open(&mut self.lock(), id)?.project.clone();
+        let mut own = project.tried(circuit, face)?;
+        own.body = Default::default();
+        Ok(own)
     }
 
     /// Changes the sets of inputs. The drawing stays as it is, so that is no

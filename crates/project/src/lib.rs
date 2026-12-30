@@ -6,7 +6,7 @@ mod library;
 mod project;
 mod standard;
 
-pub use circuit::{Circuit, HERE, InputSet, Leg, MOST_LEGS};
+pub use circuit::{Circuit, Face, HERE, InputSet, Leg, MOST_LEGS};
 pub use file::{EXTENSION, read, read_files, read_folder, write, write_folder};
 pub use library::{Difference, Given, LIBRARY, Version, linked};
 pub use project::Project;
@@ -14,7 +14,7 @@ pub use standard::{Sizes, key_of, name_of};
 
 /// The number of the format. A change of what a file may hold changes it, and
 /// `docs/format.md` with it.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
 
 /// Eight letters and digits that nothing else in a project has.
 pub fn new_id() -> String {
