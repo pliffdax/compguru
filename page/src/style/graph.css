@@ -41,6 +41,10 @@
 .graph .tip[data-way] {
   stroke: var(--ink);
 }
+/* What the automaton has gone along in the last tact. */
+.graph [data-line][data-trail] .line {
+  stroke: var(--ink);
+}
 .graph [data-line][data-way] .line {
   stroke-width: 2.4;
 }
@@ -63,10 +67,6 @@
 .graph .block[data-faulty]:not([data-chosen]) .body {
   stroke-dasharray: 4 3;
 }
-/* What is said of the graph stands over the strip of what is picked. */
-.desk:has(.graph):has(.placing) .sheet > .hint {
-  inset-block-end: 54px;
-}
 .graph .grip {
   fill: transparent;
   cursor: crosshair;
@@ -80,6 +80,9 @@
 .graph .exit[data-open] {
   fill: var(--sheet);
   stroke: var(--ink);
+}
+.graph .exit[data-aim] {
+  fill: var(--ink);
 }
 .graph [data-exit] {
   outline: none;
@@ -106,11 +109,34 @@
   stroke-dasharray: 4 3;
   pointer-events: none;
 }
-/* Its text stands beside the name of the block. */
-.bar-part.written > input:not([type]) {
-  inline-size: min(280px, 40cqi);
-  padding-inline: 8px;
-  text-align: start;
+/* The text of a block is written where it stands. */
+.written {
+  position: absolute;
+  z-index: 1;
+  translate: -50% -50%;
+  block-size: 2.2em;
+  max-inline-size: 90%;
+  padding: 0 0.4em;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: center;
+  outline: none;
+}
+/* It is longer than the block is wide. */
+.written[data-long] {
+  border-block-end: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--sheet);
+}
+.take-away {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.take-away:hover {
+  color: var(--ink);
 }
 .types {
   display: flex;

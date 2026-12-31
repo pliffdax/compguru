@@ -22,6 +22,8 @@ interface Shown {
   /** The half that the keys are for. */
   at: number;
   rail: boolean;
+  /** From which circuit each one was looked into. */
+  from?: Record<string, string>;
   /** A window with only the diagram or the table of its one circuit. */
   panel?: { is: Panel; time: number };
 }
@@ -105,7 +107,13 @@ function Window({
     core.project(project).then(setOverview, (e: unknown) => {
       // It is closed, here or in another window.
       if (e instanceof Problem && e.code === "project_missing")
-        setShown((s) => ({ ...s, project: null, halves: [nothing], at: 0 }));
+        setShown((s) => ({
+          ...s,
+          project: null,
+          halves: [nothing],
+          at: 0,
+          from: undefined,
+        }));
       else fail(e);
     });
   }, [project, fail]);
@@ -141,7 +149,13 @@ function Window({
 
   const enter = (id: number | null) => {
     if (id !== null)
-      setShown((s) => ({ ...s, project: id, halves: [nothing], at: 0 }));
+      setShown((s) => ({
+        ...s,
+        project: id,
+        halves: [nothing],
+        at: 0,
+        from: undefined,
+      }));
   };
   const create = () =>
     core.create(t(texts.untitled), `${t(texts.circuit)} 1`).then(enter, fail);
@@ -158,6 +172,13 @@ function Window({
       const sure = await shell.ask(t(texts.overwriteSure), t(texts.overwrite), t(texts.cancel)); // prettier-ignore
       if (sure) await shell.store(now.id, now.name, as, true).catch(fail);
     }
+  };
+  /** To all projects. This one stays open, and unsaved work waits there. */
+  const home = () => {
+    setSaid(undefined);
+    // Its first circuit opens again when the person comes back.
+    setChecked(null);
+    setShown((s) => ({ ...s, project: null, halves: [nothing], at: 0, from: undefined })); // prettier-ignore
   };
   const leave = async () => {
     if (!now) return;
@@ -187,10 +208,11 @@ function Window({
   };
   const ways: Ways = {
     // A circuit is open in one place, and asking for it again goes there.
-    open: (id, half) => {
+    open: (id, half, from) => {
       // What was said belongs to what the person did before.
       setSaid(undefined);
       setShown((s) => {
+        const ways = Object.entries(s.from ?? {}).filter(([to]) => to !== id);
         const there = s.halves.findIndex((h) => h.tabs.includes(id));
         const at = there >= 0 ? there : (half ?? s.at);
         const halves = s.halves.map(
@@ -199,7 +221,7 @@ function Window({
             ? h
             : { tabs: h.tabs.includes(id) ? h.tabs : [...h.tabs, id], open: id }, // prettier-ignore
         );
-        return { ...s, halves, at };
+        return { ...s, halves, at, from: Object.fromEntries(from ? [...ways, [id, from]] : ways) }; // prettier-ignore
       });
     },
     close: (id) =>
@@ -372,10 +394,12 @@ function Window({
           <button
             type="button"
             className="project"
-            title={now.path ?? t(texts.rename)}
-            onClick={() => setNaming(true)}
+            title={[t(texts.home), now.path].filter(Boolean).join("\n")}
+            aria-label={`${t(texts.home)}: ${now.name}`}
+            onClick={home}
           >
-            {now.name}
+            <Icon is="back" />
+            <span>{now.name}</span>
           </button>
           <button
             type="button"
@@ -402,6 +426,9 @@ function Window({
               <Item onClick={create}>{t(texts.newProject)}</Item>
               <Item onClick={() => void open()}>{t(texts.open)}</Item>
               <Item onClick={() => void save(true)}>{t(texts.saveAs)}</Item>
+              <Item onClick={() => setNaming(true)}>
+                {t(texts.renameProject)}
+              </Item>
               <Item onClick={() => void leave()}>{t(texts.close)}</Item>
             </ul>
             <ul>
@@ -539,6 +566,7 @@ function Window({
             key={i}
             overview={now}
             tabs={tabs}
+            from={shown.from}
             active={i === shown.at}
             said={said}
             asked={asked}

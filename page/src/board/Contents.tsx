@@ -124,7 +124,10 @@ export function Contents({
         aria-label={t(texts.words)}
         aria-rowcount={most}
         aria-activedescendant={`${id}-${at[0]}-${at[1]}`}
-        style={{ blockSize: Math.min(shown, most) * high + head }}
+        style={{
+          blockSize: Math.min(shown, most) * high + head,
+          scrollPaddingBlockStart: head,
+        }}
         onScroll={(e) => setTop(e.currentTarget.scrollTop)}
         onKeyDown={keys}
         onCopy={(e) => {
@@ -177,7 +180,7 @@ export function Contents({
           ))}
         </div>
       </div>
-      <p className="hint">{t(texts.wordsHint)}</p>
+      <p className="hint under">{t(texts.wordsHint)}</p>
       {now?.words.some((w, i) => w !== (words[i] ?? 0)) && (
         <details>
           <summary>{t(texts.wordsNow)}</summary>

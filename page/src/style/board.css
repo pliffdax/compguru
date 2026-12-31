@@ -222,9 +222,43 @@ svg text.edge {
   color: var(--graphite);
 }
 /* Over the sheet: the steps back and forward, and what has just happened. */
-.steps {
+.desk > .top {
   position: absolute;
   inset: 8px auto auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: calc(100% - 132px);
+}
+/* From the circuit where the person began to the one that is shown. */
+.path {
+  display: flex;
+  min-inline-size: 0;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--pale);
+  font-size: 14px;
+  line-height: 32px;
+  white-space: nowrap;
+
+  > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  > * + *::before {
+    content: "›";
+    padding-inline: 8px;
+    color: var(--pale);
+  }
+  > button:hover {
+    color: var(--ink);
+  }
+  > [aria-current] {
+    color: var(--graphite);
+  }
+}
+.steps {
   display: flex;
   border-radius: 8px;
   background: var(--sheet);
@@ -961,6 +995,11 @@ svg text.edge {
   border-radius: 6px;
   font: 13px/24px var(--digits);
   scrollbar-width: thin;
+  /* It comes to rest on whole rows, under the names of the legs. */
+  scroll-snap-type: y proximity;
+}
+.contents .under {
+  margin-block-start: 10px;
 }
 .contents [role="row"] {
   display: grid;
@@ -973,6 +1012,7 @@ svg text.edge {
 }
 .contents [role="rowgroup"] > [role="row"] {
   position: absolute;
+  scroll-snap-align: start;
 }
 .contents .heads {
   position: sticky;

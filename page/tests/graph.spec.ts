@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Functions, Graph } from "../src/graph";
-import { ask, opened, project, shown, still } from "./circuits";
+import { ask, opened, project, shown, still, stored } from "./circuits";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => {
@@ -22,7 +22,7 @@ const view = (page: Page, name: string) =>
 const put = async (page: Page, kind: string, text: string) => {
   await tile(page, kind).click();
   // The new block asks for its text by itself.
-  const field = page.locator(".placing input");
+  const field = page.locator(".sheet .written");
   await expect(field).toBeFocused();
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");
@@ -53,13 +53,13 @@ const pull = async (page: Page, from: string, exit: string, to: string) => {
   await page.mouse.up();
 };
 const steps = (page: Page) => page.locator(".graph-steps tbody tr");
-/** Clicks the line itself: the middle of its frame may be beside it. */
+/** Clicks the line itself, near its beginning: further on others may join it. */
 const chooseLine = async (page: Page, exit: string) => {
   await still(page);
   const at = await page
     .locator(`[data-line$=" ${exit}"] .reach`)
     .evaluate((line: SVGPathElement) => {
-      const { x, y } = line.getPointAtLength(line.getTotalLength() / 2);
+      const { x, y } = line.getPointAtLength(line.getTotalLength() / 4);
       const { a, d, e, f } = line.getScreenCTM() ?? new DOMMatrix();
       return { x: x * a + e, y: y * d + f };
     });
@@ -426,8 +426,10 @@ test("the text of a block counts when the person goes on elsewhere", async ({
   page,
 }) => {
   await drawn(page);
-  const field = page.locator(".placing input");
-  await block(page, "Y1").click();
+  const field = page.locator(".sheet .written");
+  // Two presses on a block, and its text is written where it stands.
+  await block(page, "Y1").dblclick();
+  await expect(field).toHaveValue("Y1");
   await field.fill("Y7");
   await page.locator(".graph").click({ position: { x: 20, y: 200 } });
   await expect(block(page, "Y7")).toBeVisible();
@@ -504,9 +506,6 @@ test("lines are drawn and taken away with the keyboard", async ({ page }) => {
   const hint = page.locator(".sheet > .hint");
   await expect(aim).toHaveAttribute("aria-label", "Кінець");
   await expect(hint).toHaveText(/^До «Кінець»/);
-  // The strip of the line does not cover it.
-  const [low, bar] = await Promise.all([hint, page.locator(".placing")].map((l) => l.boundingBox())); // prettier-ignore
-  expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
@@ -609,7 +608,7 @@ test("a block is dragged from the list onto a line", async ({ page }) => {
   const line = await middleOf(page.locator('[data-line$=" next"] .line').last()); // prettier-ignore
   const from = await middleOf(tile(page, "Умова"));
   await drag(page, from, line, () => expect(lit(page)).toHaveCount(1));
-  await expect(page.locator(".placing input")).toBeFocused();
+  await expect(page.locator(".sheet .written")).toBeFocused();
   await page.keyboard.type("X1");
   await page.keyboard.press("Enter");
   await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: -, end"]);
@@ -645,18 +644,103 @@ test("a block is dragged from the list onto a line", async ({ page }) => {
   await expect(block(page, "Y3")).toBeVisible();
 });
 
-test("a block that has its lines keeps them wherever it goes", async ({
+test("a block that has its lines keeps them, or changes its place", async ({
   page,
 }) => {
   await drawn(page);
-  const before = (await kept(page)).blocks.map((b) => [b.next, b.other]);
-  const line = await middleOf(page.locator('[data-line$=" next"] .line').first()); // prettier-ignore
   await still(page);
+  const all = ["begin: Y1", "Y1: X1", "X1: Y2, end", "Y2: end"];
+  await leads(page).toEqual(all);
+  // Beside everything it only stands elsewhere.
   const y2 = await middleOf(block(page, "Y2").locator(".body"));
-  await drag(page, y2, line, () => expect(lit(page)).toHaveCount(0));
+  await drag(page, y2, [y2[0] + 40, y2[1] + 20], () => expect(lit(page)).toHaveCount(0)); // prettier-ignore
   await still(page);
-  const now = (await kept(page)).blocks.map((b) => [b.next, b.other]);
-  expect(now).toEqual(before);
+  await leads(page).toEqual(all);
+  // On a line it leaves its place, and the lines there join.
+  const line = await middleOf(page.locator('[data-line$=" next"] .line').first()); // prettier-ignore
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), line, () => expect(lit(page)).toHaveCount(1)); // prettier-ignore
+  await leads(page).toEqual(["begin: Y2", "Y2: Y1", "Y1: X1", "X1: end, end"]);
+  await still(page);
+  // On a block it comes after it, and one step brings it back.
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), await middleOf(block(page, "Y1").locator(".body"))); // prettier-ignore
+  await leads(page).toEqual(["begin: Y1", "Y1: Y2", "Y2: X1", "X1: end, end"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await leads(page).toEqual(["begin: Y2", "Y2: Y1", "Y1: X1", "X1: end, end"]);
+  // Nothing lies on anything, and no line goes aslant.
+  const { blocks } = await kept(page);
+  for (const a of blocks)
+    for (const b of blocks)
+      if (a !== b)
+        expect(Math.abs(a.at[0] - b.at[0]) >= 8 || Math.abs(a.at[1] - b.at[1]) >= 4).toBe(true); // prettier-ignore
+});
+
+test("a line begins at the corner where it is put", async ({ page }) => {
+  await drawn(page);
+  const dot = async (exit: string) => {
+    await still(page);
+    return middleOf(exitOf(page, "X1", exit).locator(".exit"));
+  };
+  const corners = async () =>
+    (await kept(page)).blocks.find((b) => b.is === "condition")?.corners;
+  const all = ["begin: Y1", "Y1: X1", "X1: Y2, end", "Y2: end"];
+  // At 0 it goes on below, and at 1 to the right.
+  expect(await corners()).toEqual(["right", "down"]);
+  const [[rx, ry], [dx, dy]] = [await dot("next"), await dot("other")];
+  expect([dx < rx, dy > ry]).toEqual([true, true]);
+  // A free corner takes it.
+  const left: [number, number] = [2 * dx - rx, ry];
+  await drag(page, [dx, dy], left);
+  await expect.poll(corners).toBeUndefined();
+  await leads(page).toEqual(all);
+  await expect.poll(async () => (await dot("other"))[0]).toBeCloseTo(left[0], 0); // prettier-ignore
+  // That of the other line: they lead on the other way round.
+  await drag(page, await dot("other"), await dot("next"));
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: end, Y2", "Y2: end"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await leads(page).toEqual(all);
+  // On the block itself it is let go, and nothing happens.
+  const [x, y] = await middleOf(block(page, "X1").locator(".body"));
+  await drag(page, await dot("other"), [x, y + 3]);
+  await still(page);
+  await leads(page).toEqual(all);
+  // With the keys.
+  await exitOf(page, "X1", "other").press("ArrowDown");
+  await expect.poll(corners).toEqual(["right", "down"]);
+});
+
+test("a running automaton goes through its graph by itself", async ({
+  page,
+}) => {
+  await drawn(page);
+  const now = page.locator(".graph [data-now]");
+  await expect(now).toHaveAttribute("aria-label", "Y1");
+  await page.getByRole("button", { name: "Пуск" }).click();
+  await expect(now).toHaveAttribute("aria-label", "X1");
+  await expect(page.locator(".graph [data-trail]")).not.toHaveCount(0);
+  await expect(now).toHaveAttribute("aria-label", "Y1");
+  await page.getByRole("button", { name: "Стоп" }).click();
+  // What C has done by itself is not a part of the project.
+  await expect(page.locator(".below-body svg")).toBeVisible();
+  expect((await stored(page)).presses).toEqual([]);
+  // With an input that the person has pressed it is.
+  await page.getByRole("button", { name: "Такт", exact: true }).click();
+  await expect.poll(async () => (await stored(page)).presses.length).toBeGreaterThan(2); // prettier-ignore
+});
+
+test("a block that is moved a little stays in its line", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await pull(page, "X1", "next", "Кінець");
+  await still(page);
+  await chooseLine(page, "other");
+  await put(page, "Операція", "Y1");
+  const all = ["begin: X1", "X1: end, Y1", "Y1: end"];
+  await leads(page).toEqual(all);
+  await still(page);
+  const [x, y] = await middleOf(block(page, "Y1").locator(".body"));
+  await drag(page, [x, y], [x, y + 16], () => expect(lit(page)).toHaveCount(0));
+  await still(page);
+  await leads(page).toEqual(all);
 });
 
 test("a line is pulled by its arrow", async ({ page }) => {
@@ -671,7 +755,7 @@ test("a line is pulled by its arrow", async ({ page }) => {
   // A click only chooses it.
   const at = await arrow("other");
   await page.mouse.click(...at);
-  await expect(page.locator(".placing")).toContainText("Лінія при 0");
+  await expect(page.locator(".graph [data-line][data-chosen]")).toHaveCount(1);
   // Escape puts it back.
   await drag(page, at, [at[0] - 200, at[1]], () => page.keyboard.press("Escape")); // prettier-ignore
   await still(page);
@@ -684,4 +768,33 @@ test("a line is pulled by its arrow", async ({ page }) => {
   await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, -", "Y2: end"]);
   await page.keyboard.press("ControlOrMeta+z");
   await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: Y2, Y1", "Y2: end"]);
+});
+
+test("a graph with a fault says why it does not run", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await page.locator(".graph").click(emptySheet);
+  await page.getByRole("button", { name: "Пуск" }).click();
+  await expect(page.locator(".said")).toHaveText("Автомат не піде. Вихід 1 умови «X1» нікуди не веде."); // prettier-ignore
+  await expect(page.getByRole("button", { name: "Пуск" })).toBeVisible();
+  await expect(block(page, "X1")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a block is taken away with the mouse", async ({ page }) => {
+  await drawn(page);
+  await block(page, "Y2").click();
+  await page.locator(".take-away").click();
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: end, end"]);
+  await chooseLine(page, "other");
+  await page.locator(".take-away").click();
+  await leads(page).toEqual(["begin: Y1", "Y1: X1", "X1: end, -"]);
+  await expect(page.locator(".take-away")).toHaveCount(0);
+  // With Enter on the button, and an empty block that came by mistake.
+  await block(page, "Y1").click();
+  await page.locator(".take-away").press("Enter");
+  await leads(page).toEqual(["begin: X1", "X1: end, -"]);
+  await tile(page, "Операція").click();
+  await expect(page.locator(".sheet .written")).toBeFocused();
+  await page.locator(".take-away").click();
+  await leads(page).toEqual(["begin: X1", "X1: end, -"]);
 });

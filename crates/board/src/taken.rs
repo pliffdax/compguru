@@ -136,6 +136,7 @@ pub fn taken(own: &Own) -> Option<Taken> {
             },
             next: to(link[0]).filter(|_| is != Kind::End),
             other: to(link[1]).filter(|_| is == Kind::Condition),
+            corners: None,
         })
     };
     let graph = Graph {

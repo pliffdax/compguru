@@ -304,7 +304,7 @@ fn a_strange_library_gets_a_message() {
         (outer, &*id, "\"nothing\"", "project_damaged"),
         (outer, &*id, "\"../../etc\"", "project_damaged"),
         (outer, &*id, &format!("{id}, {id}"), "project_damaged"),
-        (outer, "\"format\": 3", "\"format\": 5", "project_newer"),
+        (outer, "\"format\": 3", "\"format\": 6", "project_newer"),
         (&*own, "\"format\": 2", "\"format\": 9", "project_newer"),
         (&*own, "\"format\": 2", "\"format\": 0", "project_newer"),
         (

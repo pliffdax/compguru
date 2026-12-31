@@ -332,6 +332,7 @@ fn graph(kind: Type, trigger: Trigger, text: &str) -> Graph {
             text: left.next().unwrap_or_default().into(),
             next: to.next(),
             other: to.next(),
+            corners: None,
         }
     };
     let lines = text.split(';').map(str::trim).enumerate();

@@ -1585,3 +1585,37 @@ test("a memory shows the word it gives and where the bits go", async ({
   await bar.getByRole("button", { name: "CS", exact: true }).click();
   await expect(words.locator("[data-reads]")).toHaveAttribute("aria-rowindex", "16"); // prettier-ignore
 });
+
+test("the digit of an input beside an element covers no pin", async ({
+  page,
+}) => {
+  await opened(page, {
+    elements: [{ part: "and2", at: [10, 10] }],
+    names: [{ name: "a", at: [9, 11] }, { name: "f", at: [16, 11] }], // prettier-ignore
+  });
+  const body = await page.locator(".part .body").boundingBox();
+  const boxes = await page.locator(".digit").evaluateAll((all) => all.map((d) => d.getBoundingClientRect().toJSON() as DOMRect)); // prettier-ignore
+  expect(boxes).toHaveLength(2);
+  const [a, f] = boxes;
+  expect(a.right).toBeLessThan(body?.x ?? 0);
+  expect(f.left).toBeGreaterThan((body?.x ?? 0) + (body?.width ?? 0));
+});
+
+test("the words of a memory come to rest on whole rows", async ({ page }) => {
+  await opened(page, { elements: [{ part: "rom256x8", at: [4, 4] }] });
+  await page.locator('[data-element="0"] .body').click();
+  const grid = page.locator('.contents [role="grid"]');
+  await grid.hover();
+  await page.mouse.wheel(0, 205);
+  await expect.poll(() => grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(100); // prettier-ignore
+  await expect.poll(() => grid.evaluate((g) => g.scrollTop % 24)).toBe(0);
+  // The keys go far at once, and the table goes along.
+  await grid.locator('[aria-rowindex="12"] [role="gridcell"]').nth(1).click();
+  for (let i = 0; i < 18; i++) await page.keyboard.press("PageDown");
+  const chosen = grid.locator('[role="gridcell"][aria-selected="true"]');
+  await expect(chosen).toBeInViewport();
+  await page.keyboard.press("1");
+  await page.waitForTimeout(300);
+  await expect(chosen).toBeInViewport();
+  await expect(grid.locator('[aria-rowindex="228"] [data-on]')).toHaveCount(1);
+});

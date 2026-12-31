@@ -101,7 +101,7 @@ test("the inside of a library is tried and not changed", async ({ page }) => {
   await put(page, "Мій вентиль");
   await page.locator(".sheet .part .body").last().dblclick();
   await expect(page.locator(".tabs > [data-open]")).toContainText("Мій вентиль"); // prettier-ignore
-  await expect(page.locator(".rail .aside")).toContainText("з бібліотеки");
+  await expect(page.locator(".rail .aside")).toContainText("лише в бібліотеці");
   await still(page);
   const output = page.locator(".sheet .signal").filter({ hasText: "y" }).locator(".digit text"); // prettier-ignore
   await expect(output).toHaveText("1");
@@ -243,4 +243,27 @@ test("elements of AFDK are for all circuits of the project", async ({
   await expect.poll(async () => (await stored(page)).library.length).toBe(1);
   const { elements, library: has } = await stored(page);
   expect(elements.at(-1)?.part).toBe(has[0].key);
+});
+
+test("inside of an element one sees where it is, and goes back", async ({
+  page,
+}) => {
+  const library = await workshop(page, "Вентилі", "Мій вентиль");
+  await opened(page, gate("or2"));
+  await add(page, await library.file());
+  await put(page, "Мій вентиль");
+  const path = page.locator(".path");
+  await expect(path).toHaveCount(0);
+  await page.locator('[data-element="1"] .body').dblclick();
+  await expect(path).toHaveText("Схема 1Мій вентиль");
+  await expect(page.locator(".aside")).toContainText("всередині елемента зі схеми «Схема 1»"); // prettier-ignore
+  // It stays when the person goes from tab to tab.
+  const tab = (name: string) => page.locator(".tabs").getByRole("button", { name, exact: true }); // prettier-ignore
+  await tab("Схема 1").click();
+  await expect(path).toHaveCount(0);
+  await tab("Мій вентиль").click();
+  await expect(path).toHaveText("Схема 1Мій вентиль");
+  await path.getByRole("button", { name: "Схема 1" }).click();
+  await expect(page.locator(".sheet .part")).toHaveCount(2);
+  await expect(path).toHaveCount(0);
 });

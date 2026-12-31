@@ -1,6 +1,6 @@
 # The `.cg` file
 
-*Format 4. It may change until 0.1.0; after that every version reads it.*
+*Format 5. It may change until 0.1.0; after that every version reads it.*
 
 A `.cg` file is a ZIP:
 
@@ -12,7 +12,7 @@ libraries/a81kd0zz/…          a library in use, whole: the same files again
 
 ```json
 {
-  "format": 4,
+  "format": 5,
   "kind": "project",
   "id": "h3v8w2qe",
   "name": "Adder",
@@ -74,7 +74,9 @@ circle and a slash are only drawn: the leg does the same as without them.
 ```
 
 `type` is `mealy` or `moore`. `next` is the block after this one; of a condition, that at 1, and `other`
-that at 0. The inputs and outputs are the names in the blocks, and C and R are always there.
+that at 0. The inputs and outputs are the names in the blocks, and C and R are always there. `corners`
+of a condition are where these two lines begin, `["right","down"]`: two of `right`, `left` and `down`,
+and `["right","left"]` if nothing is said.
 
 `"trigger"` is `t` or `jk` if the formulas are not for D flip-flops, and `"delays"` are the times from
 R and from C to the outputs if they are not `[1.0,1.0]`.
@@ -93,7 +95,7 @@ ones, as one that nobody has written.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
   belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
   `"controls": ["up", "reset"]` of `std/register`. Format 4 added `title`, `note`, `folder`, `look`, `graph` and `pulses`, and the
-  signs of a `look` in `looks`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
+  signs of a `look` in `looks`. Format 5 added `corners`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
   one of format 2, and 0.0.3 one of format 3. Older formats are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,

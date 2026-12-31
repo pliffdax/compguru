@@ -20,7 +20,8 @@ const allOf = (board: Board, sets: Press[][]): InputSet[] =>
 
 /** What a half asks the window to do. */
 export interface Ways {
-  open: (circuit: string, half?: number) => void;
+  /** `from` is the circuit that the person looks into it from. */
+  open: (circuit: string, half?: number, from?: string) => void;
   close: (circuit: string) => void;
   beside: (circuit: string) => void;
   window: (circuit: string) => void;
@@ -44,6 +45,7 @@ export interface Ways {
 export function Half({
   overview,
   tabs: { tabs, open },
+  from,
   active,
   said,
   asked,
@@ -58,6 +60,7 @@ export function Half({
 }: {
   overview: Overview;
   tabs: Tabs;
+  from?: Record<string, string>;
   active: boolean;
   said?: Words | string;
   asked?: { id: string; byKeys: boolean };
@@ -93,7 +96,7 @@ export function Half({
             <button
               type="button"
               aria-current={c.id === open ? "page" : undefined}
-              onClick={() => ways.open(c.id)}
+              onClick={() => ways.open(c.id, undefined, from?.[c.id])}
               onAuxClick={(e) => e.button === 1 && ways.close(c.id)}
             >
               {c.name}
@@ -138,6 +141,7 @@ export function Half({
           key={open}
           {...{
             overview,
+            from,
             active,
             said,
             asked,
@@ -160,6 +164,7 @@ export function Half({
 export function Shown({
   overview,
   circuit,
+  from,
   active,
   said,
   asked,
@@ -173,6 +178,7 @@ export function Shown({
 }: {
   overview: Overview;
   circuit: string;
+  from?: Record<string, string>;
   active: boolean;
   said?: Words | string;
   asked?: { id: string; byKeys: boolean };
@@ -206,6 +212,19 @@ export function Shown({
   const closed = circuit.startsWith(shelved);
   if (!view || !board || name === undefined) return null;
   const own = overview.circuits.find((c) => c.id === circuit);
+  /** From the circuit that the person began with to this one. */
+  const path = [{ name } as { name: string; onGo?: () => void }];
+  const seen = new Set([circuit]);
+  for (let id = from?.[circuit]; id && !seen.has(id); id = from?.[id]) {
+    const outer = id;
+    const called = circuitOf(overview, outer)?.name;
+    if (called === undefined) break;
+    seen.add(outer);
+    path.unshift({
+      name: called,
+      onGo: () => ways.open(outer, undefined, from?.[outer]),
+    });
+  }
   /**
    * It waits for the changes before it. By then the element may be a circuit
    * already, if the person has asked twice.
@@ -273,7 +292,8 @@ export function Shown({
         onLay={lay}
         onStep={step}
         onCircuit={element}
-        onInside={(id) => ways.open(id)}
+        onInside={(id) => ways.open(id, undefined, circuit)}
+        path={path}
         onGraph={takeGraph}
         onAdd={(board, first, sets) =>
           ways.add(board, undefined, first, sets && allOf(board, sets))

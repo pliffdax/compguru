@@ -127,10 +127,13 @@ pub async fn showing(
     title: String,
 ) -> Result<()> {
     let label = window.label().to_owned();
-    match project {
+    let before = match project {
         Some(id) => lock(&showing).insert(label, id),
         None => lock(&showing).remove(&label),
     };
+    if let Some(id) = before.filter(|b| project != Some(*b)) {
+        left(&app, id);
+    }
     window.set_title(&title).map_err(fault)?;
     menu::build(&app, &language).map_err(fault)
 }
@@ -155,6 +158,15 @@ fn last(window: &Window) -> bool {
     alone && project.is_ok_and(|p| p.unsaved)
 }
 
+/// A window shows another project now, or is gone. What nobody shows is closed,
+/// so that its file is read again. Unsaved work refuses that and waits in the list.
+fn left(app: &AppHandle, id: u32) {
+    let shown = lock(&app.state::<Showing>()).values().any(|&p| p == id);
+    if !shown {
+        let _ = app.state::<Arc<Store>>().close(id, false);
+    }
+}
+
 pub fn event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. } if last(window) => {
@@ -164,16 +176,8 @@ pub fn event(window: &Window, event: &WindowEvent) {
         WindowEvent::Destroyed => {
             let app = window.app_handle();
             let gone = lock(&app.state::<Showing>()).remove(window.label());
-            let still = |id| {
-                lock(&app.state::<Showing>())
-                    .values()
-                    .any(|&other| other == id)
-            };
-            if let Some(id) = gone
-                && !still(id)
-            {
-                // Refused if it has unsaved work, which then waits in the list.
-                let _ = app.state::<Arc<Store>>().close(id, false);
+            if let Some(id) = gone {
+                left(app, id);
             }
         }
         _ => {}

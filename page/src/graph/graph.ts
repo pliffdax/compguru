@@ -1,6 +1,8 @@
 import type { Point } from "../board/sheet";
 
 export type Kind = "begin" | "end" | "operation" | "condition";
+/** Where a line leaves a condition. The upper corner is its door. */
+export type Corner = "right" | "left" | "down";
 export interface Block {
   id: string;
   is: Kind;
@@ -11,6 +13,9 @@ export interface Block {
   next?: string;
   /** That of a condition at 0. */
   other?: string;
+  /** Where the lines of a condition begin: that at 1 and that at 0. On the
+   * right and on the left if nothing is said. */
+  corners?: [Corner, Corner];
 }
 export interface Graph {
   type: "mealy" | "moore";
@@ -91,20 +96,26 @@ export const size: Point = [8, 4];
 const row = size[1] + 2;
 const column = size[0] + 2;
 
+export const hasText = ({ is }: Pick<Block, "is">) =>
+  is === "operation" || is === "condition";
 export const exitsOf = ({ is }: Block): Exit[] =>
   is === "end" ? [] : is === "condition" ? ["next", "other"] : ["next"];
 export const door = ({ at: [x, y] }: Block): Point => [x + size[0] / 2, y];
+const usual: [Corner, Corner] = ["right", "left"];
+/** What is done at 1 stands beside, and it goes on under the condition. */
+const fresh: [Corner, Corner] = ["right", "down"];
+export const cornerOf = ({ is, corners = usual }: Block, exit: Exit): Corner =>
+  is === "condition" ? corners[exit === "next" ? 0 : 1] : "down";
 /** Where a line begins, and to which side it goes. */
-export const wayOut = (
-  { is, at: [x, y] }: Block,
-  exit: Exit,
-): [Point, Point] =>
-  is !== "condition"
+export const wayOut = (block: Block, exit: Exit): [Point, Point] =>
+  corner(block, cornerOf(block, exit));
+export const corner = ({ at: [x, y] }: Block, at: Corner): [Point, Point] =>
+  at === "down"
     ? [
         [x + size[0] / 2, y + size[1]],
         [0, 1],
       ]
-    : exit === "next"
+    : at === "right"
       ? [
           [x + size[0], y + size[1] / 2],
           [1, 0],
@@ -153,10 +164,16 @@ const leadsTo = (graph: Graph, id: string) =>
   graph.blocks.some((b) => b.id !== id && (b.next === id || b.other === id));
 const openOf = (block: Block) => exitsOf(block).find((e) => !block[e]);
 
-/** An open exit of a block leads on. A condition goes on at 0, and what comes
- * next is done at 1. */
+/** The exit of a condition through which it goes on: the lower one, or that at
+ * 0. What comes next is done at the other one. */
+const mainOf = (block: Block): Exit =>
+  block.is === "condition" && cornerOf(block, "next") !== "down"
+    ? "other"
+    : "next";
+/** An open exit of a block leads on. */
 const goingOn = (block: Block, to?: string): Block => {
-  const exit = block.is === "condition" && !block.other ? "other" : openOf(block); // prettier-ignore
+  const main = mainOf(block);
+  const exit = block.is === "end" || block[main] ? openOf(block) : main;
   return exit && to ? { ...block, [exit]: to } : block;
 };
 
@@ -180,9 +197,16 @@ function joined(
   if (!at || !isFree(at)) {
     const [x, y] = from.at;
     const under: Point = [x, y + row];
-    const beside: Point = [x + column, y + row - 2];
+    const side = cornerOf(from, exit);
+    const beside: Point = [
+      x + (side === "left" ? -column : column),
+      y + row - 2,
+    ];
+    // The place under a condition belongs to the line that goes on.
     const down =
-      from.is === "condition" && exit === "next" && to?.at[0] !== x
+      from.is === "condition" &&
+      exit !== mainOf(from) &&
+      (from.corners?.includes("down") || to?.at[0] !== x)
         ? beside
         : under;
     if (!isFree(down)) next = lowered(rest, down[1] - 1, row, [from.id]);
@@ -193,8 +217,19 @@ function joined(
     at = down;
   }
   next = changed(next, from.id, { [exit]: block.id });
-  return { ...next, blocks: [...next.blocks, goingOn({ ...block, at }, goes)] };
+  const own = goingOn({ ...block, at }, goes);
+  return apart({ ...next, blocks: [...next.blocks, own] }, own);
 }
+/** A block that has come to lie on another one goes beside it. */
+const apart = (graph: Graph, block: Block): Graph =>
+  graph.blocks.some(
+    ({ id, at: [x, y] }) =>
+      id !== block.id &&
+      Math.abs(x - block.at[0]) < size[0] &&
+      Math.abs(y - block.at[1]) < size[1],
+  )
+    ? settled(graph, block)
+    : graph;
 
 /** A block between an end and all lines that lead there. */
 function beforeEnd(graph: Graph, block: Block, end: Block): Graph {
@@ -203,13 +238,9 @@ function beforeEnd(graph: Graph, block: Block, end: Block): Graph {
   const at = isFree ? above : end.at;
   const { blocks } = isFree ? graph : lowered(graph, end.at[1], row, []);
   const to = (id?: string) => (id === end.id ? block.id : id);
-  return {
-    ...graph,
-    blocks: [
-      ...blocks.map((b) => ({ ...b, next: to(b.next), other: to(b.other) })),
-      goingOn({ ...block, at }, end.id),
-    ],
-  };
+  const own = goingOn({ ...block, at }, end.id);
+  const rest = blocks.map((b) => ({ ...b, next: to(b.next), other: to(b.other) })); // prettier-ignore
+  return apart({ ...graph, blocks: [...rest, own] }, own);
 }
 
 /**
@@ -223,7 +254,7 @@ export function added(
   picked: Picked | null,
   id = newId(),
 ): { graph: Graph; id: string } {
-  const block: Block = { id, is, at: [0, 0] };
+  const block: Block = { ...freshBlock(is), id };
   const from = graph.blocks.find((b) => b.id === picked?.block);
   if (from && exitsOf(from).length) {
     const exit = picked?.exit ?? openOf(from) ?? "next";
@@ -243,6 +274,7 @@ export const freshBlock = (is: Kind): Block => ({
   id: newId(),
   is,
   at: [0, 0],
+  ...(is === "condition" && { corners: fresh }),
 });
 /** Whether a line may take the block in: nothing leads to it yet. */
 export const isLoose = (graph: Graph, block: Block): boolean =>
@@ -262,9 +294,14 @@ function after(graph: Graph, block: Block): Set<string> {
   return all;
 }
 
+/** How near to a line a block must come that has its place already. */
+const close = 1.5;
+
 /**
- * The line that a block lies on: the one that comes closest to its middle. The
- * block must lead on to where the line goes, or have an exit that still can.
+ * The line that a block lies on: the one that comes closest to its middle. A
+ * block that nothing leads to must lead on to where the line goes, or have an
+ * exit that still can. One that has its place leaves it, so it must lie on the
+ * line with its middle.
  */
 export function lineUnder(
   graph: Graph,
@@ -272,19 +309,26 @@ export function lineUnder(
   block: Block,
 ): Line | undefined {
   const [x, y] = middle(block);
+  const loose = isLoose(graph, block);
+  if (!loose && !hasText(block)) return undefined;
   const own = after(graph, block);
-  const takes = block.is === "end" || openOf(block) !== undefined;
+  const behind = branchOf(graph, block);
+  const takes = !loose || block.is === "end" || openOf(block) !== undefined;
   const all = lines.flatMap((line) => {
     const to = graph.blocks.find((b) => b.id === line.block)?.[line.exit];
-    if (line.block === block.id || !(takes || (to && own.has(to)))) return [];
+    if (line.block === block.id || to === block.id) return [];
+    if (behind.has(line.block)) return [];
+    if (!(takes || (to && own.has(to)))) return [];
     const far = line.points.slice(1).map(([bx, by], i) => {
       const [ax, ay] = line.points[i];
       const near = (n: number, a: number, b: number) =>
         Math.max(Math.min(a, b), Math.min(Math.max(a, b), n)) - n;
       const [dx, dy] = [near(x, ax, bx), near(y, ay, by)];
-      return Math.abs(dx) < size[0] / 2 && Math.abs(dy) < size[1] / 2
-        ? Math.hypot(dx, dy)
-        : Infinity;
+      const far = Math.hypot(dx, dy);
+      const on = loose
+        ? Math.abs(dx) < size[0] / 2 && Math.abs(dy) < size[1] / 2
+        : far <= close;
+      return on ? far : Infinity;
     });
     const least = Math.min(...far);
     return least < Infinity ? [{ line, least }] : [];
@@ -292,13 +336,126 @@ export function lineUnder(
   return all.sort((a, b) => a.least - b.least).at(0)?.line;
 }
 
+/** The exit through which it goes on now, and not back to itself. */
+const onward = (block: Block): Exit => {
+  const main = mainOf(block);
+  const aside = main === "next" ? "other" : "next";
+  const leads = (exit: Exit) => block[exit] && block[exit] !== block.id;
+  return leads(main) || !leads(aside) ? main : aside;
+};
+
+/** The graph as if a block had never been in its line, and the block without
+ * the line that led on from it. A branch of a condition goes along. */
+function taken(graph: Graph, block: Block): { graph: Graph; block: Block } {
+  const exit = onward(block);
+  const then = block[exit] === block.id ? undefined : block[exit];
+  const to = (id?: string) => (id === block.id ? then : id);
+  return {
+    graph: {
+      ...graph,
+      blocks: graph.blocks.map((b) =>
+        b.id === block.id ? b : { ...b, next: to(b.next), other: to(b.other) },
+      ),
+    },
+    block: { ...block, [exit]: undefined },
+  };
+}
+
+/** What only the branch of a condition leads to. The condition cannot go
+ * there, for nothing would lead to it any more. */
+function branchOf(graph: Graph, block: Block): Set<string> {
+  if (block.is !== "condition") return new Set();
+  const led = ({ blocks }: Graph) => {
+    const begin = blocks.find((b) => b.is === "begin");
+    return begin ? after({ ...graph, blocks }, begin) : new Set<string>();
+  };
+  const left = led(taken(graph, block).graph);
+  return new Set([...led(graph)].filter((id) => !left.has(id)));
+}
+
 /** A block has been put down on a line. */
 export function dropped(graph: Graph, block: Block, line: Line): Graph {
-  const from = graph.blocks.find((b) => b.id === line.block);
+  const own = isLoose(graph, block) ? { graph, block } : taken(graph, block);
+  const from = own.graph.blocks.find((b) => b.id === line.block);
   return from
-    ? joined(graph, block, { from, exit: line.exit }, block.at)
+    ? joined(own.graph, own.block, { from, exit: line.exit }, block.at)
     : graph;
 }
+
+/** The block that another one lies on with its middle, if it can come after
+ * it, or before it if that is an end. */
+export function blockUnder(graph: Graph, block: Block): Block | undefined {
+  if (!hasText(block) && !isLoose(graph, block)) return undefined;
+  const on = blockAt(without(graph, block.id), middle(block));
+  if (!on || branchOf(graph, block).has(on.id)) return undefined;
+  // What came after it must still have a way to it.
+  const to = on.is === "end" ? on.id : on[openOf(on) ?? "next"];
+  const full = isLoose(graph, block) && block.is !== "end" && !openOf(block);
+  return full && to && !after(graph, block).has(to) ? undefined : on;
+}
+
+/** A block has been put down on another one. */
+export function droppedOn(graph: Graph, block: Block, on: Block): Graph {
+  const known = graph.blocks.some((b) => b.id === block.id);
+  const own =
+    known && !isLoose(graph, block) ? taken(graph, block) : { graph, block };
+  const rest = without(own.graph, block.id);
+  const from = rest.blocks.find((b) => b.id === on.id);
+  if (!from) return graph;
+  if (from.is === "end")
+    return block.is === "end" ? graph : beforeEnd(rest, own.block, from);
+  return joined(rest, own.block, { from, exit: openOf(from) ?? "next" });
+}
+
+/** The place nearest to where a block was put that no other block needs. */
+export function settled(graph: Graph, block: Block): Graph {
+  const others = without(graph, block.id).blocks;
+  const isFree = (at: Point) => !others.some((b) => meets(b.at, at));
+  const [x, y] = block.at;
+  let best: Point | undefined;
+  let least = isFree(block.at) ? 0 : Infinity;
+  if (least)
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        const far = Math.hypot(dx, dy);
+        if (far >= least || !isFree([x + dx, y + dy])) continue;
+        least = far;
+        best = [x + dx, y + dy];
+      }
+  return changed(graph, block.id, { at: best ?? block.at });
+}
+const reach = 24;
+/** Whether no line has room between two blocks. */
+const meets = (a: Point, b: Point) =>
+  Math.abs(a[0] - b[0]) <= size[0] && Math.abs(a[1] - b[1]) <= size[1] + 1;
+
+/** The beginning of a line has been put on a corner of its condition. A free
+ * corner takes it, and from that of the other line it leads on at the other
+ * digit. */
+export function begun(
+  graph: Graph,
+  from: Block,
+  exit: Exit,
+  at: Corner,
+): Graph {
+  const both: [Corner, Corner] = [cornerOf(from, "next"), cornerOf(from, "other")]; // prettier-ignore
+  if (both[exit === "next" ? 0 : 1] === at) return graph;
+  if (both.includes(at))
+    return changed(graph, from.id, { next: from.other, other: from.next });
+  const corners: [Corner, Corner] =
+    exit === "next" ? [at, both[1]] : [both[0], at];
+  return changed(graph, from.id, {
+    corners: corners.every((c, i) => c === usual[i]) ? undefined : corners,
+  });
+}
+/** The corner of a block near a point, where a line can begin. */
+export const cornerAt = (block: Block, [x, y]: Point): Corner | undefined =>
+  block.is === "condition"
+    ? (["right", "down", "left"] as const).find((c) => {
+        const [[cx, cy]] = corner(block, c);
+        return Math.hypot(cx - x, cy - y) <= 1.6;
+      })
+    : undefined;
 
 /** The lines to a block that goes lead to the one after it. */
 export function removed(graph: Graph, { block, exit }: Picked): Graph {

@@ -34,6 +34,23 @@
     white-space: nowrap;
     font-weight: 500;
   }
+  .project {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    > svg {
+      flex: none;
+      color: var(--pale);
+    }
+  }
+  .project:hover > svg {
+    color: var(--ink);
+  }
   .link {
     font-size: 14px;
   }
