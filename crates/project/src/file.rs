@@ -25,7 +25,8 @@ const WORK: &str = "manifest.json";
 const PLAIN: u32 = 2;
 /// The same without looks of one's own.
 const USUAL: u32 = 3;
-/// The same without conditions whose lines begin at other corners.
+/// The same without conditions whose lines begin at other corners, and without
+/// RS flip-flops.
 const DRESSED: u32 = 4;
 /// The folder of the libraries, each in one that is called by its ID.
 const LIBRARIES: &str = "libraries";

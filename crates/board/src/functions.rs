@@ -26,6 +26,9 @@ pub struct Functions {
     /// The inputs of the flip-flops.
     pub triggers: Vec<Function>,
     pub outputs: Vec<Function>,
+    /// S and R of one flip-flop may be 1 together in the shortest form. That is
+    /// only so for codes that no state has.
+    pub clash: bool,
 }
 
 /// Digits in one formula. A page is full of them long before.
@@ -38,10 +41,12 @@ pub fn functions(graph: &Graph) -> Functions {
         return Functions::default();
     }
     let digits = digits(machine.states.len());
-    let state = state_names(&machine, digits);
+    let state = state_names(&machine, graph.trigger, digits);
     let steps = Table::of_steps(&machine, &state);
+    let triggers = triggers(graph.trigger, digits, &machine, &steps);
     Functions {
-        triggers: triggers(graph.trigger, digits, &machine, &steps),
+        clash: graph.trigger == Trigger::Rs && clash(&triggers, digits),
+        triggers,
         outputs: match graph.kind {
             Type::Mealy => orders(&machine, &steps),
             Type::Moore => words(graph, &machine, state),
@@ -57,6 +62,22 @@ fn triggers(trigger: Trigger, digits: usize, machine: &Machine, steps: &Table) -
     let names = trigger.inputs(digits, machine.inputs.iter().chain(&machine.outputs));
     let one = |(i, name): (usize, &String)| steps.function(name, sets.iter().map(|s| s[i]));
     names.iter().enumerate().map(one).collect()
+}
+
+/// Whether some product of an S and one of its R can be 1 at once. The first
+/// half of the functions are those of S.
+fn clash(triggers: &[Function], digits: usize) -> bool {
+    let (s, r) = triggers.split_at(digits.min(triggers.len()));
+    let terms = |f: &Function| f.least.clone().unwrap_or_default();
+    let meet = |a: &Term, b: &Term| {
+        let agrees =
+            |(name, value): &(String, bool)| b.iter().all(|f| f.0 != *name || f.1 == *value);
+        a.iter().all(agrees)
+    };
+    s.iter().zip(r).any(|(s, r)| {
+        let r = terms(r);
+        terms(s).iter().any(|a| r.iter().any(|b| meet(a, b)))
+    })
 }
 
 /// The outputs of a machine of Mealy, as the clock writes them.
@@ -92,11 +113,12 @@ fn words(graph: &Graph, machine: &Machine, state: Vec<String>) -> Vec<Function> 
     machine.outputs.iter().map(one).collect()
 }
 
-/// `Q3`, `Q2`, `Q1`, or with another letter if a signal is called like that.
-fn state_names(machine: &Machine, digits: usize) -> Vec<String> {
+/// `Q3`, `Q2`, `Q1`, or with another letter if a signal is called like that, or
+/// an input of the flip-flops.
+fn state_names(machine: &Machine, trigger: Trigger, digits: usize) -> Vec<String> {
     let taken = |letter: &str| {
         let mut all = machine.inputs.iter().chain(&machine.outputs);
-        all.any(|name| numbered(name, letter))
+        all.any(|name| numbered(name, letter)) || trigger == Trigger::Rs && letter.contains('S')
     };
     // There are more letters than signals, so one of them is free.
     let letters = (1..).flat_map(|n| "QSZVWUPGABEFHILMNOXY".chars().map(move |c| (c, n)));

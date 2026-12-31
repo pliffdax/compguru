@@ -24,6 +24,8 @@
   and its blocks. While it is tried its inputs stand in the conditions and at the left, and a list shows
   tact by tact the state, the inputs and the outputs. The transitions, the functions and the paths are
   beside this list. The flip-flops are chosen at the functions, and the delays in "Simulation…".
+- The formulas of an automaton are also made for RS flip-flops. Where S and R can both be 1 the program says
+  so. AFDK gets such an automaton with D ones. Files with it are of format 5.
 - "Run" of an automaton gives its clock by itself, and the graph shows the way of the last tact. "Anew"
   begins again. If the graph has a fault, "Run" and "Tact" say which one.
 - The name of the project leads to the start screen, and unsaved work waits there. It is renamed in the

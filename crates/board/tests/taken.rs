@@ -49,6 +49,37 @@ fn sent(graph: &Graph) -> Own {
     all.swap_remove(at)
 }
 
+/// Nothing but the formulas is another one there, and the person hears of it.
+#[test]
+fn rs_flip_flops_go_to_afdk_as_d() {
+    let ours = graph(Type::Mealy, Trigger::Rs);
+    let board = ours.board();
+    let files = write(&board, 46000.0, false).unwrap();
+    assert_eq!(files.turned, [""]);
+    let own = sent(&ours);
+    let Body::Model(model) = &own.body else {
+        panic!("a model")
+    };
+    let Model::Automaton { flags, .. } = &model.0 else {
+        panic!("an automaton")
+    };
+    assert_eq!(flags[1], 1);
+    let back = taken(&own).unwrap().graph;
+    assert_eq!(back.trigger, Trigger::D);
+    let (a, b) = (ours.machine(), back.machine());
+    assert_eq!(
+        (&a.inputs, &a.outputs, &a.codes),
+        (&b.inputs, &b.outputs, &b.codes)
+    );
+    let ways = |m: &compguru_board::graph::Machine| -> Vec<_> {
+        let one = |s: &compguru_board::graph::Step| (s.from, s.to, s.when.clone(), s.out.clone());
+        m.steps.iter().map(one).collect()
+    };
+    assert_eq!(ways(&a), ways(&b));
+    let usual = write(&graph(Type::Mealy, Trigger::Jk).board(), 46000.0, false).unwrap();
+    assert!(usual.turned.is_empty());
+}
+
 #[test]
 fn a_graph_comes_back_from_afdk() {
     for kind in [Type::Mealy, Type::Moore] {
@@ -145,7 +176,7 @@ fn what_is_no_automaton_or_is_damaged_gives_nothing() {
     );
 }
 
-/// D gets the next code, T what changes, and a JK only what it must do.
+/// D gets the next code, T what changes, and a JK or an RS only what it must do.
 #[test]
 fn the_flip_flops_get_what_leads_to_the_next_state() {
     let sets = |t: Trigger| {
@@ -173,6 +204,7 @@ fn the_flip_flops_get_what_leads_to_the_next_state() {
     assert_eq!(sets(Trigger::D), with(["D1", "", "", "D2", "", "D2"]));
     assert_eq!(sets(Trigger::T), with(["T1", "", "T1", "T2 T1", "T2", ""]));
     assert_eq!(sets(Trigger::Jk), with(["J1", "", "K1", "J2 K1", "K2", ""]));
+    assert_eq!(sets(Trigger::Rs), with(["S1", "", "R1", "S2 R1", "R2", ""]));
 }
 
 /// The lines that a transition goes along lead from its state to the next one.

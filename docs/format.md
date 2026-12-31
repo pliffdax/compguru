@@ -78,7 +78,7 @@ that at 0. The inputs and outputs are the names in the blocks, and C and R are a
 of a condition are where these two lines begin, `["right","down"]`: two of `right`, `left` and `down`,
 and `["right","left"]` if nothing is said.
 
-`"trigger"` is `t` or `jk` if the formulas are not for D flip-flops, and `"delays"` are the times from
+`"trigger"` is `t`, `jk` or `rs` if the formulas are not for D flip-flops, and `"delays"` are the times from
 R and from C to the outputs if they are not `[1.0,1.0]`.
 
 **`table` and `diagram`** list signals. One entry may join several into a number: `RG[7..0]`, or
@@ -95,7 +95,7 @@ ones, as one that nobody has written.
 - Format 2 added `instant`: the elements answer at once. Format 3 added `id`, `version` and what
   belongs to it, `libraries`, and elements with legs of one's choice: `std/and-cs`, `std/pla-always`,
   `"controls": ["up", "reset"]` of `std/register`. Format 4 added `title`, `note`, `folder`, `look`, `graph` and `pulses`, and the
-  signs of a `look` in `looks`. Format 5 added `corners`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
+  signs of a `look` in `looks`. Format 5 added `corners` and the trigger `rs`. A project is written in the oldest format that has all it needs, so Comp Guru 0.0.2 opens
   one of format 2, and 0.0.3 one of format 3. Older formats are read.
 - A library finds the libraries that it uses inside of itself. None may have itself inside.
 - There are limits on size, files, depth (8, of circuits and of libraries) and legs (255). No `..`,

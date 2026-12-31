@@ -163,6 +163,7 @@ export function Steps({
                 ["d", "D"],
                 ["t", "T"],
                 ["jk", "JK"],
+                ["rs", "RS"],
               ]}
               now={graph.trigger ?? "d"}
               onChoose={(is) => onTrigger(is === "d" ? undefined : is)}
