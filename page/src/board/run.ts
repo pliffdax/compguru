@@ -29,7 +29,17 @@ export interface Run {
   memories: Memory[];
   /** Which elements are automata, and their states from 0. */
   states: [element: number, state: number][];
+  /** What each of them has done, clock by clock. */
+  walks: Walk[];
 }
+export interface Walk {
+  element: number;
+  /** How many clocks there were before these. */
+  before: number;
+  tacts: Went[];
+}
+/** A clock that an automaton has answered. */
+export type Went = [time: number, from: number, to: number];
 /** A memory on the sheet at the moment that is shown. */
 export interface Memory {
   element: number;

@@ -11,8 +11,11 @@ import { createPortal } from "react-dom";
 import { Problem } from "../lib/host";
 import {
   GraphDesk,
+  GraphChoice,
+  GraphInputs,
   GraphSide,
   faultOf,
+  stepOf,
   graphTexts,
   Steps,
   type Functions,
@@ -122,6 +125,8 @@ export interface Views {
   table: boolean;
   /** In the place of the table. */
   tacts?: boolean;
+  /** The graph of an automaton is tried and not drawn. */
+  tries?: boolean;
   /** What the person has pulled them to, in pixels. */
   low?: number;
   wide?: number;
@@ -262,6 +267,9 @@ export function BoardPage({
         tacts: false,
       }
     : given;
+  /** An automaton is drawn, or it is tried. */
+  const tries = Boolean(machine) && !only && (closed || given.tries === true);
+  const draws = Boolean(machine) && !only && !tries;
   /** Circuits that are taken into the hand and not on the sheet yet. */
   const [taken, setTaken] = useState<Own[]>([]);
   /** What C has done by itself while an automaton ran. It belongs to the
@@ -302,7 +310,7 @@ export function BoardPage({
   const [way, setWay] = useState<(Lit & { of: string }) | null>(null);
   const graph = machine?.graph;
   const sketched = useMemo(() => JSON.stringify(graph ?? null), [graph]);
-  if (way && (way.of !== sketched || !views.table)) setWay(null);
+  if (way && (way.of !== sketched || !tries)) setWay(null);
   /** One thing is marked at a time. */
   const point = (next: Picked | null) => {
     setPicked(next);
@@ -314,6 +322,11 @@ export function BoardPage({
   const [settle, setSettle] = useState(true);
   /** The moment while the circuit runs. The task gets it at the end. */
   const [running, setRunning] = useState<number | null>(null);
+  // A graph that is drawn does not run, however the person has come to it.
+  if (draws && running !== null) {
+    setMoment(running);
+    setRunning(null);
+  }
   /** The latest moment that was shown. */
   const [far, setFar] = useState(0);
   const [asking, setAsking] = useState<
@@ -342,33 +355,20 @@ export function BoardPage({
     api.run(project, b, false, signal);
   const shown = useLatest(now, ask);
   const known = useLatest(whole, ask);
-  /** Right before the last rise of C that an automaton has seen. */
-  const rise = machine && board.presses.findLast((p) => p.signal === "C" && p.value && p.at <= time)?.at; // prettier-ignore
-  const eve = useMemo(
-    () =>
-      rise
-        ? { ...board, presses: board.presses.filter((p) => p.at < rise), time: rise } // prettier-ignore
-        : null,
-    [board, rise],
-  );
-  const stood = useLatest(eve, ask);
   const run = shown?.is ?? null;
   const later = whole && known ? known.is : run;
   /** The state of the automaton. */
   const state = run?.states.at(0)?.[1] ?? 0;
+  const went = run?.walks.at(0);
   /** The lines that it has just gone along. */
   const trail = useMemo(() => {
-    const from = stood?.is.states.at(0)?.[1];
-    if (!machine || !rise || from === undefined || time <= rise) return undefined; // prettier-ignore
-    const { inputs, steps } = machine.is;
-    const on = inputs.map((name) => (valueAt(board.presses, name, rise) ? "1" : "0")); // prettier-ignore
-    return steps.find(
-      (s) =>
-        s.from === from &&
-        s.to === state &&
-        [...s.when].every((w, i) => w === "-" || w === on[i]),
-    )?.way;
-  }, [stood, machine, rise, time, state, board.presses]);
+    const last = went?.tacts.findLast(([at]) => at <= time);
+    if (!machine || !last) return undefined;
+    const { is } = machine;
+    const [at, from, to] = last;
+    const on = (i: number) => (valueAt(board.presses, is.inputs[i], at) ? "1" : "0"); // prettier-ignore
+    return stepOf(is, from, to, on)?.way;
+  }, [went, machine, time, board.presses]);
   const signals = useMemo(
     () => pick(later?.signals ?? [], board.diagram),
     [later, board.diagram],
@@ -575,6 +575,20 @@ export function BoardPage({
           .map((name) => run.signals.find((s) => s.name === name)?.value ?? "")
           .join("")
       : null;
+  /** From the beginning again: C has done nothing yet. */
+  const anew = () => {
+    setBeats([]);
+    setFar(0);
+    setWay(null);
+    if (running !== null) setRunning(0);
+    const presses = board.presses.filter((p) => p.signal !== "C");
+    store({ ...board, presses, time: 0 });
+  };
+  /** To the drawing of the graph, and there to one of its blocks. */
+  const toBlock = (block: string) => {
+    setViews({ ...given, tries: false });
+    point({ block });
+  };
   /** A graph with a fault goes nowhere, and the person has to know why. */
   const stuck = () => {
     if (!machine || machine.is.states.length) return false;
@@ -586,7 +600,6 @@ export function BoardPage({
       const [first, own] = texts.stuck;
       say([`${first} ${en}`, `${own} ${uk}`]);
     }
-    if (block) point({ block: block.id });
     return true;
   };
   /** C of an automaton goes to 0 and then to 1, and the outputs answer. What C
@@ -762,7 +775,9 @@ export function BoardPage({
       setWay(null);
       return;
     }
-    // What stands on the graph has its own keys.
+    // What stands on the graph has its own keys, and the space bar is a tact.
+    if (tries && key !== " ") return;
+    if (draws && key === " ") return;
     if (machine && !(command && /^[zy]$/.test(key)) && key !== " ") return;
     const act: (() => void) | undefined = command
       ? {
@@ -903,11 +918,31 @@ export function BoardPage({
   const clean =
     !board.elements.length && !board.wires.length && !board.names.length;
   return (
-    <div className="board-page" data-only={only} onKeyDown={keys}>
+    <div
+      className="board-page"
+      data-only={only}
+      data-tries={tries || undefined}
+      onKeyDown={keys}
+    >
       <h1 className="unseen">{title}</h1>
       {bar &&
         createPortal(
           <>
+            {machine && !closed && (
+              <GraphChoice
+                name={t(graphTexts.mode)}
+                all={[
+                  ["draws", t(graphTexts.draws)],
+                  ["tries", t(graphTexts.tries)],
+                ]}
+                now={tries ? "tries" : "draws"}
+                onChoose={(mode) => {
+                  setPicked(null);
+                  setWriting(null);
+                  setViews({ ...given, tries: mode === "tries" });
+                }}
+              />
+            )}
             <button
               type="button"
               className="icon"
@@ -989,7 +1024,24 @@ export function BoardPage({
         )}
       {side &&
         createPortal(
-          closed ? (
+          tries ? (
+            <>
+              {closed && (
+                <p className="hint aside">
+                  {t(
+                    path && path.length > 1 ? texts.closedInside : texts.closed,
+                  ).replace("%", () => path?.at(-2)?.name ?? "")}
+                </p>
+              )}
+              <GraphInputs
+                inputs={(run?.signals ?? []).filter(
+                  (s) => s.input && s.name !== "C",
+                )}
+                reset="R"
+                onPress={(name) => toggle(name)}
+              />
+            </>
+          ) : closed ? (
             <p className="hint aside">
               {path && path.length > 1
                 ? t(texts.closedInside).replace(
@@ -1031,10 +1083,23 @@ export function BoardPage({
               circuit={shownCircuit}
               graph={machine.graph}
               machine={machine.is}
-              state={machine.is.states.at(state)}
+              state={tries ? machine.is.states.at(state) : undefined}
               way={way?.way}
-              trail={trail}
+              trail={tries ? trail : undefined}
               closed={closed}
+              tried={
+                tries
+                  ? {
+                      values: new Map((run?.signals ?? []).map((s) => [s.name, s.value])), // prettier-ignore
+                      onPress: (name) => toggle(name),
+                      onEdit: (block) => {
+                        toBlock(block);
+                        const { is } = machine.graph.blocks.find((b) => b.id === block) ?? {}; // prettier-ignore
+                        if (is === "operation" || is === "condition") setWriting(block); // prettier-ignore
+                      },
+                    }
+                  : undefined
+              }
               picked={picked}
               bringing={bringing}
               writing={writing}
@@ -1102,7 +1167,7 @@ export function BoardPage({
             </Desk>
           )}
           <div className="top">
-            {!closed && (
+            {!closed && !tries && (
               <div className="steps" role="group" aria-label={t(texts.steps)}>
                 <button
                   type="button"
@@ -1168,7 +1233,7 @@ export function BoardPage({
           )}
         </div>
       )}
-      {only !== "table" && (
+      {only !== "table" && !draws && (
         <section className="below" aria-label={t(texts.time)}>
           {!only && views.diagram && signals.length > 0 && (
             <Splitter
@@ -1182,15 +1247,17 @@ export function BoardPage({
           )}
           <div className="below-bar">
             <div className="clock" role="group" aria-label={t(texts.time)}>
-              <button
-                type="button"
-                disabled={time === 0}
-                aria-label={t(texts.toStart)}
-                title={t(texts.toStart)}
-                onClick={() => goTo(0)}
-              >
-                <Icon is="start" />
-              </button>
+              {!tries && (
+                <button
+                  type="button"
+                  disabled={time === 0}
+                  aria-label={t(texts.toStart)}
+                  title={t(texts.toStart)}
+                  onClick={() => goTo(0)}
+                >
+                  <Icon is="start" />
+                </button>
+              )}
               <button
                 type="button"
                 className="run"
@@ -1200,32 +1267,38 @@ export function BoardPage({
                 <Icon is={goes ? "pause" : "play"} />
                 {t(goes ? texts.pause : texts.play)}
               </button>
-              {[1, 10, 100].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-label={`${t(texts.step)} +${n}`}
-                  title={`${t(texts.step)} +${n}`}
-                  onClick={() => goTo(Math.floor(time) + n)}
-                >
-                  +{n}
-                </button>
-              ))}
-              {machine && !only && (
-                <button
-                  type="button"
-                  title={t(graphTexts.tact)}
-                  onClick={pulse}
-                >
-                  {t(texts.tact)}
-                </button>
+              {!tries &&
+                [1, 10, 100].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`${t(texts.step)} +${n}`}
+                    title={`${t(texts.step)} +${n}`}
+                    onClick={() => goTo(Math.floor(time) + n)}
+                  >
+                    +{n}
+                  </button>
+                ))}
+              {tries && (
+                <>
+                  <button
+                    type="button"
+                    title={t(graphTexts.tact)}
+                    onClick={pulse}
+                  >
+                    {t(texts.tact)}
+                  </button>
+                  <button type="button" disabled={time === 0} onClick={anew}>
+                    {t(graphTexts.restart)}
+                  </button>
+                </>
               )}
               {clock && !only && (
                 <button type="button" title={t(texts.tactKey)} onClick={tact}>
                   {t(texts.tact)}
                 </button>
               )}
-              <Moment time={time} onTime={goTo} />
+              {!tries && <Moment time={time} onTime={goTo} />}
               {(board.instant || board.spread > 0) && (
                 <button
                   type="button"
@@ -1291,7 +1364,7 @@ export function BoardPage({
                 {(
                   [
                     "diagram",
-                    "table",
+                    ...(tries ? [] : (["table"] as const)),
                     ...(clock ? (["tacts"] as const) : []),
                   ] as const
                 ).map((id) =>
@@ -1305,7 +1378,7 @@ export function BoardPage({
                     title={named ? undefined : t(texts.noSignals)}
                     onClick={() => show(id)}
                   >
-                    {t(machine && id === "table" ? graphTexts.steps : texts[id])}
+                    {t(texts[id])}
                   </button>,
                 )}
               </div>
@@ -1335,26 +1408,28 @@ export function BoardPage({
             ))}
         </section>
       )}
-      {views.table && machine && (
+      {tries && machine && (
         <Steps
           graph={machine.graph}
           machine={machine.is}
-          state={running === null ? state : undefined}
+          state={state}
+          walk={went}
+          signals={run?.signals ?? []}
+          time={time}
           lit={way?.row}
-          onLit={(next) => {
-            setPicked(null);
-            setWay(next ? { ...next, of: sketched } : null);
-          }}
+          onLit={(next) => setWay(next ? { ...next, of: sketched } : null)}
+          onPress={(name) => toggle(name)}
+          onTrigger={
+            closed
+              ? undefined
+              : (trigger) => machine.onChange({ ...machine.graph, trigger })
+          }
           onFunctions={machine.onFunctions}
           onPaths={machine.onPaths}
           onFail={fail}
-          onShow={(block) => point({ block })}
-          wide={only ? undefined : views.wide}
-          onWide={only ? undefined : (wide) => setViews({ ...given, wide })}
-          onClose={() => {
-            show("table", false);
-            toSheet();
-          }}
+          onShow={toBlock}
+          wide={views.wide}
+          onWide={(wide) => setViews({ ...given, wide })}
         />
       )}
       {views.table && !machine && (
@@ -1413,6 +1488,15 @@ export function BoardPage({
           board={board}
           settle={settle}
           onSettle={setSettle}
+          delays={
+            closed ? undefined : (machine?.graph.delays ?? (machine && [1, 1]))
+          }
+          onDelays={(delays) =>
+            machine?.onChange({
+              ...machine.graph,
+              delays: delays.every((d) => d === 1) ? undefined : delays,
+            })
+          }
           onChange={change}
           onClose={() => setAsking(null)}
         />

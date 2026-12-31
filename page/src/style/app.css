@@ -302,7 +302,10 @@
     color: var(--ink);
   }
   .bar {
+    display: flex;
+    align-items: center;
     align-self: center;
+    gap: 8px;
     margin-inline-start: auto;
   }
   > .icon {

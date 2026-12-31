@@ -210,6 +210,42 @@ fn it_works_tact_by_tact() {
     assert_eq!(moore, want);
 }
 
+/// Each clock is told with the state before it and after it, also one that
+/// waits. A reset is no clock.
+#[test]
+fn it_tells_what_it_has_done() {
+    let mut board = graph(Type::Mealy, LOOP).board();
+    let press = |(at, signal, value): (f64, &str, bool)| Press {
+        at,
+        signal: signal.into(),
+        value,
+    };
+    let clocks = [10.0, 20.0, 30.0, 50.0].map(|t| [(t - 5.0, "C", false), (t, "C", true)]);
+    let others = [
+        (0.0, "X1", false),
+        (25.0, "X1", true),
+        (40.0, "R", false),
+        (42.0, "R", true),
+    ]; // prettier-ignore
+    board.presses = others
+        .into_iter()
+        .chain(clocks.concat())
+        .map(press)
+        .collect();
+    let tacts = |time: f64| {
+        let mut board = board.clone();
+        board.time = time;
+        let run = run::run(&board, &|| false).unwrap();
+        assert_eq!((run.walks.len(), run.walks[0].before), (1, 0));
+        run.walks[0].tacts.clone()
+    };
+    assert_eq!(tacts(9.0), []);
+    assert_eq!(tacts(20.0), [(10.0, 0, 1), (20.0, 1, 0)]);
+    let all = tacts(60.0);
+    assert_eq!(all.len(), 4);
+    assert_eq!((all[3].0, all[3].1), (50.0, 0));
+}
+
 /// AFDK gets the machine in a library, with the blocks of its graph. There R
 /// only holds the outputs, so nobody touches it here.
 #[test]

@@ -1,49 +1,59 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { Signal, Walk as Walked } from "../board/run";
 import { Splitter } from "../board/Splitter";
 import { copyTable } from "../lib/copy";
-import { Icon } from "../lib/Icon";
 import { useSpeech } from "../lib/language";
 import { useAnswer } from "../lib/useAnswer";
 import { Symbol } from "../lib/Symbol";
 import { CopyTool } from "../lib/Tools";
-import { ui } from "../lib/words";
 import { Choice } from "./Choice";
 import { copyFunctions, Formulas } from "./Formulas";
 import type { Functions, Graph, Lit, Machine, Paths, Step } from "./graph";
 import { Inverse } from "./Inverse";
 import { PathList, pathsText } from "./PathList";
+import { Walk } from "./Walk";
 import { faultOf, texts } from "./words";
 
 /**
- * What the automaton does: from each state where it goes, the formulas of its
+ * What the automaton does: what it has done tact by tact, from each state where it goes, the formulas of its
  * flip-flops and outputs, or the ways through the whole graph.
  */
 export function Steps({
   graph,
   machine,
   state,
+  walk,
+  signals,
+  time,
   lit,
   onLit,
+  onPress,
+  onTrigger,
   onFunctions,
   onPaths,
   onFail,
   onShow,
-  onClose,
   wide,
   onWide,
 }: {
   graph: Graph;
   machine: Machine;
   /** Where it is now. */
-  state?: number;
+  state: number;
+  walk?: Walked;
+  /** All signals at the moment that is shown. */
+  signals: Signal[];
+  time: number;
   /** The row whose way the graph shows. */
   lit?: string;
   onLit: (lit: Lit | undefined) => void;
+  onPress: (signal: string) => void;
+  /** Other flip-flops for the formulas. Nothing for a graph that stays as it is. */
+  onTrigger?: (trigger: Graph["trigger"]) => void;
   onFunctions: (graph: Graph) => Promise<Functions>;
   onPaths: (graph: Graph) => Promise<Paths>;
   onFail: (cause: unknown) => void;
   onShow: (block: string) => void;
-  onClose: () => void;
   /** The width that the person has pulled it to. */
   wide?: number;
   onWide?: (wide: number | undefined) => void;
@@ -51,7 +61,9 @@ export function Steps({
   const { t } = useSpeech();
   const aside = useRef<HTMLElement>(null);
   const table = useRef<HTMLTableElement>(null);
-  const [side, setSide] = useState<"steps" | "functions" | "paths">("steps");
+  const [side, setSide] = useState<"tacts" | "steps" | "functions" | "paths">(
+    "tacts",
+  );
   const [form, setForm] = useState<"least" | "full">("least");
   const { faults, steps } = machine;
   const works = steps.length > 0;
@@ -73,7 +85,7 @@ export function Steps({
           of={aside}
           side="left"
           name={t(texts.pull)}
-          least={264}
+          least={300}
           spare={320}
           onSize={onWide}
         />
@@ -82,6 +94,7 @@ export function Steps({
         <Choice
           name={t(texts.shown)}
           all={[
+            ["tacts", t(texts.tacts)],
             ["steps", t(texts.steps)],
             ["functions", t(texts.functions)],
             ["paths", t(texts.paths)],
@@ -92,15 +105,6 @@ export function Steps({
             onLit(undefined);
           }}
         />
-        <button
-          type="button"
-          className="icon"
-          aria-label={`${t(texts[side])}: ${t(ui.close).toLowerCase()}`}
-          title={t(ui.close)}
-          onClick={onClose}
-        >
-          <Icon is="close" />
-        </button>
       </header>
       <div className="graph-steps-body">
         {faults.length > 0 && (
@@ -122,6 +126,24 @@ export function Steps({
             ))}
           </ul>
         )}
+        {works && side === "tacts" && (
+          <>
+            <Walk
+              {...{
+                table,
+                machine,
+                walk,
+                signals,
+                state,
+                time,
+                lit,
+                onLit,
+                onPress,
+              }}
+            />
+            <p className="hint">{t(texts.tactsHint)}</p>
+          </>
+        )}
         {works && side === "steps" && (
           <Table
             table={table}
@@ -131,6 +153,21 @@ export function Steps({
             lit={lit}
             onLit={onLit}
           />
+        )}
+        {formulas && onTrigger && (
+          <div className="graph-triggers">
+            <span>{t(texts.triggers)}</span>
+            <Choice
+              name={t(texts.triggers)}
+              all={[
+                ["d", "D"],
+                ["t", "T"],
+                ["jk", "JK"],
+              ]}
+              now={graph.trigger ?? "d"}
+              onChoose={(is) => onTrigger(is === "d" ? undefined : is)}
+            />
+          </div>
         )}
         {formulas && functions && (
           <Formulas
@@ -164,6 +201,7 @@ export function Steps({
 }
 
 const copies = {
+  tacts: texts.copyTacts,
   steps: texts.copySteps,
   functions: texts.copyFunctions,
   paths: texts.copyPaths,

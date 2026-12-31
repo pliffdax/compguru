@@ -2,7 +2,7 @@
 use crate::{
     doc::{Board, Kit},
     sheet::{self, Lines, Numbers, numbers},
-    sim::{Bounds, Halt, Placed, Sim, State},
+    sim::{Bounds, Halt, Placed, Sim, State, Went},
 };
 use serde::Serialize;
 
@@ -60,7 +60,22 @@ pub struct Run {
     pub memories: Vec<Memory>,
     /// Which elements are automata, and their states from 0.
     pub states: Vec<(usize, usize)>,
+    /// What each of them has done, clock by clock.
+    pub walks: Vec<Walk>,
 }
+
+/// The last clocks that an automaton has answered.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Walk {
+    pub element: usize,
+    /// How many there were before them.
+    pub before: usize,
+    pub tacts: Vec<Went>,
+}
+
+/// Nobody reads more of them at once.
+const TACTS: usize = 200;
 
 /// A memory on the sheet at the moment that is shown.
 #[derive(Debug, Serialize)]
@@ -410,6 +425,18 @@ fn go(board: &Board, on: bool, stop: Stop<'_>) -> Result<Run, Stopped> {
         memories: (0..board.elements.len()).filter_map(memory).collect(),
         states: (0..board.elements.len())
             .filter_map(|i| Some((i, sim.automaton(i)?)))
+            .collect(),
+        walks: (0..board.elements.len())
+            .filter_map(|element| {
+                let all = sim.went(element)?;
+                let before = all.len().saturating_sub(TACTS);
+                let tacts = all[before..].iter().map(|&(t, a, b)| (round(t), a, b));
+                Some(Walk {
+                    element,
+                    before,
+                    tacts: tacts.collect(),
+                })
+            })
             .collect(),
     })
 }

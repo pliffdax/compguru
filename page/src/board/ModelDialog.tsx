@@ -2,6 +2,8 @@ import { useId } from "react";
 import { useSpeech } from "../lib/language";
 import { useModal } from "../lib/modal";
 import type { Board } from "./sheet";
+import { graphTexts } from "../graph";
+import { Amount } from "./Inspector";
 import { Stepper } from "./Stepper";
 import { texts } from "./words";
 
@@ -10,12 +12,17 @@ export function ModelDialog({
   board,
   settle,
   onSettle,
+  delays,
+  onDelays,
   onChange,
   onClose,
 }: {
   board: Board;
   settle: boolean;
   onSettle: (settle: boolean) => void;
+  /** Of an automaton: from R to its outputs, and from C to them. */
+  delays?: [number, number];
+  onDelays: (delays: [number, number]) => void;
   onChange: (next: Board) => void;
   onClose: () => void;
 }) {
@@ -42,6 +49,25 @@ export function ModelDialog({
     >
       <form method="dialog">
         <h1 id={title}>{t(texts.modellingTitle)}</h1>
+        {delays && (
+          <div role="group" aria-label={t(graphTexts.delays)}>
+            {([1, 0] as const).map((k) => {
+              const name = t(k ? graphTexts.afterClock : graphTexts.afterReset);
+              return (
+                <label key={k} className="setting">
+                  <span>{name}</span>
+                  <Amount
+                    name={name}
+                    value={delays[k]}
+                    onChange={(v) =>
+                      onDelays(k ? [delays[0], v] : [v, delays[1]])
+                    }
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )}
         <label className="setting">
           <span>{t(texts.settle)}</span>
           <input

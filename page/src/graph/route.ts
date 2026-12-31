@@ -13,6 +13,9 @@ const along = 8;
 const around = 6;
 /** A cell of a block. Only a line that has no other way goes over it. */
 const over = 60;
+/** The first cells of a line, where no other one joins it. */
+const alone = 2;
+const nobody = 0xffff;
 /** Cells of the sheet and steps of the search. Beyond them a line is straight. */
 const cells = 5e5;
 const steps = 1e6;
@@ -146,9 +149,12 @@ export function routes({ blocks }: Graph, loose?: string): Line[] {
       }
     }
     const points: Point[] = [];
-    for (let k = found; k >= 0; k = back[k]) {
+    let nth = -1;
+    for (let k = found; k >= 0; k = back[k]) nth++;
+    for (let k = found; k >= 0; k = back[k], nth--) {
       const at = k >> 2;
-      taken[k & 1][at] ||= to + 1;
+      // By its exit a line stays alone, so that one sees whose it is.
+      taken[k & 1][at] ||= nth < alone && points.length ? nobody : to + 1;
       points.unshift([(at % wide) + x0, Math.floor(at / wide) + y0]);
     }
     // No time is left: a straight line is better than none.

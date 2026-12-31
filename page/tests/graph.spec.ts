@@ -15,8 +15,15 @@ const exitOf = (page: Page, of: string, exit: string) =>
   page.locator("[data-block]").filter({ has: page.getByRole("button", { name: of, exact: true }) }).locator(`[data-exit="${exit}"]`); // prettier-ignore
 const tile = (page: Page, name: string) =>
   page.locator(".tiles").getByRole("button", { name });
-const view = (page: Page, name: string) =>
-  page.locator(".board-views").getByRole("button", { name });
+/** The graph is tried, and one side of the panel is shown. */
+const tries = async (page: Page, side = "Переходи") => {
+  await page.getByRole("button", { name: "Перевіряю" }).click();
+  await page.locator(".graph-steps").getByRole("button", { name: side, exact: true }).click(); // prettier-ignore
+};
+const draws = async (page: Page) => {
+  await page.getByRole("button", { name: "Малюю" }).click();
+  await still(page);
+};
 
 /** Puts a block after the one that is chosen, and writes its text. */
 const put = async (page: Page, kind: string, text: string) => {
@@ -84,13 +91,17 @@ const kept = async (page: Page): Promise<Graph> => {
 
 test("an automaton is drawn block by block and works", async ({ page }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page);
   const three = ["S0 0||S1 1|Y1|D1", "S1 1|X1|S0 0|Y2|", "S1 1|¬X1|S0 0||"];
   await table(page).toEqual(three);
   // At 0 it waits and comes back to Y1.
+  await draws(page);
   await pull(page, "X1", "other", "Y1");
+  await tries(page);
   await table(page).toEqual(three);
+  await draws(page);
   await page.getByRole("button", { name: "Мура" }).click();
+  await tries(page);
   await table(page).toEqual([
     "S0 00||S1 01|Y1|D1",
     "S1 01|X1|S2 10|Y2|D2",
@@ -119,21 +130,34 @@ test("undo goes back over the blocks, and a block that goes joins the rest", asy
   page,
 }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page);
   await expect(steps(page)).toHaveCount(3);
+  await draws(page);
   await block(page, "Y1").click();
   await page.keyboard.press("Delete");
   await expect(block(page, "Y1")).toHaveCount(0);
+  await tries(page);
   await expect(steps(page)).toHaveCount(2);
   await table(page).toEqual(["S0 0|X1|S0 0|Y2|", "S0 0|¬X1|S0 0||"]);
+  // What is tried is not changed, and there is nothing to undo.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(block(page, "Y1")).toHaveCount(0);
+  await draws(page);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(block(page, "Y1")).toBeVisible();
+  await tries(page);
   await expect(steps(page)).toHaveCount(3);
+  await draws(page);
   // A line that goes leaves an open exit, and the page says so.
   await chooseLine(page, "other");
   await page.keyboard.press("Delete");
+  await tries(page);
   await expect(steps(page)).toHaveCount(0);
   await expect(page.locator(".graph-steps li")).toHaveText(["Вихід 0 умови «X1» нікуди не веде."]); // prettier-ignore
+  // The message leads to the block, and to the drawing.
+  await page.locator(".graph-steps li button").click();
+  await expect(page.locator(".graph-steps")).toHaveCount(0);
+  await expect(block(page, "X1")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("an automaton is an element of another circuit", async ({ page }) => {
@@ -164,10 +188,11 @@ test("the flip-flops and the delays are kept with the graph", async ({
   page,
 }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page, "Функції");
   const kind = page.getByRole("group", { name: "Тригери" });
   await expect(kind.getByRole("button", { pressed: true })).toHaveText("D");
   await kind.getByRole("button", { name: "JK" }).click();
+  await tries(page);
   await table(page).toEqual([
     "S0 0||S1 1|Y1|J1",
     "S1 1|X1|S0 0|Y2|K1",
@@ -175,25 +200,30 @@ test("the flip-flops and the delays are kept with the graph", async ({
   ]);
   await expect(page.locator(".graph-steps th").last()).toHaveText("JK");
   expect((await kept(page)).trigger).toBe("jk");
+  await tries(page, "Функції");
   await kind.getByRole("button", { name: "D", exact: true }).click();
   await expect.poll(async () => (await kept(page)).trigger).toBeUndefined();
 
+  await page.locator(".tabs .bar .icon").click();
+  await page.getByRole("button", { name: "Моделювання…" }).click();
   const delays = page.getByRole("group", { name: "Затримки" });
-  await delays.getByLabel("після C").fill("2.5");
+  await delays.getByLabel("Затримка після C").fill("2.5");
   await expect.poll(async () => (await kept(page)).delays).toEqual([1, 2.5]);
-  await delays.getByLabel("після R").fill("3");
+  await delays.getByLabel("Затримка після R").fill("3");
   await expect.poll(async () => (await kept(page)).delays).toEqual([3, 2.5]);
-  await delays.getByLabel("після R").fill("-1");
-  await expect(delays.getByLabel("після R")).toHaveAttribute("aria-invalid");
-  await delays.getByLabel("після R").fill("1");
+  await delays.getByLabel("Затримка після R").fill("-1");
+  await expect(delays.getByLabel("Затримка після R")).toHaveAttribute(
+    "aria-invalid",
+  );
+  await delays.getByLabel("Затримка після R").fill("1");
   await expect.poll(async () => (await kept(page)).delays).toEqual([1, 2.5]);
-  await delays.getByLabel("після C").fill("1");
+  await delays.getByLabel("Затримка після C").fill("1");
   await expect.poll(async () => (await kept(page)).delays).toBeUndefined();
 });
 
 test("a transition shows its way on the graph", async ({ page }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page);
   const row = steps(page).nth(1);
   const lines = page.locator(".graph [data-line][data-way]");
   const blocks = page.locator(".graph .block[data-way]");
@@ -218,10 +248,14 @@ test("a transition shows its way on the graph", async ({ page }) => {
   await page.getByRole("button", { name: "Такт", exact: true }).click();
   await expect(page.locator(".graph [data-now]")).toHaveAttribute("aria-label", "X1"); // prettier-ignore
   await expect(lines).toHaveCount(2);
+  await draws(page);
   await page.getByRole("button", { name: "Мура" }).click();
+  await tries(page);
   await expect(steps(page)).toHaveCount(4);
   await expect(lines).toHaveCount(0);
+  await draws(page);
   await page.keyboard.press("ControlOrMeta+z");
+  await tries(page);
   await expect(steps(page)).toHaveCount(3);
   await expect(lines).toHaveCount(0);
 });
@@ -256,7 +290,7 @@ test("the functions are asked for when they are looked at", async ({
     await route.fulfill({ json: answer(name) }).catch(() => undefined);
   });
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page);
   await expect(steps(page)).toHaveCount(3);
   expect(asked).toHaveLength(0);
   await panel(page, "Функції").click();
@@ -284,7 +318,9 @@ test("the functions are asked for when they are looked at", async ({
   const kind = page.getByRole("group", { name: "Тригери" });
   await kind.getByRole("button", { name: "T", exact: true }).click();
   await expect.poll(() => asked.length).toBe(2);
+  await draws(page);
   await page.getByRole("button", { name: "Мура" }).click();
+  await tries(page, "Функції");
   await expect.poll(() => asked.length).toBeGreaterThan(2);
   const last = sums.last();
   await expect(last).toHaveText(/^y[3-9] =/);
@@ -294,8 +330,10 @@ test("the functions are asked for when they are looked at", async ({
   await expect(page.locator(".formulas")).not.toContainText("за фронтом");
 
   // With a fault there is nothing to calculate.
+  await draws(page);
   await chooseLine(page, "other");
   await page.keyboard.press("Delete");
+  await tries(page, "Функції");
   await expect(page.locator(".formulas")).toHaveCount(0);
   await expect(page.locator(".graph-steps li")).toHaveText(["Вихід 0 умови «X1» нікуди не веде."]); // prettier-ignore
 });
@@ -400,7 +438,7 @@ test("an automaton of AFDK in a library stays as it is", async ({ page }) => {
 test("the ways through the graph are seen one by one", async ({ page }) => {
   await drawn(page);
   await pull(page, "X1", "other", "Y1");
-  await view(page, "Переходи").click();
+  await tries(page);
   await page.locator(".graph-steps").getByRole("button", { name: "Шляхи" }).click(); // prettier-ignore
   const paths = page.locator(".paths button");
   await expect(paths).toHaveText(["Y1 X1 Y2 ", "Y1 ¬X1 "]);
@@ -414,7 +452,7 @@ test("the ways through the graph are seen one by one", async ({ page }) => {
 
 test("the core gives the formulas that are shown", async ({ page }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
+  await tries(page);
   await page.locator(".graph-steps").getByRole("button", { name: "Функції" }).click(); // prettier-ignore
   const sums = page.locator(".formulas li");
   await expect(sums).toHaveText([/D1.*=.*¬Q1/, /Y1.*=.*¬Q1/, /Y2.*=.*Q1.*X1/]);
@@ -445,13 +483,14 @@ test("the text of a block counts when the person goes on elsewhere", async ({
 
 test("a tact goes on after a step back in time", async ({ page }) => {
   await drawn(page);
+  await tries(page);
   const tact = page.getByRole("button", { name: "Такт", exact: true });
   const now = page.locator(".graph [data-now]");
   await tact.click();
   await expect(now).toHaveAttribute("aria-label", "X1");
   await tact.click();
   await expect(now).toHaveAttribute("aria-label", "Y1");
-  await page.getByRole("button", { name: "На початок" }).click();
+  await page.getByRole("button", { name: "Спочатку" }).click();
   await tact.click();
   await expect(now).toHaveAttribute("aria-label", "X1");
 });
@@ -466,7 +505,7 @@ test("a condition that goes again leaves the line as it was", async ({
   await put(page, "Умова", "X1");
   await block(page, "X1").click();
   await page.keyboard.press("Delete");
-  await view(page, "Переходи").click();
+  await tries(page);
   await expect(steps(page)).toHaveCount(1);
 });
 
@@ -485,7 +524,6 @@ test("blocks far apart do not stop the window", async ({ page }) => {
 
 test("lines are drawn and taken away with the keyboard", async ({ page }) => {
   await drawn(page);
-  await view(page, "Переходи").click();
   await page.getByRole("button", { name: "Мура" }).click();
   // Tab goes from a block to its exits, and from the last of them on.
   await block(page, "Кінець").focus();
@@ -514,7 +552,10 @@ test("lines are drawn and taken away with the keyboard", async ({ page }) => {
   await expect(aim).toHaveCount(0);
   await expect(other).toBeFocused();
   await expect(other).toHaveAttribute("aria-label", "Лінія при 0: Y1");
+  await tries(page);
   await expect(steps(page)).toHaveText(["S0 00S1 01Y1D1", "S1 01X1S2 10Y2D2", "S1 01¬X1S1 01Y1D1", "S2 10S0 00"]); // prettier-ignore
+  await draws(page);
+  await other.focus();
   // Escape leaves the line where it was, and Delete takes it away.
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
@@ -528,6 +569,7 @@ test("lines are drawn and taken away with the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(aim).toHaveCount(1);
   await page.keyboard.press("Enter");
+  await tries(page);
   await expect(steps(page)).not.toHaveCount(0);
 });
 
@@ -674,6 +716,127 @@ test("a block that has its lines keeps them, or changes its place", async ({
         expect(Math.abs(a.at[0] - b.at[0]) >= 8 || Math.abs(a.at[1] - b.at[1]) >= 4).toBe(true); // prettier-ignore
 });
 
+test("the blocks of a condition stand where they are put", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await pull(page, "X1", "next", "Кінець");
+  await page.locator(".graph").click(emptySheet);
+  /** The middle of a place, by its corner and by cells from the condition. */
+  const spot = async (side: "left" | "right" | "down") => {
+    await still(page);
+    const box = await block(page, "X1").locator(".body").boundingBox();
+    if (!box) throw new Error("out of sight");
+    const one = box.width / 8;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const at: Record<string, [number, number]> = { left: [x - 10 * one, y + 4 * one], right: [x + 10 * one, y + 4 * one], down: [x, y + 6 * one] }; // prettier-ignore
+    return at[side];
+  };
+  const places = page.locator(".graph .place");
+  const goal = page.locator(".graph .place[data-aim]");
+  const corners = async () =>
+    (await kept(page)).blocks.find((b) => b.is === "condition")?.corners;
+  const bring = async (
+    side: "left" | "right" | "down",
+    digit: string,
+    text: string,
+  ) => {
+    // prettier-ignore
+    const from = await middleOf(tile(page, "Операція"));
+    await drag(page, from, await spot(side), async () => {
+      await expect(goal).toHaveAttribute("data-side", side);
+      await expect(goal).toHaveText(digit);
+    });
+    await expect(places).toHaveCount(0);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(block(page, text)).toBeVisible();
+  };
+  // One on each side.
+  await bring("left", "0", "Y1");
+  await leads(page).toEqual(["begin: X1", "X1: end, Y1", "Y1: end"]);
+  await bring("right", "1", "Y2");
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y1: end", "Y2: end"]);
+  expect(await corners()).toBeUndefined();
+  await still(page);
+  const at = async (name: string) => middleOf(block(page, name).locator(".body")); // prettier-ignore
+  const [[ax, ay], [bx, by], [cx, cy]] = [await at("Y1"), await at("Y2"), await at("X1")]; // prettier-ignore
+  expect(ay).toBeCloseTo(by, 0);
+  expect(ay).toBeGreaterThan(cy);
+  expect((ax + bx) / 2).toBeCloseTo(cx, 0);
+  // The one at 0 goes below, with its line and its digit.
+  await drag(page, [ax, ay], await spot("down"), () => expect(goal).toHaveText("0")); // prettier-ignore
+  await expect.poll(corners).toEqual(["right", "down"]);
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  // Both exits have their blocks: a third one finds no place there.
+  await drag(page, await middleOf(tile(page, "Операція")), await spot("left"), () => expect(places).toHaveCount(0)); // prettier-ignore
+  await page.keyboard.press("Escape");
+  await page.locator(".take-away").click();
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  // Nothing goes up to the end.
+  const { blocks } = await kept(page);
+  const end = blocks.find((b) => b.is === "end")?.at[1] ?? 0;
+  expect(Math.max(...blocks.filter((b) => b.is !== "end").map((b) => b.at[1] + 6))).toBeLessThanOrEqual(end); // prettier-ignore
+});
+
+test("a new condition takes a block on each side", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  for (const [side, text] of [
+    [-10, "Y1"],
+    [10, "Y2"],
+  ] as const) {
+    // prettier-ignore
+    await still(page);
+    const box = await block(page, "X1").locator(".body").boundingBox();
+    if (!box) throw new Error("out of sight");
+    const one = box.width / 8;
+    const to: [number, number] = [box.x + (4 + side) * one, box.y + 5 * one];
+    await drag(page, await middleOf(tile(page, "Операція")), to);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  // Neither leads to the other one, and they stand in one row.
+  await leads(page).toEqual(["begin: X1", "X1: Y1, Y2", "Y1: end", "Y2: end"]);
+  const { blocks } = await kept(page);
+  const [y1, y2] = ["Y1", "Y2"].map((t) => blocks.find((b) => b.text === t)?.at ?? []); // prettier-ignore
+  expect(y1[1]).toBe(y2[1]);
+  expect(y2[0] - y1[0]).toBe(20);
+  // A small move takes no line away, and brought back it stands in its place.
+  await still(page);
+  const [x, y] = await middleOf(block(page, "Y2").locator(".body"));
+  await drag(page, [x, y], [x + 60, y - 50]);
+  await still(page);
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), [x + 9, y]); // prettier-ignore
+  await expect.poll(async () => (await kept(page)).blocks.find((b) => b.text === "Y2")?.at).toEqual(y2); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y1, Y2", "Y1: end", "Y2: end"]);
+});
+
+test("a block after both branches becomes one of them", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await pull(page, "X1", "next", "Кінець");
+  await still(page);
+  await chooseLine(page, "other");
+  await put(page, "Операція", "Y1");
+  await page.locator(".graph").click(emptySheet);
+  await put(page, "Операція", "Y2");
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y1: Y2", "Y2: end"]);
+  await still(page);
+  const box = await block(page, "X1").locator(".body").boundingBox();
+  if (!box) throw new Error("out of sight");
+  const y2 = await middleOf(block(page, "Y2").locator(".body"));
+  const y = box.y + box.height * 1.5;
+  // Near to the place its lines stay, and on it they change.
+  const goal = page.locator(".graph .place[data-aim]");
+  await drag(page, y2, [box.x + box.width * 2.2, y], () => expect(goal).toHaveCount(0)); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: Y2"]);
+  await still(page);
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), [box.x - box.width * 0.75, y], () => expect(goal).toHaveText("1")); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  const { blocks } = await kept(page);
+  expect(blocks.find((b) => b.is === "condition")?.corners).toEqual(["left", "down"]); // prettier-ignore
+});
+
 test("a line begins at the corner where it is put", async ({ page }) => {
   await drawn(page);
   const dot = async (exit: string) => {
@@ -712,6 +875,7 @@ test("a running automaton goes through its graph by itself", async ({
   page,
 }) => {
   await drawn(page);
+  await tries(page);
   const now = page.locator(".graph [data-now]");
   await expect(now).toHaveAttribute("aria-label", "Y1");
   await page.getByRole("button", { name: "Пуск" }).click();
@@ -774,10 +938,10 @@ test("a graph with a fault says why it does not run", async ({ page }) => {
   await started(page);
   await put(page, "Умова", "X1");
   await page.locator(".graph").click(emptySheet);
+  await page.getByRole("button", { name: "Перевіряю" }).click();
   await page.getByRole("button", { name: "Пуск" }).click();
   await expect(page.locator(".said")).toHaveText("Автомат не піде. Вихід 1 умови «X1» нікуди не веде."); // prettier-ignore
   await expect(page.getByRole("button", { name: "Пуск" })).toBeVisible();
-  await expect(block(page, "X1")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a block is taken away with the mouse", async ({ page }) => {
@@ -797,4 +961,72 @@ test("a block is taken away with the mouse", async ({ page }) => {
   await expect(page.locator(".sheet .written")).toBeFocused();
   await page.locator(".take-away").click();
   await leads(page).toEqual(["begin: X1", "X1: end, -"]);
+});
+
+test("an automaton is tried with its inputs, and the tacts are listed", async ({
+  page,
+}) => {
+  await drawn(page);
+  // While it is drawn there is only the graph.
+  await expect(page.locator(".below, .graph-steps")).toHaveCount(0);
+  await tries(page, "Такти");
+  await table(page).toEqual(["1|S0|1||"]);
+  const tact = page.getByRole("button", { name: "Такт", exact: true });
+  await tact.click();
+  await table(page).toEqual(["1|S0|1|1|0", "2|S1|1||"]);
+  // An input is one thing in three places.
+  const value = page
+    .locator(".graph-inputs")
+    .getByRole("switch", { name: "X1" });
+  await expect(value).toHaveAttribute("aria-checked", "true");
+  await page.locator(".graph [data-press=X1]").click();
+  await expect(value).toHaveAttribute("aria-checked", "false");
+  await table(page).toEqual(["1|S0|1|1|0", "2|S1|0||"]);
+  // The space bar is a tact, also right after a click on a digit.
+  await page.keyboard.press("Space");
+  await table(page).toEqual(["1|S0|1|1|0", "2|S1|0|0|0", "3|S0|0||"]);
+  // A row shows its way, and the graph is not changed here.
+  await steps(page).first().click();
+  await expect(page.locator(".graph [data-line][data-way]")).toHaveCount(1);
+  const before = (await kept(page)).blocks;
+  const [x, y] = await middleOf(
+    page.locator(".graph [data-block] .body").nth(1),
+  );
+  await drag(page, [x, y], [x + 90, y + 30]);
+  await page.keyboard.press("Delete");
+  expect((await kept(page)).blocks).toEqual(before);
+  // R takes the outputs away, and the tact that was before it keeps them.
+  await page
+    .locator(".graph-inputs")
+    .getByRole("switch", { name: "R" })
+    .click();
+  await table(page).toEqual(["1|S0|1|1|0", "2|S1|0|0|0", "3|S0|0||"]);
+  await page.getByRole("button", { name: "Спочатку" }).click();
+  await table(page).toEqual(["1|S0|1||"]);
+  await expect(page.locator(".graph [data-line][data-way]")).toHaveCount(0);
+  // Two quick clicks on a digit are two clicks, and it is still tried.
+  await page.locator(".graph [data-press=X1]").dblclick();
+  await expect(value).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".graph-steps")).toBeVisible();
+  // Two clicks on a block lead back to the drawing, and to its text.
+  await still(page);
+  const at = await middleOf(page.locator(".graph [data-block]").nth(2).locator(".body")); // prettier-ignore
+  await page.mouse.dblclick(...at);
+  await expect(page.locator(".sheet .written")).toBeFocused();
+  await expect(page.locator(".graph-steps")).toHaveCount(0);
+});
+
+test("a graph that is drawn does not run", async ({ page }) => {
+  await drawn(page);
+  await tries(page, "Такти");
+  await page.getByRole("button", { name: "Пуск" }).click();
+  await expect(steps(page)).not.toHaveCount(1);
+  await page
+    .locator(".graph [data-block] .body")
+    .nth(2)
+    .dblclick({ force: true });
+  await expect(page.locator(".sheet .written")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Перевіряю" }).click();
+  await expect(page.getByRole("button", { name: "Пуск" })).toBeVisible();
 });

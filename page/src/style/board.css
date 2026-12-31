@@ -177,6 +177,14 @@ svg text.edge {
   opacity: 0.35;
 }
 
+/* An automaton that is tried: the time goes under all of it. */
+.board-page[data-tries] {
+  grid-template:
+    "desk truth" minmax(160px, 1fr)
+    "below below" auto
+    / minmax(0, 1fr) auto;
+}
+
 /* One panel is the whole window. */
 .board-page[data-only="diagram"] {
   grid-template: "below" 1fr / minmax(0, 1fr);

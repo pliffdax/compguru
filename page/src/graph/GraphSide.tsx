@@ -1,5 +1,5 @@
-import { Amount } from "../board/Inspector";
 import { useSpeech } from "../lib/language";
+import { Symbol } from "../lib/Symbol";
 import { Choice } from "./Choice";
 import { added, hasText, type Graph, type Kind, type Picked } from "./graph";
 import { texts } from "./words";
@@ -30,12 +30,6 @@ export function GraphSide({
   onChange: (graph: Graph) => void;
 }) {
   const { t } = useSpeech();
-  const [reset, clock] = graph.delays ?? [1, 1];
-  const delay = (delays: [number, number]) =>
-    onChange({
-      ...graph,
-      delays: delays.every((d) => d === 1) ? undefined : delays,
-    });
   return (
     <div className="library">
       <div className="library-list">
@@ -75,39 +69,47 @@ export function GraphSide({
           now={graph.type}
           onChoose={(type) => onChange({ ...graph, type })}
         />
-        <h2>{t(texts.triggers)}</h2>
-        <Choice
-          name={t(texts.triggers)}
-          all={[
-            ["d", "D"],
-            ["t", "T"],
-            ["jk", "JK"],
-          ]}
-          now={graph.trigger ?? "d"}
-          onChoose={(is) =>
-            onChange({ ...graph, trigger: is === "d" ? undefined : is })
-          }
-        />
-        <h2>{t(texts.delays)}</h2>
-        <div className="graph-delays" role="group" aria-label={t(texts.delays)}>
-          <label className="bar-part">
-            {t(texts.afterClock)}
-            <Amount
-              name={t(texts.afterClock)}
-              value={clock}
-              onChange={(v) => delay([reset, v])}
-            />
-          </label>
-          <label className="bar-part">
-            {t(texts.afterReset)}
-            <Amount
-              name={t(texts.afterReset)}
-              value={reset}
-              onChange={(v) => delay([v, clock])}
-            />
-          </label>
-        </div>
       </div>
+    </div>
+  );
+}
+
+/** The inputs of an automaton that is tried. A click changes one of them. */
+export function GraphInputs({
+  inputs,
+  reset,
+  onPress,
+}: {
+  inputs: { name: string; value: string }[];
+  /** The one that leads to the first state. */
+  reset: string;
+  onPress: (name: string) => void;
+}) {
+  const { t } = useSpeech();
+  return (
+    <div className="graph-inputs">
+      <h2>{t(texts.inputs)}</h2>
+      <ul>
+        {inputs.map(({ name, value }) => (
+          <li key={name}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={value === "1"}
+              aria-label={name}
+              onClick={(e) => {
+                onPress(name);
+                // The space bar is a tact again after a click.
+                if (e.detail) e.currentTarget.blur();
+              }}
+            >
+              <Symbol name={name} />
+              <b>{value}</b>
+            </button>
+            {name === reset && <small>{t(texts.resets)}</small>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
