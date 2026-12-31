@@ -82,6 +82,7 @@ pub enum Trigger {
     D,
     T,
     Jk,
+    Rs,
 }
 
 /// One step, as of any element.
@@ -135,11 +136,12 @@ impl Trigger {
             Self::D => of("D"),
             Self::T => of("T"),
             Self::Jk => [of("J"), of("K")].concat(),
+            Self::Rs => [of("S"), of("R")].concat(),
         }
     }
 
     /// What these inputs must be for a transition from one code to another. A
-    /// JK does not ask for both.
+    /// JK and an RS do not ask for both.
     pub fn sets(self, digits: usize, from: usize, to: usize) -> Vec<Option<bool>> {
         let bits = |word: usize| (0..digits).rev().map(move |i| word >> i & 1 != 0);
         let pairs = || bits(from).zip(bits(to));
@@ -149,6 +151,12 @@ impl Trigger {
             Self::Jk => {
                 let j = pairs().map(|(a, b)| (!a).then_some(b));
                 j.chain(pairs().map(|(a, b)| a.then_some(!b))).collect()
+            }
+            // What is 1 may be set again, and what is 0 may be reset again.
+            Self::Rs => {
+                let s = pairs().map(|(a, b)| (!a || !b).then_some(b));
+                s.chain(pairs().map(|(a, b)| (a || b).then_some(!b)))
+                    .collect()
             }
         }
     }

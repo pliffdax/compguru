@@ -8,7 +8,7 @@ use crate::{
 use compguru_afdk::file::{Leg as ShapeLeg, Shape};
 use compguru_board::{
     doc::{Board, Body, Item, Name, Own, Press, Products, word},
-    graph::Graph,
+    graph::{Graph, Trigger},
     own,
 };
 use compguru_net::{Diagnostic, Result, fail};
@@ -543,10 +543,12 @@ impl Circuit {
             })
     }
 
-    /// Whether a line of its graph begins at a corner of its own.
+    /// Whether a line of its graph begins at a corner of its own, or its
+    /// flip-flops are RS.
     pub(crate) fn cornered(&self) -> bool {
-        let mut blocks = self.graph.iter().flat_map(|g| &g.blocks);
-        blocks.any(|b| b.corners.is_some())
+        let of =
+            |g: &Graph| g.trigger == Trigger::Rs || g.blocks.iter().any(|b| b.corners.is_some());
+        self.graph.as_ref().is_some_and(of)
     }
 
     /// The text of the file: one element, wire or name on a line.

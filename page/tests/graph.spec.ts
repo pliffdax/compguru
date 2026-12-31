@@ -273,6 +273,7 @@ const answer = (name: string): Functions => ({
   outputs: [
     { name, full: [[["Q1", false]]], least: [[]], exact: false }, // prettier-ignore
   ],
+  clash: true,
 });
 
 test("the functions are asked for when they are looked at", async ({
@@ -298,6 +299,9 @@ test("the functions are asked for when they are looked at", async ({
   await expect(sums).toHaveText(["D2 = Q2", "D1 = 0", "y1 = 1"]);
   await expect(page.locator(".formulas")).toContainText("не до найкоротших");
   await expect(page.locator(".formulas")).toContainText("за фронтом");
+  await expect(page.locator(".formulas")).toContainText(
+    "S і R можуть разом бути 1",
+  );
   await panel(page, "повні").click();
   await expect(sums).toHaveText([
     "D2 = Q1\u2009¬x1 ∨ Q2",
@@ -458,6 +462,11 @@ test("the core gives the formulas that are shown", async ({ page }) => {
   await expect(sums).toHaveText([/D1.*=.*¬Q1/, /Y1.*=.*¬Q1/, /Y2.*=.*Q1.*X1/]);
   await page.getByRole("button", { name: "JK", exact: true }).click();
   await expect(sums).toHaveText([/J1.*=.*1/, /K1.*=.*1/, /Y1.*=.*¬Q1/, /Y2.*=.*Q1.*X1/]); // prettier-ignore
+  await page.getByRole("button", { name: "RS", exact: true }).click();
+  await expect(sums).toHaveText([/S1.*=.*¬Q1/, /R1.*=.*Q1/, /Y1.*=.*¬Q1/, /Y2.*=.*Q1.*X1/]); // prettier-ignore
+  // Both codes are states, so S and R never meet.
+  await expect(page.locator(".formulas .hint")).toHaveCount(1);
+  expect((await kept(page)).trigger).toBe("rs");
 });
 
 test("the text of a block counts when the person goes on elsewhere", async ({

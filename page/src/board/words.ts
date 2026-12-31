@@ -1,4 +1,5 @@
 import { ui, type Words } from "../lib/words";
+import type { ForAfdk } from "./api";
 import type { Trouble } from "./run";
 
 export const texts = {
@@ -262,16 +263,28 @@ export const texts = {
 } as const satisfies Record<string, Words>;
 
 /** After the files are written: what else the person has to do. */
-export function savedFor(library: boolean, foreign: string[]): Words {
-  const names = foreign.join(", ");
+export function savedFor(
+  title: string,
+  { library, foreign, turned }: ForAfdk,
+): Words {
   const [first, second] = library ? texts.libraryFirst : ui.fileSaved;
-  const end = library ? "" : ".";
-  return foreign.length
-    ? [
-        `${first}${end} AFDK also needs the library with these elements: ${names}.`,
-        `${second}${end} AFDK потрібна ще й бібліотека з цими елементами: ${names}.`,
-      ]
-    : [first, second];
+  const said: Words[] = [];
+  if (foreign.length)
+    said.push([
+      `AFDK also needs the library with these elements: ${foreign.join(", ")}.`,
+      `AFDK потрібна ще й бібліотека з цими елементами: ${foreign.join(", ")}.`,
+    ]);
+  const names = turned.map((name) => name || title).join(", ");
+  if (names)
+    said.push([
+      `The flip-flops there are D and not RS: ${names}. Only their formulas are others.`,
+      `Тригери там D, а не RS: ${names}. Інші лише їхні формули.`,
+    ]);
+  const end = library || !said.length ? "" : ".";
+  return [
+    [first + end, ...said.map((w) => w[0])].join(" "),
+    [second + end, ...said.map((w) => w[1])].join(" "),
+  ];
 }
 
 /** With a line that fits the element. */

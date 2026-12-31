@@ -12,7 +12,7 @@ export async function forAfdk(title: string, files: ForAfdk) {
   if (files.library && !(await api.save(title, "afl", files.library)))
     return null;
   if (!(await api.save(title, "afp", files.project))) return null;
-  return savedFor(files.library !== null, files.foreign);
+  return savedFor(title, files);
 }
 
 /** How to save elements that AFDK does not have. */

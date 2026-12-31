@@ -2,7 +2,9 @@
 use crate::{
     afp,
     doc::{Board, Body, Kit, Name, Own},
-    flow, library,
+    flow,
+    graph::Trigger,
+    library,
     model::{OUT, OWN_MACHINE},
     sheet::{Lines, ends, kind, nets},
     split,
@@ -12,12 +14,15 @@ use compguru_afdk::{
     file::{Column, Content, Element, Item, Model, Params, Part, Pin, Symbol, Views, Wire},
     fitting,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// AFDK numbers named signals with one byte.
 const NAMES: usize = 255;
 /// Folders inside of folders. A file has room for a few more.
 const FOLDERS: usize = 24;
+/// The numbers of D and of RS in our automata. AFDK does not know the second one.
+const D: u8 = 1 + Trigger::D as u8;
+const RS: u8 = 1 + Trigger::Rs as u8;
 /// Free cells between a drawing and what is written under it.
 const GAP: i32 = 4;
 
@@ -33,6 +38,9 @@ pub struct Export {
     pub kept: Vec<usize>,
     /// Elements of somebody else's libraries, which have to be there as well.
     pub foreign: Vec<String>,
+    /// Automata that get D flip-flops there in the place of RS. That changes their
+    /// formulas and nothing else. An empty name is that of the board itself.
+    pub turned: Vec<String>,
 }
 
 /// Elements that AFDK does not have become circuits of gates under the
@@ -55,6 +63,9 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
         unknown.retain(|name| seen.insert(name.clone()));
         return fail("board_unknown_element", unknown.join(", "));
     }
+    // Of the board as the person has drawn it: what is drawn apart loses its name.
+    let mut turned = BTreeSet::new();
+    with_rs(board, &kit, None, &mut turned);
     let (mut drawn, split, kept) = match whole {
         true => (board.clone(), vec![], parts),
         false => apart(board, &kit)?,
@@ -89,6 +100,7 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
         split,
         kept,
         foreign: foreign(&drawn, &kit)?,
+        turned: turned.into_iter().collect(),
     })
 }
 
@@ -97,6 +109,26 @@ pub fn write(board: &Board, date: f64, whole: bool) -> Result<Export> {
 fn ours(kit: &Kit, key: &str) -> bool {
     let part = kit.part(key);
     part.is_some_and(|p| p[0] == library::OURS && kit.theirs(p).is_none())
+}
+
+/// The names of the automata with RS flip-flops, those inside of others included.
+/// `outer` is what the board is called as an element: an automaton is alone in its
+/// board, and the name that the person gave is that of the board.
+fn with_rs(board: &Board, kit: &Kit, outer: Option<&str>, all: &mut BTreeSet<String>) {
+    for item in &board.elements {
+        let own = board.library.iter().find(|o| o.key == item.part);
+        if let (Some(Body::Board(inner)), Some(kit)) =
+            (own.map(|o| &o.body), kit.inside(&item.part))
+        {
+            with_rs(inner, &kit, Some(&board.called(&item.part)), all);
+        }
+        let model = kit.get(&item.part).map(|e| &e.model);
+        if let Some(Model::Automaton { flags, .. }) = model
+            && flags[1] == OWN_MACHINE | RS
+        {
+            all.insert(outer.unwrap_or_default().into());
+        }
+    }
 }
 
 /// Elements of other libraries, those inside of others included. AFDK knows
@@ -587,6 +619,9 @@ fn collect<'a>(
             && flags[1] & OWN_MACHINE != 0
         {
             flags[1] &= !OWN_MACHINE;
+            if flags[1] == RS {
+                flags[1] = D;
+            }
             *wires = flow::wires(nodes);
         }
         let mut inner = None;

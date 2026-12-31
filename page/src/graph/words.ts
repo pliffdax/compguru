@@ -73,6 +73,10 @@ export const texts = {
     "Shortened, but perhaps not the shortest.",
     "Скорочено, але, можливо, не до найкоротших.",
   ],
+  clash: [
+    "In codes that no state has, S and R can both be 1. Reset the automaton first.",
+    "У кодах, яких не має жоден стан, S і R можуть разом бути 1. Спершу скиньте автомат.",
+  ],
   clocked: [
     "The outputs take these values at the clock\u00a0C.",
     "Виходи набувають цих значень за фронтом\u00a0C.",

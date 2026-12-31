@@ -347,7 +347,7 @@ fn graph(kind: Type, trigger: Trigger, text: &str) -> Graph {
 /// Y1, then a loop to it while X1 is 0, and then Y2 or Y3 by X2.
 const LOOP: &str = "begin 1 > 2; op 2 Y1 > 3; if 3 X1 > 4 2; if 4 X2 > 6 5; op 5 Y3 > 7; \
                     op 6 Y2 > 7; end 7";
-const TRIGGERS: [Trigger; 3] = [Trigger::D, Trigger::T, Trigger::Jk];
+const TRIGGERS: [Trigger; 4] = [Trigger::D, Trigger::T, Trigger::Jk, Trigger::Rs];
 
 fn written(terms: &[Term]) -> String {
     let digit = |(name, value): &(String, bool)| format!("{}{name}", if *value { "" } else { "!" });
@@ -470,6 +470,11 @@ fn works(graph: &Graph) {
                             (true, true) => !old,
                             (j, _) => j,
                         },
+                        Trigger::Rs => match (get(format!("S{i}")), get(format!("R{i}"))) {
+                            (false, false) => old,
+                            (true, true) => panic!("S and R are both 1: {graph:?}"),
+                            (s, _) => s,
+                        },
                     };
                     next.insert(format!("Q{i}"), new);
                 }
@@ -487,6 +492,24 @@ fn works(graph: &Graph) {
             }
         }
     }
+}
+
+/// Whether S and R of one flip-flop are 1 together for a code that no state has.
+fn clashes(graph: &Graph) -> bool {
+    let machine = graph.machine();
+    let all = functions(graph);
+    let digits = machine.codes[0].len();
+    (machine.states.len()..1 << digits).any(|code| {
+        (0..1u32 << machine.inputs.len()).any(|word| {
+            let state = (1..=digits).map(|i| (format!("Q{i}"), code >> (i - 1) & 1 != 0));
+            let inputs = machine.inputs.iter().enumerate();
+            let inputs = inputs.map(|(i, name)| (name.clone(), word >> i & 1 != 0));
+            let now: HashMap<String, bool> = state.chain(inputs).collect();
+            let get = |f: &Function| value(f.least.as_ref().unwrap(), &now);
+            let (s, r) = all.triggers.split_at(digits);
+            s.iter().zip(r).any(|(s, r)| get(s) && get(r))
+        })
+    })
 }
 
 /// Blocks with lines to anywhere but the begin.
@@ -513,6 +536,7 @@ fn formulas_do_what_the_machine_does() {
         "begin 1 > 2; if 2 go > 3 2; op 3 a > 4; if 4 x > 5 6; if 6 y > 5 4; op 5 b > 7; end 7"
             .into(),
     ];
+    let mut seen = [0; 2];
     let mut dice = Dice(3);
     texts.extend((0..400).map(|_| any_graph(&mut dice)));
     for text in &texts {
@@ -520,8 +544,34 @@ fn formulas_do_what_the_machine_does() {
             for trigger in TRIGGERS {
                 works(&graph(kind, trigger, text));
             }
+            let graph = graph(kind, Trigger::Rs, text);
+            let clash = clashes(&graph);
+            assert_eq!(functions(&graph).clash, clash, "{graph:?}");
+            seen[usize::from(clash)] += 1;
         }
     }
+    assert!(seen.iter().all(|n| *n > 20), "{seen:?}");
+}
+
+#[test]
+fn an_rs_is_not_asked_for_what_it_has() {
+    let all = functions(&graph(Type::Moore, Trigger::Rs, LOOP));
+    assert_eq!(
+        lines(&all.triggers, |f| f.full.as_ref().unwrap()),
+        [
+            "S2 = !Q2 Q1 X1 X2 + !Q2 Q1 X1 !X2",
+            "S1 = !Q2 !Q1",
+            "R2 = Q2 !Q1 + Q2 Q1",
+            "R1 = !Q2 Q1 X1 !X2 + Q2 Q1"
+        ]
+    );
+    // Each of the four codes is a state.
+    assert!(!all.clash);
+    // The digits of the state are not called like the inputs of the flip-flops.
+    let text = "begin 1 > 2; if 2 Q1 > 3 2; op 3 y > 4; end 4";
+    let named = functions(&graph(Type::Moore, Trigger::Rs, text));
+    let full = written(named.triggers[0].full.as_ref().unwrap());
+    assert!(full.contains("Z1"), "{full}");
 }
 
 /// 40 states from which one chain of 64 conditions begins, each at another place
@@ -548,8 +598,9 @@ fn the_largest_graph_does_not_take_long() {
         text += &format!("; if c{i} x{i} > {next} o{}", dice.below(40));
     }
     text += "; end e";
-    for kind in [Type::Mealy, Type::Moore] {
-        let graph = graph(kind, Trigger::Jk, &text);
+    let kinds = [Type::Mealy, Type::Moore].into_iter();
+    for (kind, trigger) in kinds.flat_map(|k| [(k, Trigger::Jk), (k, Trigger::Rs)]) {
+        let graph = graph(kind, trigger, &text);
         let steps = graph.machine().steps.len();
         let start = Instant::now();
         let all = functions(&graph);

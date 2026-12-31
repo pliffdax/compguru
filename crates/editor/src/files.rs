@@ -21,6 +21,9 @@ pub struct Files {
     pub kept: Vec<usize>,
     /// Elements of other libraries that have to be there as well.
     pub foreign: Vec<String>,
+    /// Automata that got D flip-flops in the place of RS. An empty name is that of
+    /// the board itself.
+    pub turned: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -30,6 +33,7 @@ pub(crate) struct Export {
     split: Vec<usize>,
     kept: Vec<usize>,
     foreign: Vec<String>,
+    turned: Vec<String>,
 }
 
 /// What a file of AFDK has inside.
@@ -64,6 +68,7 @@ pub fn files(board: &Board, whole: bool) -> Result<Files> {
         split: e.split,
         kept: e.kept,
         foreign: e.foreign,
+        turned: e.turned,
     })
 }
 
@@ -75,6 +80,7 @@ pub(crate) fn export(board: &Board, whole: bool) -> Result<Export> {
         split: f.split,
         kept: f.kept,
         foreign: f.foreign,
+        turned: f.turned,
     })
 }
 

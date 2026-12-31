@@ -20,7 +20,7 @@ export interface Block {
 export interface Graph {
   type: "mealy" | "moore";
   /** The flip-flops of the formulas. D if nothing is said. */
-  trigger?: "d" | "t" | "jk";
+  trigger?: "d" | "t" | "jk" | "rs";
   /** From R to the outputs and from C to them. 1 and 1 if nothing is said. */
   delays?: [number, number];
   blocks: Block[];
@@ -89,6 +89,8 @@ export interface Formula {
 export interface Functions {
   triggers: Formula[];
   outputs: Formula[];
+  /** S and R may both be 1, for codes that no state has. */
+  clash: boolean;
 }
 export type Exit = "next" | "other";
 /** The way of a line over the sheet, from an exit to the block it leads to. */

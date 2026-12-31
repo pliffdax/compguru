@@ -1,5 +1,8 @@
 //! Projects that are open: who owns them, and what is never lost.
-use compguru_board::doc::{Board, Body, Item, Name, Own, Press};
+use compguru_board::{
+    doc::{Board, Body, Item, Name, Own, Press},
+    graph::Trigger,
+};
 use compguru_editor::Store;
 use compguru_project::Face;
 use serde_json::{Value, json};
@@ -161,6 +164,52 @@ fn a_graph_changes_step_by_step() {
     board.elements.clear();
     let view = store.change(id, &machine, back.revision, board).unwrap();
     assert_eq!((view.board.elements.len(), view.undo), (1, false));
+}
+
+/// AFDK has no RS flip-flops for them, and the person hears which ones they are.
+#[test]
+fn automata_with_rs_are_named_when_they_go_to_afdk() {
+    let (store, id, main) = one();
+    let first = store.add_graph(id, "Plain", None, None).unwrap();
+    let mut graph = store.view(id, &first).unwrap().graph.unwrap();
+    graph.trigger = Trigger::Rs;
+    let rs = ["Lamp", "Door"].map(|n| store.add_graph(id, n, Some(graph.clone()), None).unwrap());
+    let sent = |circuit: &str, whole: bool| {
+        let board = store.view(id, circuit).unwrap().board;
+        let body = json!({"project": id, "board": board, "whole": whole}).to_string();
+        let sent = compguru_editor::ask(&store, "board_export", &body, &|| false).unwrap();
+        serde_json::from_str::<Value>(&sent).unwrap()["turned"].clone()
+    };
+    let with = |all: &[&String]| {
+        let own = |circuit: &&String| store.element(id, circuit).unwrap();
+        let library: Vec<Own> = all.iter().map(own).collect();
+        let placed = (0..).zip(&library).map(|(i, own)| Item {
+            part: own.key.clone(),
+            at: [10, 10 + 20 * i],
+            ..Default::default()
+        });
+        let [x, y] = compguru_board::sheet::ends(&library[0].shape, [10, 10])
+            .next()
+            .unwrap();
+        Board {
+            elements: placed.collect(),
+            names: vec![name("p", x, y)],
+            library: library.clone(),
+            ..Default::default()
+        }
+    };
+    store
+        .change(id, &main, 0, with(&[&first, &rs[0], &rs[1]]))
+        .unwrap();
+    let outer = store.add(id, "Outer", None).unwrap();
+    store.change(id, &outer, 0, with(&[&main])).unwrap();
+    for whole in [false, true] {
+        assert_eq!(sent(&main, whole), json!(["Door", "Lamp"]));
+        assert_eq!(sent(&outer, whole), json!(["Door", "Lamp"]));
+        // The page knows what the circuit itself is called.
+        assert_eq!(sent(&rs[0], whole), json!([""]));
+        assert_eq!(sent(&first, whole), json!([]));
+    }
 }
 
 #[test]

@@ -12,6 +12,8 @@ export interface ForAfdk {
   kept: number[];
   /** Elements of other libraries that AFDK has to have as well. */
   foreign: string[];
+  /** Automata that got D flip-flops in the place of RS. "" is the circuit itself. */
+  turned: string[];
 }
 /** What a file of AFDK has inside. */
 export type FromAfdk =

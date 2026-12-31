@@ -28,7 +28,7 @@ export async function copyFunctions(
 
 /** What the inputs of the flip-flops and the outputs are made of. */
 export function Formulas({
-  functions: { triggers, outputs },
+  functions: { triggers, outputs, clash },
   form,
   onForm,
   clocked,
@@ -56,6 +56,7 @@ export function Formulas({
         onChoose={onForm}
       />
       {rough && <p className="hint">{t(texts.rough)}</p>}
+      {clash && form === "least" && <p className="hint">{t(texts.clash)}</p>}
       {long && <p className="hint">{t(texts.long)}</p>}
       <ul aria-label={t(texts.sets)}>
         {triggers.map((f) => (

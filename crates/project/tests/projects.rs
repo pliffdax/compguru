@@ -1,7 +1,7 @@
 //! Projects of several circuits: what they are, and how their files are kept.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
-    graph::{Block, Corner, Graph, Kind},
+    graph::{Block, Corner, Graph, Kind, Trigger},
     own::{Look, Side},
     run,
 };
@@ -499,6 +499,11 @@ fn the_lines_of_a_condition_begin_where_they_were_put() {
     };
     let (_, plain) = text(&graph, &mut project);
     assert!(plain.contains("\"format\": 4"));
+    // A program that does not know RS flip-flops hears that the file is newer.
+    graph.trigger = Trigger::Rs;
+    let (same, with_rs) = text(&graph, &mut project);
+    assert!(same.unwrap() && with_rs.contains(&format!("\"format\": {FORMAT}")));
+    graph.trigger = Trigger::D;
     graph.blocks[1].corners = Some([Corner::Left, Corner::Down]);
     let (same, cornered) = text(&graph, &mut project);
     assert!(same.unwrap() && cornered.contains(&format!("\"format\": {FORMAT}")));
