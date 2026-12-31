@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.0.8 (31 December 2026)
 
 - On Windows the program no longer hangs when it is started again while its first window still opens.
 - Starting the program again brings its window to the front.
