@@ -4,6 +4,12 @@
 
 - On Windows the program no longer hangs when it is started again while its first window still opens.
 - Starting the program again brings its window to the front.
+- A new block of a graph finds its place without a block being chosen: it comes before the end, and all
+  lines that led there lead to it.
+- A block is dragged from the list to the sheet. Let go on a line it goes into the line, and on a block
+  it comes after it. A block that nothing leads to goes into a line in the same way.
+- A line of a graph is pulled by its arrow: to another block, or to an empty place, which takes it away.
+  Escape puts back what the hand holds.
 
 ## 0.0.7 (30 December 2026)
 

@@ -29,11 +29,11 @@
   cursor: pointer;
 }
 .graph [data-line]:hover .line,
-.graph [data-line][data-chosen] .line,
+.graph [data-line]:is([data-chosen], [data-aim]) .line,
 .graph .block:is(:hover, :focus-visible, [data-aim]) .body {
   stroke: var(--ink);
 }
-.graph [data-line][data-chosen] .line {
+.graph [data-line]:is([data-chosen], [data-aim]) .line {
   stroke-width: 2.4;
 }
 /* The way of the transition that is chosen in the panel. */
@@ -88,6 +88,18 @@
 .graph .grip:hover + .exit {
   fill: var(--ink);
   r: 5px;
+}
+/* The line that will take the block in is seen through it. */
+.graph .block[data-held] .body {
+  fill-opacity: 0.3;
+}
+/* The arrow can be pulled too, and says so under the pointer. */
+.graph .tail {
+  fill: none;
+  pointer-events: none;
+}
+.graph .grip:hover + .tail {
+  fill: var(--ink);
 }
 .graph .pulled {
   stroke: var(--ink);

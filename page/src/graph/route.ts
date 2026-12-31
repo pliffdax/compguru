@@ -1,5 +1,5 @@
 import { corners, type Point } from "../board/sheet";
-import { door, exitsOf, size, wayOut, type Exit, type Graph } from "./graph";
+import { door, exitsOf, size, wayOut, type Graph, type Line } from "./graph";
 
 const ways: Point[] = [
   [1, 0],
@@ -14,12 +14,6 @@ const around = 6;
 /** Cells of the sheet and steps of the search. Beyond them a line is straight. */
 const cells = 5e5;
 const steps = 1e6;
-
-export interface Line {
-  block: string;
-  exit: Exit;
-  points: Point[];
-}
 
 /** A heap of numbers with what they stand for. */
 class Heap {
@@ -54,9 +48,10 @@ class Heap {
 
 /**
  * The lines from block to block. They go round the blocks, and those that lead
- * to one block run together before it.
+ * to one block run together before it. They do not go round a block that is
+ * `loose`: it may be put down on one of them.
  */
-export function routes({ blocks }: Graph): Line[] {
+export function routes({ blocks }: Graph, loose?: string): Line[] {
   const xs = blocks.map((b) => b.at[0]);
   const ys = blocks.map((b) => b.at[1]);
   const [x0, y0] = [Math.min(...xs) - around, Math.min(...ys) - around];
@@ -80,8 +75,8 @@ export function routes({ blocks }: Graph): Line[] {
   if (!(wide * high <= cells)) return straight();
   const place = ([x, y]: Point) => (y - y0) * wide + (x - x0);
   const body = new Uint8Array(wide * high);
-  for (const { at } of blocks)
-    for (let x = 0; x <= size[0]; x++)
+  for (const { id, at } of blocks)
+    for (let x = 0; x <= size[0] && id !== loose; x++)
       for (let y = 0; y <= size[1]; y++)
         body[place([at[0] + x, at[1] + y])] = 1;
   /** Which block the line of a cell leads to, from 1, level and upright. */

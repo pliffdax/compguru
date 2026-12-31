@@ -17,6 +17,7 @@ import {
   Steps,
   type Functions,
   type Graph,
+  type Kind,
   type Lit,
   type Machine,
   type Paths,
@@ -276,6 +277,7 @@ export function BoardPage({
   };
   const [chosen, choose] = useState<Choice>(nothing);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [bringing, setBringing] = useState<Kind | null>(null);
   /** What is seen on the graph in copper, as long as the graph is the same. */
   const [way, setWay] = useState<(Lit & { of: string }) | null>(null);
   const graph = machine?.graph;
@@ -922,6 +924,7 @@ export function BoardPage({
               graph={machine.graph}
               picked={picked}
               onPick={point}
+              onBring={setBringing}
               onChange={machine.onChange}
             />
           ) : (
@@ -952,7 +955,9 @@ export function BoardPage({
               way={way?.way}
               closed={closed}
               picked={picked}
+              bringing={bringing}
               onPick={point}
+              onBrought={() => setBringing(null)}
               onEnter={toBar}
               onChange={machine.onChange}
             />

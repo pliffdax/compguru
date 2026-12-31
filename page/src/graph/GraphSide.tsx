@@ -16,11 +16,14 @@ export function GraphSide({
   graph,
   picked,
   onPick,
+  onBring,
   onChange,
 }: {
   graph: Graph;
   picked: Picked | null;
   onPick: (picked: Picked) => void;
+  /** A press on a block takes it, so that it can be dragged to the sheet. */
+  onBring: (is: Kind) => void;
   onChange: (graph: Graph) => void;
 }) {
   const { t } = useSpeech();
@@ -40,6 +43,10 @@ export function GraphSide({
               key={is}
               type="button"
               className="tile"
+              data-draggable
+              onPointerDown={(e) => {
+                if (e.button === 0) onBring(is);
+              }}
               onClick={() => {
                 const next = added(graph, is, picked);
                 onChange(next.graph);
