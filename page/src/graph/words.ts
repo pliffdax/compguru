@@ -16,8 +16,8 @@ export const texts = {
   operation: ["Operation", "Операція"],
   condition: ["Condition", "Умова"],
   hint: [
-    "Click a block or drag it onto a line. Pull a line by its dot or by its arrow.",
-    "Натисніть блок або перетягніть його на лінію. Лінію тягніть за кружок або за стрілку.",
+    "Click a block, or drag it onto a line or to a side of a condition. Pull a line by its dot or by its arrow.",
+    "Натисніть блок або перетягніть його на лінію чи збоку від умови. Лінію тягніть за кружок або за стрілку.",
   ],
   signals: ["Signals", "Сигнали"],
   input: ["Input", "Вхід"],

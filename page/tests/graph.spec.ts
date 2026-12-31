@@ -716,6 +716,127 @@ test("a block that has its lines keeps them, or changes its place", async ({
         expect(Math.abs(a.at[0] - b.at[0]) >= 8 || Math.abs(a.at[1] - b.at[1]) >= 4).toBe(true); // prettier-ignore
 });
 
+test("the blocks of a condition stand where they are put", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await pull(page, "X1", "next", "Кінець");
+  await page.locator(".graph").click(emptySheet);
+  /** The middle of a place, by its corner and by cells from the condition. */
+  const spot = async (side: "left" | "right" | "down") => {
+    await still(page);
+    const box = await block(page, "X1").locator(".body").boundingBox();
+    if (!box) throw new Error("out of sight");
+    const one = box.width / 8;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const at: Record<string, [number, number]> = { left: [x - 10 * one, y + 4 * one], right: [x + 10 * one, y + 4 * one], down: [x, y + 6 * one] }; // prettier-ignore
+    return at[side];
+  };
+  const places = page.locator(".graph .place");
+  const goal = page.locator(".graph .place[data-aim]");
+  const corners = async () =>
+    (await kept(page)).blocks.find((b) => b.is === "condition")?.corners;
+  const bring = async (
+    side: "left" | "right" | "down",
+    digit: string,
+    text: string,
+  ) => {
+    // prettier-ignore
+    const from = await middleOf(tile(page, "Операція"));
+    await drag(page, from, await spot(side), async () => {
+      await expect(goal).toHaveAttribute("data-side", side);
+      await expect(goal).toHaveText(digit);
+    });
+    await expect(places).toHaveCount(0);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect(block(page, text)).toBeVisible();
+  };
+  // One on each side.
+  await bring("left", "0", "Y1");
+  await leads(page).toEqual(["begin: X1", "X1: end, Y1", "Y1: end"]);
+  await bring("right", "1", "Y2");
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y1: end", "Y2: end"]);
+  expect(await corners()).toBeUndefined();
+  await still(page);
+  const at = async (name: string) => middleOf(block(page, name).locator(".body")); // prettier-ignore
+  const [[ax, ay], [bx, by], [cx, cy]] = [await at("Y1"), await at("Y2"), await at("X1")]; // prettier-ignore
+  expect(ay).toBeCloseTo(by, 0);
+  expect(ay).toBeGreaterThan(cy);
+  expect((ax + bx) / 2).toBeCloseTo(cx, 0);
+  // The one at 0 goes below, with its line and its digit.
+  await drag(page, [ax, ay], await spot("down"), () => expect(goal).toHaveText("0")); // prettier-ignore
+  await expect.poll(corners).toEqual(["right", "down"]);
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  // Both exits have their blocks: a third one finds no place there.
+  await drag(page, await middleOf(tile(page, "Операція")), await spot("left"), () => expect(places).toHaveCount(0)); // prettier-ignore
+  await page.keyboard.press("Escape");
+  await page.locator(".take-away").click();
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  // Nothing goes up to the end.
+  const { blocks } = await kept(page);
+  const end = blocks.find((b) => b.is === "end")?.at[1] ?? 0;
+  expect(Math.max(...blocks.filter((b) => b.is !== "end").map((b) => b.at[1] + 6))).toBeLessThanOrEqual(end); // prettier-ignore
+});
+
+test("a new condition takes a block on each side", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  for (const [side, text] of [
+    [-10, "Y1"],
+    [10, "Y2"],
+  ] as const) {
+    // prettier-ignore
+    await still(page);
+    const box = await block(page, "X1").locator(".body").boundingBox();
+    if (!box) throw new Error("out of sight");
+    const one = box.width / 8;
+    const to: [number, number] = [box.x + (4 + side) * one, box.y + 5 * one];
+    await drag(page, await middleOf(tile(page, "Операція")), to);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  // Neither leads to the other one, and they stand in one row.
+  await leads(page).toEqual(["begin: X1", "X1: Y1, Y2", "Y1: end", "Y2: end"]);
+  const { blocks } = await kept(page);
+  const [y1, y2] = ["Y1", "Y2"].map((t) => blocks.find((b) => b.text === t)?.at ?? []); // prettier-ignore
+  expect(y1[1]).toBe(y2[1]);
+  expect(y2[0] - y1[0]).toBe(20);
+  // A small move takes no line away, and brought back it stands in its place.
+  await still(page);
+  const [x, y] = await middleOf(block(page, "Y2").locator(".body"));
+  await drag(page, [x, y], [x + 60, y - 50]);
+  await still(page);
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), [x + 9, y]); // prettier-ignore
+  await expect.poll(async () => (await kept(page)).blocks.find((b) => b.text === "Y2")?.at).toEqual(y2); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y1, Y2", "Y1: end", "Y2: end"]);
+});
+
+test("a block after both branches becomes one of them", async ({ page }) => {
+  await started(page);
+  await put(page, "Умова", "X1");
+  await pull(page, "X1", "next", "Кінець");
+  await still(page);
+  await chooseLine(page, "other");
+  await put(page, "Операція", "Y1");
+  await page.locator(".graph").click(emptySheet);
+  await put(page, "Операція", "Y2");
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y1: Y2", "Y2: end"]);
+  await still(page);
+  const box = await block(page, "X1").locator(".body").boundingBox();
+  if (!box) throw new Error("out of sight");
+  const y2 = await middleOf(block(page, "Y2").locator(".body"));
+  const y = box.y + box.height * 1.5;
+  // Near to the place its lines stay, and on it they change.
+  const goal = page.locator(".graph .place[data-aim]");
+  await drag(page, y2, [box.x + box.width * 2.2, y], () => expect(goal).toHaveCount(0)); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: Y2"]);
+  await still(page);
+  await drag(page, await middleOf(block(page, "Y2").locator(".body")), [box.x - box.width * 0.75, y], () => expect(goal).toHaveText("1")); // prettier-ignore
+  await leads(page).toEqual(["begin: X1", "X1: Y2, Y1", "Y2: end", "Y1: end"]);
+  const { blocks } = await kept(page);
+  expect(blocks.find((b) => b.is === "condition")?.corners).toEqual(["left", "down"]); // prettier-ignore
+});
+
 test("a line begins at the corner where it is put", async ({ page }) => {
   await drawn(page);
   const dot = async (exit: string) => {

@@ -36,6 +36,8 @@ import {
   isLoose,
   lineUnder,
   middle,
+  placed,
+  placesUnder,
   removed,
   rowsOf,
   settled,
@@ -69,6 +71,26 @@ type Drag =
   /** With `aim` it is the keyboard that looks for the end of the line. With
    * `tail` a line is held by its arrow, since that point of the sheet. */
   | { as: "line"; block: string; exit: Exit; to: Point; aim?: string; tail?: Point; moved?: boolean }; // prettier-ignore
+
+/** The outline of a block. */
+function Body({ is, transform }: { is: Kind; transform?: string }) {
+  const [w, h] = size.map((n) => n * cell);
+  return is === "condition" ? (
+    <path
+      className="body"
+      transform={transform}
+      d={`M${w / 2} 0L${w} ${h / 2}L${w / 2} ${h}L0 ${h / 2}Z`}
+    />
+  ) : (
+    <rect
+      className="body"
+      transform={transform}
+      width={w}
+      height={h}
+      rx={is === "operation" ? 2 : h / 2}
+    />
+  );
+}
 
 /** The flowchart. The lines find their ways by themselves. */
 export function GraphDesk({
@@ -230,10 +252,13 @@ export function GraphDesk({
       graph.blocks.find((b) => b.id === l.block)?.[l.exit] === led;
     return all.map((l) => (isOwn(l) ? l : (were.get(`${l.block} ${l.exit}`) ?? l))); // prettier-ignore
   }, [drawn, graph, held?.id, led]);
-  /** Where the block goes when it is let go: into a line, or after a block. */
+  /** Where the block goes when it is let go: to a place of a condition, into a
+   * line, or after a block. */
   const gone = held && !(moving && same(moving.now, moving.at));
-  const over = gone ? lineUnder(drawn, lines, held) : undefined;
-  const under = gone && !over ? blockUnder(drawn, held) : undefined;
+  const places = gone ? placesUnder(drawn, held, moving?.at) : undefined;
+  const over = gone && !places?.sure ? lineUnder(drawn, lines, held) : undefined; // prettier-ignore
+  const under = gone && !places?.sure && !over ? blockUnder(drawn, held) : undefined; // prettier-ignore
+  const place = over || under ? undefined : places?.to;
   const onWay = new Set(way?.map(([block, exit]) => `${block} ${exit}`));
   const wasOn = new Set(trail?.map(([block, exit]) => `${block} ${exit}`));
   const wasPassed = new Set(trail?.map(([block]) => block));
@@ -359,7 +384,9 @@ export function GraphDesk({
           ? dropped(graph, held, over)
           : under
             ? droppedOn(graph, held, under)
-            : settled(drawn, held),
+            : place
+              ? placed(graph, held, place)
+              : settled(drawn, held),
       );
     // An empty block that is pressed and not moved wants its text.
     else if (moving && held && hasText(held) && !held.text) setWriting(held.id);
@@ -406,14 +433,17 @@ export function GraphDesk({
       if (!isOver(e)) return;
       const block = bring(from, e);
       const all = { ...graph, blocks: [...graph.blocks, block] };
-      const line = lineUnder(all, routes(all, block.id), block);
-      const on = blockAt(graph, middle(block));
+      const { to, sure } = placesUnder(all, block);
+      const line = sure ? undefined : lineUnder(all, routes(all, block.id), block); // prettier-ignore
+      const on = sure ? undefined : blockAt(graph, middle(block));
       onChange(
         line
           ? dropped(graph, block, line)
           : on
             ? added(graph, block.is, { block: on.id }, block.id).graph
-            : settled(all, block),
+            : to
+              ? placed(all, block, to)
+              : settled(all, block),
       );
       if (hasText(block)) setWriting(block.id);
       onPick({ block: block.id });
@@ -645,6 +675,34 @@ export function GraphDesk({
               </g>
             );
           })}
+          {places?.all.map((p) => {
+            const from = drawn.blocks.find((b) => b.id === p.block);
+            if (!from || !held) return null;
+            const [x, y] = p.at.map((n) => n * cell);
+            const [[ox, oy]] = corner(from, p.side);
+            const [ix, iy] = door(p);
+            return (
+              <g
+                key={p.side}
+                data-screen
+                className="place"
+                data-side={p.side}
+                data-aim={p === place || undefined}
+              >
+                {
+                  p === place &&
+                  <path className="line" d={path([[ox, oy], [ix, oy], [ix, iy]])} /> // prettier-ignore
+                }
+                <Body is={held.is} transform={`translate(${x} ${y})`} />
+                <text
+                  x={x + (size[0] * cell) / 2}
+                  y={y + (size[1] * cell) / 2 + 4}
+                >
+                  {p.exit === "next" ? 1 : 0}
+                </text>
+              </g>
+            );
+          })}
           {drawn.blocks.map((block) => {
             const [x, y] = block.at.map((n) => n * cell);
             const [w, h] = size.map((n) => n * cell);
@@ -679,19 +737,7 @@ export function GraphDesk({
                       onPick({ block: block.id });
                   }}
                 >
-                  {block.is === "condition" ? (
-                    <path
-                      className="body"
-                      d={`M${w / 2} 0L${w} ${h / 2}L${w / 2} ${h}L0 ${h / 2}Z`}
-                    />
-                  ) : (
-                    <rect
-                      className="body"
-                      width={w}
-                      height={h}
-                      rx={plain ? h / 2 : 2}
-                    />
-                  )}
+                  <Body is={block.is} />
                   {(plain
                     ? [t(texts[block.is])]
                     : writing === block.id

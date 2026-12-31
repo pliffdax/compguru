@@ -97,6 +97,25 @@
 .graph .block[data-held] .body {
   fill-opacity: 0.3;
 }
+/* The places of a condition for the block that the hand holds. */
+.graph .place {
+  pointer-events: none;
+}
+.graph .place .body {
+  fill: none;
+  stroke: var(--pale);
+  stroke-dasharray: 4 3;
+}
+.graph .place text {
+  fill: var(--pale);
+  font-size: 12px;
+}
+.graph .place[data-aim] :is(.body, .line) {
+  stroke: var(--ink);
+}
+.graph .place[data-aim] text {
+  fill: var(--ink);
+}
 /* The arrow can be pulled too, and says so under the pointer. */
 .graph .tail {
   fill: none;

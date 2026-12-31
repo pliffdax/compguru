@@ -14,6 +14,10 @@
 - The lines of a condition begin at any two of its three lower corners. In a new one the line at 0 goes on
   below it. The beginning of a line is dragged to a free corner, or to the other exit, and then the two
   lead where the other one did. Files with such conditions are of format 5.
+- The blocks of a condition stand at its left, at its right or under it. While a block is held near a
+  condition its places are shown, each with its digit, and the line begins at the side of the place where
+  the block is let go. A block that is there already changes its side in the same way.
+- Lines that lead to one block no longer run together right at the exit of one of them.
 - A block that has its lines changes its place when it is dragged onto a line or onto a block, and what
   was before and after it joins. No line goes aslant, and no block comes to lie on another one.
 - An automaton is drawn or tried, by one switch over the sheet. While it is drawn there are only the graph
