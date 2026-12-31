@@ -19,18 +19,26 @@ import {
   aimAfter,
   aimBeside,
   added,
+  begun,
   blockAt,
+  blockUnder,
   changed,
+  corner,
+  cornerAt,
+  cornerOf,
   door,
   dropped,
+  droppedOn,
   exitsOf,
   firstAim,
   freshBlock,
+  hasText,
   isLoose,
   lineUnder,
   middle,
   removed,
   rowsOf,
+  settled,
   size,
   wayOut,
   type Block,
@@ -44,11 +52,12 @@ import {
 } from "./graph";
 import { routes } from "./route";
 import { faultOf, texts } from "./words";
+import { Written } from "./Written";
 
 const least = 0.3;
 const greatest = 3;
-/** The strip of what is chosen, at the lower edge. */
-const barRoom = 58;
+/** The line of words at the lower edge. */
+const wordsRoom = 34;
 const path = (points: Point[]) =>
   points.map(([x, y], i) => `${i ? "L" : "M"}${x * cell} ${y * cell}`).join("");
 
@@ -69,12 +78,14 @@ export function GraphDesk({
   machine,
   state,
   way,
+  trail,
   closed,
   picked,
   bringing,
+  writing,
+  onWrite: setWriting,
   onPick,
   onBrought,
-  onEnter,
   onChange,
 }: {
   svg: RefObject<SVGSVGElement | null>;
@@ -85,15 +96,18 @@ export function GraphDesk({
   state?: string;
   /** The lines of the transition that is looked at. */
   way?: Step["way"];
+  /** Those that the automaton has just gone along. */
+  trail?: Step["way"];
   /** It is looked at and not changed. */
   closed: boolean;
   picked: Picked | null;
   /** The kind of block that has been taken from the list. */
   bringing: Kind | null;
+  /** The block whose text is being written, in its place on the sheet. */
+  writing: string | null;
+  onWrite: (block: string | null) => void;
   onPick: (picked: Picked | null) => void;
   onBrought: () => void;
-  /** From the block that is picked to the strip that speaks of it. */
-  onEnter: () => void;
   onChange: (graph: Graph) => void;
 }) {
   const { t } = useSpeech();
@@ -133,7 +147,7 @@ export function GraphDesk({
     const from = [Math.min(...xs) - 4, Math.min(...ys) - 1];
     const to = [Math.max(...xs) + size[0] + 4, Math.max(...ys) + size[1] + 1];
     const [w, h] = [to[0] - from[0], to[1] - from[1]].map((n) => n * cell);
-    const high = room[1] - barRoom - 48;
+    const high = room[1] - wordsRoom - 48;
     const zoom = Math.max(least, Math.min(1.4, (room[0] - 32) / w, high / h));
     setView({
       x: (room[0] - w * zoom) / 2 - from[0] * cell * zoom,
@@ -164,7 +178,10 @@ export function GraphDesk({
       const [start, end] = [at(block.at[k], k), at(block.at[k] + size[k], k)];
       return start < from ? from - start : Math.min(0, to - end);
     };
-    const [x, y] = [by(0, 12, room[0] - 12), by(1, 48, room[1] - barRoom - 12)];
+    const [x, y] = [
+      by(0, 12, room[0] - 12),
+      by(1, 48, room[1] - wordsRoom - 12),
+    ];
     if (x || y) setView({ ...view, x: view.x + x, y: view.y + y });
   };
   const shows = useNow(() =>
@@ -174,6 +191,11 @@ export function GraphDesk({
     if (count > last.current) shows.current();
     last.current = count;
   }, [count, shows]);
+  // The sheet goes along with the automaton.
+  const follows = useNow(() =>
+    intoSight(graph.blocks.find((b) => b.id === state)),
+  );
+  useEffect(() => follows.current(), [state, follows]);
 
   // What is drawn -------------------------------------------------------------
   const moving = drag?.as === "block" ? drag : null;
@@ -188,13 +210,23 @@ export function GraphDesk({
     [graph, moving, brought],
   );
   const held = drawn.blocks.find((b) => b.id === (moving?.id ?? brought?.id));
-  const loose = held && isLoose(graph, held) ? held : undefined;
-  const lines = useMemo(() => routes(drawn, loose?.id), [drawn, loose?.id]);
-  /** The line that takes the block in when it is let go, and for a new block
-   * also the block that it comes after. */
-  const over = loose && lineUnder(drawn, lines, loose);
-  const under = over ? undefined : brought && blockAt(graph, middle(brought));
+  /** A block that has its place leaves the other lines where they were. */
+  const led = moving && held && !isLoose(graph, held) ? held.id : null;
+  const lines = useMemo(() => {
+    const all = routes(drawn, held?.id);
+    if (!led) return all;
+    const were = new Map(routes(graph).map((l) => [`${l.block} ${l.exit}`, l]));
+    const isOwn = (l: Line) =>
+      l.block === led ||
+      graph.blocks.find((b) => b.id === l.block)?.[l.exit] === led;
+    return all.map((l) => (isOwn(l) ? l : (were.get(`${l.block} ${l.exit}`) ?? l))); // prettier-ignore
+  }, [drawn, graph, held?.id, led]);
+  /** Where the block goes when it is let go: into a line, or after a block. */
+  const gone = held && !(moving && same(moving.now, moving.at));
+  const over = gone ? lineUnder(drawn, lines, held) : undefined;
+  const under = gone && !over ? blockUnder(drawn, held) : undefined;
   const onWay = new Set(way?.map(([block, exit]) => `${block} ${exit}`));
+  const wasOn = new Set(trail?.map(([block, exit]) => `${block} ${exit}`));
   const passed = new Set(way?.map(([block]) => block));
   // Lines may share a part, and there the one of the way lies on top, and the
   // one that is picked on top of it.
@@ -206,12 +238,25 @@ export function GraphDesk({
   // A line that is held by its arrow stays until the hand has moved.
   const pulled =
     drag?.as === "line" && (!drag.tail || drag.moved) ? drag : null;
+  const source = drawn.blocks.find((b) => b.id === pulled?.block);
+  /** The corner where the line will begin when it is let go. */
+  const start =
+    pulled && source && !pulled.aim && !pulled.tail
+      ? cornerAt(source, pulled.to)
+      : undefined;
   const target =
     pulled &&
     (pulled.aim
       ? drawn.blocks.find((b) => b.id === pulled.aim)
       : blockAt(drawn, pulled.to));
-  const aim = target && target.is !== "begin" ? target : null;
+  // A line comes back to its own block only through the door.
+  const inside =
+    pulled &&
+    !pulled.aim &&
+    target?.id === pulled.block &&
+    pulled.to[1] > target.at[1] + 0.8;
+  const aim =
+    target && target.is !== "begin" && !start && !inside ? target : null;
   const faulty = new Set(machine.faults.map((f) => f.block));
   const nameOf = (b?: Block) => (b ? b.text || t(texts[b.is]) : "");
   const lineName = (from: Block, exit: Exit, to?: Block) => {
@@ -287,18 +332,35 @@ export function GraphDesk({
   const up = (e: React.PointerEvent) => {
     if (drag?.as === "new" || pulled?.aim) return;
     setDrag(null);
-    if (moving && !same(moving.now, moving.at))
-      onChange(over && held ? dropped(graph, held, over) : drawn);
-    if (!pulled) return;
-    if (aim) {
-      if (
-        graph.blocks.find((b) => b.id === pulled.block)?.[pulled.exit] !==
-        aim.id
-      )
-        // prettier-ignore
-        onChange(changed(graph, pulled.block, { [pulled.exit]: aim.id }));
-    } else if (pulled.tail && !target && isOver(e))
-      onChange(removed(graph, pulled));
+    if (gone)
+      onChange(
+        over
+          ? dropped(graph, held, over)
+          : under
+            ? droppedOn(graph, held, under)
+            : settled(drawn, held),
+      );
+    // An empty block that is pressed and not moved wants its text.
+    else if (moving && held && hasText(held) && !held.text) setWriting(held.id);
+    if (!pulled || !source) return;
+    const next = start
+      ? begun(graph, source, pulled.exit, start)
+      : aim
+        ? source[pulled.exit] === aim.id
+          ? graph
+          : changed(graph, pulled.block, { [pulled.exit]: aim.id })
+        : pulled.tail && !target && isOver(e)
+          ? removed(graph, pulled)
+          : graph;
+    if (next === graph) return;
+    onChange(next);
+    // It has come to its place, and the next block does not go into it.
+    onPick(null);
+  };
+  /** Two presses on a block: its text. */
+  const twice = (e: React.MouseEvent) => {
+    const block = blockAt(graph, at(e));
+    if (block && hasText(block) && !closed) setWriting(block.id);
   };
   const isOver = (e: { clientX: number; clientY: number }) =>
     Boolean(box.current?.contains(document.elementFromPoint(e.clientX, e.clientY))); // prettier-ignore
@@ -320,14 +382,15 @@ export function GraphDesk({
       const block = bring(from, e);
       const all = { ...graph, blocks: [...graph.blocks, block] };
       const line = lineUnder(all, routes(all, block.id), block);
-      const after = blockAt(graph, middle(block));
+      const on = blockAt(graph, middle(block));
       onChange(
         line
           ? dropped(graph, block, line)
-          : after
-            ? added(graph, block.is, { block: after.id }, block.id).graph
-            : all,
+          : on
+            ? added(graph, block.is, { block: on.id }, block.id).graph
+            : settled(all, block),
       );
+      if (hasText(block)) setWriting(block.id);
       onPick({ block: block.id });
     },
   });
@@ -367,6 +430,7 @@ export function GraphDesk({
   };
   const keys = (e: React.KeyboardEvent) => {
     if (closed || e.ctrlKey || e.metaKey) return;
+    if (e.target instanceof HTMLInputElement) return;
     // What the hand holds goes back to where it was.
     if (e.key === "Escape" && drag && !pulled?.aim) {
       setDrag(null);
@@ -398,8 +462,12 @@ export function GraphDesk({
       onChange(removed(graph, spot));
       onPick(exit ? spot : null);
     } else if (e.key === "Escape") onPick(null);
-    else if (e.key === "Enter") onEnter();
-    else if (by && !spot.exit)
+    else if (e.key === "Enter") {
+      if (hasText(block)) setWriting(block.id);
+    } else if (by && exit && block.is === "condition") {
+      const at = by[1] > 0 ? "down" : by[0] > 0 ? "right" : by[0] < 0 && "left";
+      if (at) onChange(begun(graph, block, exit, at));
+    } else if (by && !spot.exit)
       onChange(
         changed(graph, block.id, {
           at: [block.at[0] + by[0], block.at[1] + by[1]],
@@ -411,6 +479,52 @@ export function GraphDesk({
   };
 
   const step = cell * view.zoom * (view.zoom < 0.6 ? 2 : 1);
+  const written = graph.blocks.find((b) => b.id === writing);
+  const onSheet = ([x, y]: Point) => ({
+    left: view.x + x * cell * view.zoom,
+    top: view.y + y * cell * view.zoom,
+  });
+  /** Where what is picked can be taken away: beside a block, or by the longest
+   * part of a line, where nothing else is. */
+  const bin = (): Point | null => {
+    const block = graph.blocks.find((b) => b.id === picked?.block);
+    if (closed || drag || !picked || !block) return null;
+    // An empty block asks for its text, and may have come by mistake.
+    if (writing && (writing !== picked.block || block.text)) return null;
+    /** The button is as large at any zoom. */
+    const away = Math.max(1.5, 20 / cell / view.zoom);
+    const room = Math.max(1.1, 15 / cell / view.zoom);
+    const free = ([x, y]: Point) => {
+      const near = (n: number, a: number, b: number) => n > Math.min(a, b) - room && n < Math.max(a, b) + room; // prettier-ignore
+      const on = lines.some(
+        ({ points }) =>
+        points.slice(1).some(([bx, by], i) => near(x, points[i][0], bx) && near(y, points[i][1], by)), // prettier-ignore
+      );
+      return !on && !graph.blocks.some(({ at: [bx, by] }) => near(x, bx, bx + size[0]) && near(y, by, by + size[1])); // prettier-ignore
+    };
+    const first = (all: Point[]) => all.find(free) ?? all[0];
+    if (!picked.exit) {
+      if (block.is === "begin") return null;
+      const [x, y] = block.at;
+      const [right, left] = [x + size[0] + away, x - away];
+      return first([[right, y], [left, y], [right, y + size[1]], [left, y + size[1]], [left, y - 1], [right, y - 1]]); // prettier-ignore
+    }
+    const line = lines.find((l) => rank(l) === 2)?.points;
+    if (!line) return null;
+    const parts = line.slice(1).map((b, i) => [line[i], b] as const);
+    const long = ([a, b]: readonly [Point, Point]) => Math.hypot(a[0] - b[0], a[1] - b[1]); // prettier-ignore
+    return first(
+      parts
+        .sort((a, b) => long(b) - long(a))
+        .flatMap(([a, b]): Point[] => {
+          const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          return a[0] === b[0]
+            ? [[x + away, y], [x - away, y]] // prettier-ignore
+            : [[x, y - away], [x, y + away]]; // prettier-ignore
+        }),
+    );
+  };
+  const binAt = bin();
   return (
     <div ref={box} className="sheet" onKeyDown={keys}>
       <svg
@@ -424,6 +538,7 @@ export function GraphDesk({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={() => setDrag(null)}
+        onDoubleClick={twice}
       >
         <defs data-screen>
           <pattern
@@ -477,6 +592,7 @@ export function GraphDesk({
                 data-line={`${block} ${exit}`}
                 data-chosen={chosen || undefined}
                 data-way={on || undefined}
+                data-trail={wasOn.has(`${block} ${exit}`) || undefined}
                 data-aim={(over?.block === block && over.exit === exit) || undefined} // prettier-ignore
               >
                 <path data-screen className="reach" d={path(points)} />
@@ -520,7 +636,7 @@ export function GraphDesk({
                   data-is={block.is}
                   data-chosen={(picked?.block === block.id && !picked.exit) || undefined} // prettier-ignore
                   data-aim={(aim ?? under)?.id === block.id || undefined}
-                  data-held={loose?.id === block.id || undefined}
+                  data-held={held?.id === block.id || undefined}
                   data-way={passed.has(block.id) || undefined}
                   data-now={state === block.id || undefined}
                   data-faulty={faulty.has(block.id) || undefined}
@@ -546,7 +662,12 @@ export function GraphDesk({
                       rx={plain ? h / 2 : 2}
                     />
                   )}
-                  {(plain ? [t(texts[block.is])] : rows).map((row, i, all) => (
+                  {(plain
+                    ? [t(texts[block.is])]
+                    : writing === block.id
+                      ? []
+                      : rows
+                  ).map((row, i, all) => (
                     <text
                       key={i}
                       x={w / 2}
@@ -563,16 +684,19 @@ export function GraphDesk({
                       {marks.get(block.id)}
                     </text>
                   )}
-                  {block.is === "condition" && (
-                    <>
-                      <text className="digit-of" x={w + 6} y={h / 2 - 5}>
-                        1
-                      </text>
-                      <text className="digit-of" x={-6} y={h / 2 - 5}>
-                        0
-                      </text>
-                    </>
-                  )}
+                  {block.is === "condition" &&
+                    exitsOf(block).map((exit) => {
+                      const [x, y] = {
+                        right: [w + 6, h / 2 - 5],
+                        left: [-6, h / 2 - 5],
+                        down: [w / 2 - 8, h + 11],
+                      }[cornerOf(block, exit)];
+                      return (
+                        <text key={exit} className="digit-of" x={x} y={y}>
+                          {exit === "next" ? 1 : 0}
+                        </text>
+                      );
+                    })}
                 </g>
                 {!closed &&
                   exitsOf(block).map((exit) => {
@@ -615,20 +739,73 @@ export function GraphDesk({
               </g>
             );
           })}
-          {pulled && (
-            <path
-              className="line pulled"
-              d={path([
-                wayOut(
-                  drawn.blocks.find((b) => b.id === pulled.block) ?? drawn.blocks[0], // prettier-ignore
-                  pulled.exit,
-                )[0],
-                aim ? door(aim) : pulled.to,
-              ])}
-            />
+          {pulled && source && (
+            <>
+              {!pulled.aim &&
+                !pulled.tail &&
+                source.is === "condition" &&
+                (["right", "left", "down"] as const).map((at) => {
+                  const [[x, y]] = corner(source, at);
+                  return (
+                    <circle
+                      key={at}
+                      className="exit"
+                      data-open
+                      data-aim={start === at || undefined}
+                      cx={x * cell}
+                      cy={y * cell}
+                      r={start === at ? 6 : 3.5}
+                    />
+                  );
+                })}
+              {!start && (
+                <path
+                  className="line pulled"
+                  d={path([
+                    wayOut(source, pulled.exit)[0],
+                    aim ? door(aim) : pulled.to,
+                  ])}
+                />
+              )}
+            </>
           )}
         </g>
       </svg>
+      {written && (
+        <Written
+          key={written.id}
+          name={`${t(texts[written.is])}: ${t(written.is === "condition" ? texts.input : texts.signals).toLowerCase()}`}
+          value={written.text ?? ""}
+          at={onSheet(middle(written))}
+          wide={size[0] * cell * view.zoom * 0.8}
+          zoom={view.zoom}
+          onChange={(text) => onChange(changed(graph, written.id, { text }))}
+          onDone={(byKeys) => {
+            setWriting(null);
+            if (byKeys) svg.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {binAt && picked && (
+        <button
+          type="button"
+          className="icon take-away"
+          style={onSheet(binAt)}
+          aria-label={t(texts.remove)}
+          title={t(texts.remove)}
+          onKeyDown={(e) => {
+            // Enter presses the button, and does not open the block.
+            if (e.key === "Enter") e.stopPropagation();
+          }}
+          onClick={() => {
+            onChange(removed(graph, picked));
+            onPick(null);
+            svg.current?.focus({ preventScroll: true });
+          }}
+        >
+          <Icon is="bin" />
+        </button>
+      )}
       <p className="hint" role="status">
         {pulled?.aim && aim
           ? t(texts.leads).replace("%", () => nameOf(aim))

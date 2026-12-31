@@ -18,6 +18,7 @@ fn graph(kind: Type, trigger: Trigger) -> Graph {
         text: text.into(),
         next: (!next.is_empty()).then(|| next.into()),
         other: (!other.is_empty()).then(|| other.into()),
+        corners: None,
     };
     let mut blocks = vec![
         block("a", Kind::Begin, "", "b", ""),

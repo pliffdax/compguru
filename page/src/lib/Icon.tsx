@@ -16,6 +16,7 @@ const paths = {
   up: "M8 13V3.5M4 7.5l4-4l4 4",
   down: "M8 3v9.5M4 8.5l4 4l4-4",
   opens: "M4 6l4 4l4-4",
+  back: "M9.5 4L5.5 8l4 4",
   done: "M3.5 8.5l3 3l6-7",
   copy: "M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z",
   doc: "M4 2.5h5.5L12.5 5.5v8H4zM6.5 8.5h4M6.5 11h4",

@@ -15,6 +15,12 @@ export const texts = {
     "This circuit is in a library. Its inputs can be changed here, and its drawing in the library itself.",
     "Це схема з бібліотеки. Тут можна змінювати входи, а креслення – лише в самій бібліотеці.",
   ],
+  closedInside: [
+    "You are inside of an element of “%”. The inputs can be changed here, and the drawing in its library.",
+    "Ви всередині елемента зі схеми «%». Тут можна змінювати входи, а креслення – лише в бібліотеці.",
+  ],
+  stuck: ["The automaton cannot go.", "Автомат не піде."],
+  path: ["Where this circuit is", "Де ця схема"],
   onGraph: [
     "This is an automaton: it has blocks of a graph and no elements.",
     "Це автомат: у ньому блоки графа, а не елементи.",

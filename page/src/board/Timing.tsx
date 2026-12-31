@@ -141,15 +141,16 @@ export function Timing({
     const { press } = edge;
     const at = Math.max(1, moment(place(e)[0]));
     if (at === press.at) return;
+    // The core may have given the presses anew while the hand held one.
+    const isHeld = (p: Press) => p.signal === press.signal && p.at === press.at;
     // A front that passes its neighbour takes the pulse away.
     const [a, b] = [Math.min(at, press.at), Math.max(at, press.at)];
     onPresses(
       presses
         .filter(
-          (p) =>
-            p === press || p.signal !== press.signal || p.at < a || p.at > b,
+          (p) => isHeld(p) || p.signal !== press.signal || p.at < a || p.at > b,
         )
-        .map((p) => (p === press ? { ...p, at } : p)),
+        .map((p) => (isHeld(p) ? { ...p, at } : p)),
     );
   };
   return (

@@ -11,6 +11,8 @@ const ways: Point[] = [
 const bend = 3;
 const along = 8;
 const around = 6;
+/** A cell of a block. Only a line that has no other way goes over it. */
+const over = 60;
 /** Cells of the sheet and steps of the search. Beyond them a line is straight. */
 const cells = 5e5;
 const steps = 1e6;
@@ -117,10 +119,11 @@ export function routes({ blocks }: Graph, loose?: string): Line[] {
         const [x, y] = [(at % wide) + dx, Math.floor(at / wide) + dy];
         if (x < 0 || y < 0 || x >= wide || y >= high) return;
         const cell = y * wide + x;
-        if (body[cell]) return;
         const same = taken[d & 1][cell];
         const price =
-          (same === to + 1 ? 0.6 : same ? along : 1) + (d === dir ? 0 : bend);
+          (same === to + 1 ? 0.6 : same ? along : 1) +
+          (d === dir ? 0 : bend) +
+          (body[cell] ? over : 0);
         // Into the door from above.
         const turn = cell === last && d !== 1 ? bend : 0;
         const k = cell * 4 + d;
@@ -148,7 +151,7 @@ export function routes({ blocks }: Graph, loose?: string): Line[] {
       taken[k & 1][at] ||= to + 1;
       points.unshift([(at % wide) + x0, Math.floor(at / wide) + y0]);
     }
-    // Shut in: a straight line is better than none.
+    // No time is left: a straight line is better than none.
     lines.push({
       block: from.id,
       exit,

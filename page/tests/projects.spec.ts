@@ -530,3 +530,24 @@ test("the hand is free again in the next circuit", async ({ page }) => {
   await still(page);
   await expect(hand).toHaveCount(0);
 });
+
+test("the name of the project leads to all projects, and work waits there", async ({
+  page,
+}) => {
+  const { id } = await opened(page, { elements: [{ part: "and2", at: [10, 10] }] }); // prettier-ignore
+  await ask(page, "project_rename", { project: id, name: "Чекає" });
+  await page.locator('[data-element="0"] .body').click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".save[data-unsaved]")).toBeVisible();
+  await page.getByRole("button", { name: "До всіх проєктів: Чекає" }).click();
+  await expect(page.locator(".begin h1")).toBeVisible();
+  await page.locator(".begin").getByRole("button", { name: "Чекає" }).click(); // prettier-ignore
+  await expect(page.locator(".sheet .part")).toHaveCount(1);
+  await expect(page.locator(".save[data-unsaved]")).toBeVisible();
+  // Its name is changed in the menu.
+  await page.locator("[popovertarget=project-menu]").click();
+  await page.getByRole("button", { name: "Перейменувати проєкт…" }).click();
+  await page.locator("dialog input").fill("Інша"); // prettier-ignore
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".rail .project")).toHaveText("Інша");
+});

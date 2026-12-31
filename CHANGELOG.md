@@ -10,6 +10,19 @@
   it comes after it. A block that nothing leads to goes into a line in the same way.
 - A line of a graph is pulled by its arrow: to another block, or to an empty place, which takes it away.
   Escape puts back what the hand holds.
+- The text of a block is written in the block: two clicks on it, or one on an empty block.
+- The lines of a condition begin at any two of its three lower corners. In a new one the line at 0 goes on
+  below it. The beginning of a line is dragged to a free corner, or to the other exit, and then the two
+  lead where the other one did. Files with such conditions are of format 5.
+- A block that has its lines changes its place when it is dragged onto a line or onto a block, and what
+  was before and after it joins. No line goes aslant, and no block comes to lie on another one.
+- "Run" of an automaton gives its clock by itself, and the graph shows the way of the last tact. If the
+  graph has a fault, "Run" and "Tact" say which one.
+- The name of the project leads to the start screen, and unsaved work waits there. It is renamed in the
+  menu.
+- Inside of an element a line above the drawing says where it is, and leads back.
+- The value of an input that stands right at an element no longer covers the names of its pins.
+- The words of a memory come to rest on whole rows.
 
 ## 0.0.7 (30 December 2026)
 

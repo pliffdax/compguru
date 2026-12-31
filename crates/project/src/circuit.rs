@@ -543,6 +543,12 @@ impl Circuit {
             })
     }
 
+    /// Whether a line of its graph begins at a corner of its own.
+    pub(crate) fn cornered(&self) -> bool {
+        let mut blocks = self.graph.iter().flat_map(|g| &g.blocks);
+        blocks.any(|b| b.corners.is_some())
+    }
+
     /// The text of the file: one element, wire or name on a line.
     pub fn write(&self) -> String {
         let mut out = String::from("{\n");

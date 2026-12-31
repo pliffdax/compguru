@@ -28,6 +28,7 @@ import {
   move,
   nameHere,
   outline,
+  outward,
   path,
   taken,
 } from "./doc";
@@ -891,11 +892,14 @@ export function Desk({
             ))}
             {shown.names.map((n, i) => {
               const signal = signals.get(n.name);
+              // A name that says nothing of its place stands off the drawing,
+              // so that its digit covers no pin.
+              const side = n.shift?.some(Boolean) ? 0 : outward(shown, parts, n.at); // prettier-ignore
               return (
                 <Tag
                   key={i}
                   index={i}
-                  name={n}
+                  name={side ? sided(n, side) : n}
                   value={signal?.value}
                   input={signal?.input === true}
                   chosen={marked.names.has(i)}
@@ -1030,6 +1034,16 @@ const less = (a: Choice, b: Choice): Choice =>
       kinds.map((k) => [k, [...a[k]].filter((i) => !b[k].has(i))]),
     ),
   );
+
+const sides = new WeakMap<Name, Name>();
+/** The same name beside its place. It stays the same object as long as it is. */
+const sided = (name: Name, side: number): Name => {
+  const known = sides.get(name);
+  if (known?.shift?.[0] === side) return known;
+  const next = { ...name, shift: [side, 0] as Point };
+  sides.set(name, next);
+  return next;
+};
 
 const Tag = memo(function Tag({
   index,

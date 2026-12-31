@@ -1,7 +1,7 @@
 import { Amount } from "../board/Inspector";
 import { useSpeech } from "../lib/language";
 import { Choice } from "./Choice";
-import { added, type Graph, type Kind, type Picked } from "./graph";
+import { added, hasText, type Graph, type Kind, type Picked } from "./graph";
 import { texts } from "./words";
 
 const kinds: Kind[] = ["operation", "condition", "end"];
@@ -17,6 +17,7 @@ export function GraphSide({
   picked,
   onPick,
   onBring,
+  onWrite,
   onChange,
 }: {
   graph: Graph;
@@ -24,6 +25,8 @@ export function GraphSide({
   onPick: (picked: Picked) => void;
   /** A press on a block takes it, so that it can be dragged to the sheet. */
   onBring: (is: Kind) => void;
+  /** A new block asks for its text at once. */
+  onWrite: (block: string) => void;
   onChange: (graph: Graph) => void;
 }) {
   const { t } = useSpeech();
@@ -51,6 +54,7 @@ export function GraphSide({
                 const next = added(graph, is, picked);
                 onChange(next.graph);
                 onPick({ block: next.id });
+                if (hasText({ is })) onWrite(next.id);
               }}
             >
               <svg width={40} height={26} aria-hidden>

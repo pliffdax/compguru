@@ -14,7 +14,7 @@ pub use standard::{Sizes, key_of, name_of};
 
 /// The number of the format. A change of what a file may hold changes it, and
 /// `docs/format.md` with it.
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 
 /// Eight letters and digits that nothing else in a project has.
 pub fn new_id() -> String {

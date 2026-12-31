@@ -833,7 +833,7 @@ export function below(board: Board, parts: Parts, piece: Board): Point {
 }
 
 /** To which side of a place nothing goes on: it ends a leg or a line. */
-function outward(board: Board, parts: Parts, at: Point): number {
+export function outward(board: Board, parts: Parts, at: Point): number {
   for (const e of board.elements) {
     const shape = parts.get(e.part)?.shape;
     const i = shape ? ends(shape, e.at).findIndex((p) => same(p, at)) : -1;

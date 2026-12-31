@@ -10,9 +10,9 @@ import {
 import { createPortal } from "react-dom";
 import { Problem } from "../lib/host";
 import {
-  GraphBar,
   GraphDesk,
   GraphSide,
+  faultOf,
   graphTexts,
   Steps,
   type Functions,
@@ -98,6 +98,8 @@ type Pressed = Pick<
 
 /** Time between two steps while the circuit runs. */
 const tick = 90;
+/** Steps from one edge of C to the next one while an automaton runs. */
+const half = 5;
 
 /** What a circuit does, beside its drawing. */
 export type Panel = "diagram" | "table";
@@ -160,6 +162,7 @@ export function BoardPage({
   brought,
   onBrought,
   onInside,
+  path,
   onGraph,
   onAdd,
   sets,
@@ -211,6 +214,8 @@ export function BoardPage({
   onBrought: () => void;
   /** The person wants to see the circuit behind an element. */
   onInside: (id: string) => void;
+  /** The way into this circuit from the one that the person began with. */
+  path?: { name: string; onGo?: () => void }[];
   /** An automaton of AFDK, by its key, is to become a circuit. */
   onGraph: (element: number) => void;
   /** With what the person has to know of it. */
@@ -259,25 +264,40 @@ export function BoardPage({
     : given;
   /** Circuits that are taken into the hand and not on the sheet yet. */
   const [taken, setTaken] = useState<Own[]>([]);
+  /** What C has done by itself while an automaton ran. It belongs to the
+   * project only once the person has done something with the inputs. */
+  const [beats, setBeats] = useState<Press[]>([]);
   const board = useMemo(() => {
     const known = new Set(drawing.library.map((o) => o.key));
     const more = taken.filter((o) => !known.has(o.key));
     return {
       ...drawing,
+      presses: beats.length
+        ? tidyPresses([...drawing.presses, ...beats])
+        : drawing.presses,
       time: moment,
       library: more.length ? [...drawing.library, ...more] : drawing.library,
     };
-  }, [drawing, moment, taken]);
+  }, [drawing, moment, taken, beats]);
   const store = (next: Board) => {
     setMoment(next.time);
     const same = (Object.keys(next) as (keyof Board)[]).every(
       (k) => k === "time" || board[k] === next[k],
     );
-    if (!same) onChange(next);
+    if (same) return;
+    setBeats([]);
+    const own = { ...drawing, presses: next.presses, time: next.time };
+    const plain =
+      JSON.stringify(next.presses) === JSON.stringify(drawing.presses) &&
+      (Object.keys(next) as (keyof Board)[]).every(
+        (k) => k === "presses" || own[k] === next[k],
+      );
+    if (!plain) onChange(next);
   };
   const [chosen, choose] = useState<Choice>(nothing);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [bringing, setBringing] = useState<Kind | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
   /** What is seen on the graph in copper, as long as the graph is the same. */
   const [way, setWay] = useState<(Lit & { of: string }) | null>(null);
   const graph = machine?.graph;
@@ -322,10 +342,33 @@ export function BoardPage({
     api.run(project, b, false, signal);
   const shown = useLatest(now, ask);
   const known = useLatest(whole, ask);
+  /** Right before the last rise of C that an automaton has seen. */
+  const rise = machine && board.presses.findLast((p) => p.signal === "C" && p.value && p.at <= time)?.at; // prettier-ignore
+  const eve = useMemo(
+    () =>
+      rise
+        ? { ...board, presses: board.presses.filter((p) => p.at < rise), time: rise } // prettier-ignore
+        : null,
+    [board, rise],
+  );
+  const stood = useLatest(eve, ask);
   const run = shown?.is ?? null;
   const later = whole && known ? known.is : run;
   /** The state of the automaton. */
   const state = run?.states.at(0)?.[1] ?? 0;
+  /** The lines that it has just gone along. */
+  const trail = useMemo(() => {
+    const from = stood?.is.states.at(0)?.[1];
+    if (!machine || !rise || from === undefined || time <= rise) return undefined; // prettier-ignore
+    const { inputs, steps } = machine.is;
+    const on = inputs.map((name) => (valueAt(board.presses, name, rise) ? "1" : "0")); // prettier-ignore
+    return steps.find(
+      (s) =>
+        s.from === from &&
+        s.to === state &&
+        [...s.when].every((w, i) => w === "-" || w === on[i]),
+    )?.way;
+  }, [stood, machine, rise, time, state, board.presses]);
   const signals = useMemo(
     () => pick(later?.signals ?? [], board.diagram),
     [later, board.diagram],
@@ -342,7 +385,7 @@ export function BoardPage({
 
   // Tacts ------------------------------------------------------------------
   /** What can be the clock, and the signals that say nothing else. */
-  const [clocks, beats] = useMemo(() => {
+  const [clocks, ticks] = useMemo(() => {
     const legs = legsOf(board, parts);
     const { of } = nets(board, legs);
     const driven = new Set<string>();
@@ -374,14 +417,14 @@ export function BoardPage({
     });
     const place = new Map(names.map((n, i) => [n, i]));
     return pick(own, names)
-      .filter((s) => !beats.has(s.name) && (!place.size || place.has(s.name)))
+      .filter((s) => !ticks.has(s.name) && (!place.size || place.has(s.name)))
       .sort((a, b) => (place.get(a.name) ?? 0) - (place.get(b.name) ?? 0))
       .map((s) =>
         s.input
           ? { ...s, value: valueAt(board.presses, s.name, time) ? "1" : "0" }
           : s,
       );
-  }, [later, beats, board.table, board.presses, time]);
+  }, [later, ticks, board.table, board.presses, time]);
   const busy = useRef(false);
   const tact = () => {
     if (!clock || busy.current) return;
@@ -532,9 +575,24 @@ export function BoardPage({
           .map((name) => run.signals.find((s) => s.name === name)?.value ?? "")
           .join("")
       : null;
+  /** A graph with a fault goes nowhere, and the person has to know why. */
+  const stuck = () => {
+    if (!machine || machine.is.states.length) return false;
+    const fault = machine.is.faults.find((f) => !f.mild);
+    const block = machine.graph.blocks.find((b) => b.id === fault?.block);
+    if (fault) {
+      const name = block ? block.text || t(graphTexts[block.is]) : "";
+      const [en, uk] = faultOf(fault, name);
+      const [first, own] = texts.stuck;
+      say([`${first} ${en}`, `${own} ${uk}`]);
+    }
+    if (block) point({ block: block.id });
+    return true;
+  };
   /** C of an automaton goes to 0 and then to 1, and the outputs answer. What C
    * would have done later belongs to another run. */
   const pulse = () => {
+    if (stuck()) return;
     const at = neat(time + 10);
     const before = board.presses.filter((p) => p.signal !== "C" || p.at < time);
     const presses = tidyPresses([
@@ -551,9 +609,22 @@ export function BoardPage({
     setFar((f) => Math.max(f, then));
     store({ ...board, presses, time: then });
   };
+  /** While an automaton runs, C goes up and down by itself. What the person
+   * has drawn for later comes first. */
+  const beat = () => {
+    if (!machine?.is.states.length) return;
+    const last = board.presses.findLast((p) => p.signal === "C");
+    const low = last?.value === false;
+    const answer = Math.ceil(machine.graph.delays?.[1] ?? 1) + 1;
+    if (last && time < last.at + (low ? half : Math.max(half, answer))) return;
+    setBeats((all) => [...all, { at: neat(time), signal: "C", value: low }]);
+  };
   const live = useRef<(by: number) => void>(() => undefined);
   useEffect(() => {
-    live.current = (by) => goTo(time + by);
+    live.current = (by) => {
+      beat();
+      goTo(time + by);
+    };
   });
   const goes = running !== null;
   useEffect(() => {
@@ -562,6 +633,7 @@ export function BoardPage({
     return () => clearInterval(timer);
   }, [goes]);
   const play = () => {
+    if (running === null && stuck()) return;
     if (running === null) setRunning(board.time);
     else {
       setRunning(null);
@@ -918,13 +990,21 @@ export function BoardPage({
       {side &&
         createPortal(
           closed ? (
-            <p className="hint aside">{t(texts.closed)}</p>
+            <p className="hint aside">
+              {path && path.length > 1
+                ? t(texts.closedInside).replace(
+                    "%",
+                    () => path[path.length - 2].name,
+                  )
+                : t(texts.closed)}
+            </p>
           ) : machine ? (
             <GraphSide
               graph={machine.graph}
               picked={picked}
               onPick={point}
               onBring={setBringing}
+              onWrite={setWriting}
               onChange={machine.onChange}
             />
           ) : (
@@ -953,24 +1033,15 @@ export function BoardPage({
               machine={machine.is}
               state={machine.is.states.at(state)}
               way={way?.way}
+              trail={trail}
               closed={closed}
               picked={picked}
               bringing={bringing}
+              writing={writing}
+              onWrite={setWriting}
               onPick={point}
               onBrought={() => setBringing(null)}
-              onEnter={toBar}
               onChange={machine.onChange}
-            />
-          )}
-          {machine && !closed && (
-            <GraphBar
-              graph={machine.graph}
-              picked={picked}
-              onChange={machine.onChange}
-              onDone={(gone) => {
-                if (gone) setPicked(null);
-                toSheet();
-              }}
             />
           )}
           {!machine && (
@@ -1030,25 +1101,44 @@ export function BoardPage({
               }
             </Desk>
           )}
-          <div className="steps" role="group" aria-label={t(texts.steps)}>
-            <button
-              type="button"
-              disabled={!undo}
-              title={t(texts.undo)}
-              aria-label={t(texts.undo)}
-              onClick={() => step(true)}
-            >
-              <Icon is="undo" />
-            </button>
-            <button
-              type="button"
-              disabled={!redo}
-              title={t(texts.redo)}
-              aria-label={t(texts.redo)}
-              onClick={() => step(false)}
-            >
-              <Icon is="redo" />
-            </button>
+          <div className="top">
+            {!closed && (
+              <div className="steps" role="group" aria-label={t(texts.steps)}>
+                <button
+                  type="button"
+                  disabled={!undo}
+                  title={t(texts.undo)}
+                  aria-label={t(texts.undo)}
+                  onClick={() => step(true)}
+                >
+                  <Icon is="undo" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!redo}
+                  title={t(texts.redo)}
+                  aria-label={t(texts.redo)}
+                  onClick={() => step(false)}
+                >
+                  <Icon is="redo" />
+                </button>
+              </div>
+            )}
+            {path && path.length > 1 && (
+              <nav className="path" aria-label={t(texts.path)}>
+                {path.map(({ name, onGo }, i) =>
+                  onGo ? (
+                    <button key={i} type="button" onClick={onGo}>
+                      {name}
+                    </button>
+                  ) : (
+                    <span key={i} aria-current="true">
+                      {name}
+                    </span>
+                  ),
+                )}
+              </nav>
+            )}
           </div>
           <p className="said" role="status">
             {said && t(said)}
@@ -1153,6 +1243,7 @@ export function BoardPage({
                     {...sets}
                     onChoose={(i) => {
                       sets.choose(i);
+                      setBeats([]);
                       setRunning(null);
                       setFar(0);
                       setMoment(0);

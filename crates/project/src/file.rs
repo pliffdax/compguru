@@ -25,6 +25,8 @@ const WORK: &str = "manifest.json";
 const PLAIN: u32 = 2;
 /// The same without looks of one's own.
 const USUAL: u32 = 3;
+/// The same without conditions whose lines begin at other corners.
+const DRESSED: u32 = 4;
 /// The folder of the libraries, each in one that is called by its ID.
 const LIBRARIES: &str = "libraries";
 
@@ -139,10 +141,15 @@ fn collect(project: &Project, at: &str, files: &mut Files) {
         && project.given.is_none()
         && project.libraries.is_empty()
         && !elements.any(|e| recent(&e.part));
-    let format = match project.circuits.iter().any(|(_, c)| c.dressed()) {
-        true => FORMAT,
-        false if plain => PLAIN,
-        false => USUAL,
+    let any = |of: fn(&Circuit) -> bool| project.circuits.iter().any(|(_, c)| of(c));
+    let format = if any(Circuit::cornered) {
+        FORMAT
+    } else if any(Circuit::dressed) {
+        DRESSED
+    } else if plain {
+        PLAIN
+    } else {
+        USUAL
     };
     add("format", format.to_string());
     add("kind", json(&"project"));

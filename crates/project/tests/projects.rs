@@ -1,7 +1,7 @@
 //! Projects of several circuits: what they are, and how their files are kept.
 use compguru_board::{
     doc::{Board, Item, Name, Press},
-    graph::{Block, Graph, Kind},
+    graph::{Block, Corner, Graph, Kind},
     own::{Look, Side},
     run,
 };
@@ -236,7 +236,7 @@ fn the_look_of_an_element_is_kept_and_changes_nothing_else() {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut text = String::new();
     zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
-    assert!(text.contains(&format!("\"format\": {FORMAT}")));
+    assert!(text.contains("\"format\": 4"));
 }
 
 /// Y1 and then Y2, or nothing while X is 0.
@@ -248,6 +248,7 @@ fn machine() -> Graph {
         text: text.into(),
         next: next.first().map(|n| (*n).into()),
         other: next.get(1).map(|n| (*n).into()),
+        ..Default::default()
     };
     Graph {
         blocks: vec![
@@ -423,9 +424,9 @@ fn a_strange_file_gets_a_message() {
         assert_eq!(code(&bytes), "project_damaged", "{name}");
     }
 
-    let newer = replaced(0, "\"format\": 2", "\"format\": 5, \"new\": []");
+    let newer = replaced(0, "\"format\": 2", "\"format\": 6, \"new\": []");
     let refused = read(&newer).unwrap_err();
-    assert_eq!((refused.code, &*refused.field), ("project_newer", "5"));
+    assert_eq!((refused.code, &*refused.field), ("project_newer", "6"));
     for (file, from, to, wanted) in [
         (0, "\"kind\"", "\"kin\"", "project_damaged"),
         (0, "\"project\"", "\"library\"", "project_newer"),
@@ -485,6 +486,37 @@ fn a_project_that_unfolds_without_end_is_refused() {
 }
 
 #[test]
+fn the_lines_of_a_condition_begin_where_they_were_put() {
+    let mut project = Project::new("P", "Machine");
+    let mut graph = machine();
+    let text = |graph: &Graph, project: &mut Project| {
+        project.circuits[0].1 = Circuit::machine("Machine", graph.clone());
+        let bytes = write(project).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut text = String::new();
+        zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
+        (read(&bytes).map(|p| p == *project), text)
+    };
+    let (_, plain) = text(&graph, &mut project);
+    assert!(plain.contains("\"format\": 4"));
+    graph.blocks[1].corners = Some([Corner::Left, Corner::Down]);
+    let (same, cornered) = text(&graph, &mut project);
+    assert!(same.unwrap() && cornered.contains(&format!("\"format\": {FORMAT}")));
+    // Two lines do not share a corner, and no other block has them.
+    graph.blocks[1].corners = Some([Corner::Down, Corner::Down]);
+    assert_eq!(
+        text(&graph, &mut project).0.unwrap_err().code,
+        "project_damaged"
+    );
+    graph.blocks[1].corners = None;
+    graph.blocks[2].corners = Some([Corner::Left, Corner::Down]);
+    assert_eq!(
+        text(&graph, &mut project).0.unwrap_err().code,
+        "project_damaged"
+    );
+}
+
+#[test]
 fn an_element_has_a_note_and_a_folder() {
     let mut project = Project::new("P", "Counter");
     let main = project.main.clone();
@@ -510,7 +542,7 @@ fn an_element_has_a_note_and_a_folder() {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
         let mut text = String::new();
         zip.by_index(0).unwrap().read_to_string(&mut text).unwrap();
-        text.contains(&format!("\"format\": {FORMAT}"))
+        text.contains("\"format\": 4")
     };
     assert!(format(bytes) && !format(plain));
 }

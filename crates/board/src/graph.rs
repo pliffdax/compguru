@@ -32,6 +32,15 @@ pub enum Kind {
     Condition,
 }
 
+/// The corner of a condition where a line leaves it. The upper one is its door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Corner {
+    Left,
+    Right,
+    Down,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Block {
@@ -48,6 +57,10 @@ pub struct Block {
     /// That of a condition at 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<String>,
+    /// Where the lines of a condition begin, that at 1 and that at 0. On the
+    /// right and on the left if nothing is said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corners: Option<[Corner; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,7 +344,11 @@ impl Graph {
             let short = |t: &str, most: usize| t.chars().nth(most).is_none();
             let plain = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
             let id = !b.id.is_empty() && b.id.bytes().all(plain) && short(&b.id, LONG);
-            id && b.at.iter().all(near) && short(&b.text, TEXT)
+            let apart = |[a, b]: [Corner; 2]| a != b;
+            let corners = b
+                .corners
+                .is_none_or(|c| b.is == Kind::Condition && apart(c));
+            id && b.at.iter().all(near) && short(&b.text, TEXT) && corners
         };
         let past = |d: &f64| (0.0..=TIME).contains(d);
         self.delays.iter().all(past)
