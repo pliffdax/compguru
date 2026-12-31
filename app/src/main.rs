@@ -112,11 +112,8 @@ fn start(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>> {
             store.copy();
         }
     });
-    let files: Vec<_> = std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with('-'))
-        .collect();
-    windows::begin(app.handle(), &files);
+    let files = std::env::args().skip(1).filter(|a| !a.starts_with('-'));
+    windows::begin(app.handle(), files.collect());
     Ok(())
 }
 
@@ -125,8 +122,7 @@ fn main() {
     if !checking() {
         // Two programs would copy unsaved work into one folder.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            let files: Vec<_> = args.into_iter().skip(1).collect();
-            windows::begin(app, &files);
+            windows::begin(app, args.into_iter().skip(1).collect());
         }));
     }
     #[allow(unused_mut)]
@@ -134,6 +130,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Asked::default())
         .manage(windows::Showing::default())
+        .manage(windows::Beginning::default())
         .invoke_handler(tauri::generate_handler![
             ask,
             forget,
@@ -161,8 +158,8 @@ fn main() {
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
             let files = urls.iter().filter_map(|u| u.to_file_path().ok());
-            let files: Vec<_> = files.map(|p| p.to_string_lossy().into_owned()).collect();
-            windows::begin(app, &files);
+            let files = files.map(|p| p.to_string_lossy().into_owned()).collect();
+            windows::begin(app, files);
         }
         // What is not saved comes back the next time.
         RunEvent::Exit => app.state::<Arc<Store>>().copy(),

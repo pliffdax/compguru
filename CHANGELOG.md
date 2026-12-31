@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Windows the program no longer hangs when it is started again while its first window still opens.
+- Starting the program again brings its window to the front.
 - A new block of a graph finds its place without a block being chosen: it comes before the end, and all
   lines that led there lead to it.
 - A block is dragged from the list to the sheet. Let go on a line it goes into the line, and on a block

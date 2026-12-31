@@ -15,6 +15,10 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 /// The project in each window, by the label of the window.
 pub type Showing = Mutex<HashMap<String, u32>>;
 
+/// Held while the windows of one start are made, so that two starts do not both find none.
+#[derive(Default)]
+pub struct Beginning(Mutex<()>);
+
 /// `address` is what stands after the name of the page: `?project=1`.
 fn create(app: &AppHandle, address: &str) -> tauri::Result<WebviewWindow> {
     sized(app, address, [1280.0, 820.0])
@@ -37,12 +41,37 @@ fn sized(app: &AppHandle, address: &str, size: [f64; 2]) -> tauri::Result<Webvie
     builder.build()
 }
 
+/// The window to show to a person who starts the program again.
+fn front(app: &AppHandle) -> Option<WebviewWindow> {
+    let windows = app.webview_windows();
+    let focused = windows.values().find(|w| w.is_focused().unwrap_or(false));
+    focused.or_else(|| windows.values().next()).cloned()
+}
+
 /// A window for each file, or one with the start screen.
-pub fn begin(app: &AppHandle, paths: &[String]) {
+///
+/// It is never done on the main thread. While Windows makes a window, it hands over a second start of the
+/// program, and a window that is made inside of another one never ends.
+pub fn begin(app: &AppHandle, paths: Vec<String>) {
+    let app = app.clone();
+    std::thread::spawn(move || open(&app, &paths));
+}
+
+fn open(app: &AppHandle, paths: &[String]) {
+    let beginning = app.state::<Beginning>();
+    let _alone = lock(&beginning.0);
     let opened = paths.iter().filter(|p| !p.starts_with('-'));
     let opened: Vec<_> = opened.map(|p| files::open(app, Path::new(p))).collect();
-    if opened.is_empty() && app.webview_windows().is_empty() {
-        let _ = create(app, "");
+    if opened.is_empty() {
+        match front(app) {
+            Some(window) => {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            None => {
+                let _ = create(app, "");
+            }
+        }
     }
     for project in opened {
         let done = match project {
