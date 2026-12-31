@@ -148,6 +148,9 @@ export const core = {
   /** `force` when the person has agreed to an update. */
   takeLibrary: (project: number, data: string, force = false) =>
     call<Taken>("library_take", { project, data, force }),
+  /** A ready circuit out of a library of the program. */
+  takeBlock: (project: number, library: string, name: string, force = false) =>
+    call<Taken>("block_take", { project, library, name, force }),
   dropLibrary: (project: number, library: string) =>
     call<null>("library_drop", { project, library }),
   /** The file for others. */

@@ -20,7 +20,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `cargo run --release --quiet --locked --example serve -- ${core}`,
+      // The plugin that the tests install is built first.
+      command: `cargo run --release --quiet --locked --package compguru-plugins --example pack -- plugins/gray page/tests/gray.cglib && cargo run --release --quiet --locked --example serve -- ${core}`,
       cwd: "..",
       port: core,
       timeout: 300_000,

@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api, base64, explain, fileName, Icon, Item, Problem, program, Speaks, useNow, useSpeech, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import { api, base64, explain, fileName, Icon, Item, Problem, program, Speaks, useNow, useSpeech, type Board, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
 import { byFolder } from "../lib/folders";
 import { circuitOf, core, type Label, type Overview, type Taken } from "./core";
 import { GiveDialog, NameDialog, UpdateDialog, type Offer } from "./Dialog";
+import { Plugins, type Desk } from "../plugins";
 import { Looks } from "./Looks";
 import { Half, Shown as Circuit, type Tabs, type Ways } from "./Half";
 import { keep, kept } from "./kept";
@@ -27,6 +28,7 @@ interface Shown {
   /** A window with only the diagram or the table of its one circuit. */
   panel?: { is: Panel; time: number };
 }
+type Again = (sure: boolean) => Promise<Taken>;
 const nothing: Tabs = { tabs: [], open: null };
 
 function beginning(): Shown {
@@ -85,7 +87,12 @@ function Window({
   });
   const [naming, setNaming] = useState(false);
   const [giving, setGiving] = useState(false);
-  const [offer, setOffer] = useState<{ is: Offer; data: string }>();
+  /** `again` takes the same library once more, now that the person agrees. */
+  const [offer, setOffer] = useState<{ is: Offer; again: Again }>();
+  const [plugins, setPlugins] = useState(false);
+  /** Counts what the core has told all windows. */
+  const [news, setNews] = useState(0);
+  const [desk, setDesk] = useState<Desk>(() => kept("plugins", { values: {} }));
   const [brought, setBrought] = useState<Own[]>();
   /** Where the elements stand, for the half that is worked in. */
   const [side, setSide] = useState<HTMLElement | null>(null);
@@ -93,6 +100,7 @@ function Window({
   const { project } = shown;
   useEffect(() => keep("window", shown), [shown]);
   useEffect(() => keep("views", views), [views]);
+  useEffect(() => keep("plugins", desk), [desk]);
   const fail = useCallback(
     (e: unknown) => {
       const { code, field } = e instanceof Problem ? e : new Problem("fault");
@@ -119,7 +127,10 @@ function Window({
   }, [project, fail]);
   useEffect(() => {
     look();
-    return shell.listen(look);
+    return shell.listen(() => {
+      look();
+      setNews((n) => n + 1);
+    });
   }, [shell, look]);
   const now = overview?.id === project ? overview : null;
   // Its first circuit opens by itself, and a deleted one goes.
@@ -287,8 +298,8 @@ function Window({
   // Libraries ----------------------------------------------------------------
   const tell = (words: Words, name: string) =>
     setSaid([words[0].replace("%", () => name), words[1].replace("%", () => name)]); // prettier-ignore
-  const taken = (data: string, what: Taken) => {
-    if (what.done === "offer") setOffer({ is: what, data });
+  const taken = (again: Again, what: Taken) => {
+    if (what.done === "offer") setOffer({ is: what, again });
     else if (what.done === "updated") {
       const [en, uk] = texts.libraryUpdated;
       const [back, last] = what.used ? texts.libraryBack : ["", ""];
@@ -308,7 +319,24 @@ function Window({
       return;
     }
     const data = await base64(file);
-    taken(data, await core.takeLibrary(now.id, data));
+    const take: Again = (sure) => core.takeLibrary(now.id, data, sure);
+    taken(take, await take(false));
+  };
+  const takeBlock = async (library: string, block: string) => {
+    if (!now) return;
+    const take: Again = (sure) => core.takeBlock(now.id, library, block, sure);
+    taken(take, await take(false));
+  };
+  /** What a plugin has made. Without a project it begins one. */
+  const made = async (name: string, board: Board) => {
+    if (now) {
+      ways.add(board, name, texts.circuitAdded);
+      return;
+    }
+    const id = await core.create(t(texts.untitled), name);
+    const { main } = await core.project(id);
+    await core.change(id, main, 0, board, false);
+    enter(id);
   };
   /** Says what is wrong with the label, and leaves other faults to all. */
   const give = async (label: Label) => {
@@ -362,20 +390,35 @@ function Window({
     () => new Set(shown.halves.flatMap((h) => h.open ?? [])),
     [shown.halves],
   );
+  const pluginDesk = plugins && (
+    <Plugins
+      desk={desk}
+      onDesk={setDesk}
+      onBlock={now ? (l, b) => void takeBlock(l, b).catch(fail) : undefined}
+      onCircuit={(name, board) => void made(name, board).catch(fail)}
+      sure={(question, yes, no) => shell.ask(t(question), t(yes), t(no))}
+      news={news}
+      onClose={() => setPlugins(false)}
+    />
+  );
   if (project === null)
     return (
-      <Start
-        shell={shell}
-        settings={settings}
-        onSettings={onSettings}
-        said={said}
-        onNew={create}
-        onOpen={open}
-        onEnter={enter}
-        onExample={(key) =>
-          void core.example(key, settings.language).then(enter, fail)
-        }
-      />
+      <>
+        <Start
+          shell={shell}
+          settings={settings}
+          onSettings={onSettings}
+          said={said}
+          onNew={create}
+          onOpen={open}
+          onEnter={enter}
+          onExample={(key) =>
+            void core.example(key, settings.language).then(enter, fail)
+          }
+          onPlugins={() => setPlugins(true)}
+        />
+        {pluginDesk}
+      </>
     );
   if (!now) return null;
   const only = shown.panel && shown.halves[0].open;
@@ -459,6 +502,9 @@ function Window({
                 onClick={() => setGiving(true)}
               >
                 {t(texts.giveLibrary)}
+              </Item>
+              <Item hint={t(texts.pluginsFor)} onClick={() => setPlugins(true)}>
+                {t(texts.plugins)}
               </Item>
             </ul>
             <Looks settings={settings} onSettings={onSettings} />
@@ -615,13 +661,12 @@ function Window({
         <UpdateDialog
           offer={offer.is}
           onUpdate={() => {
-            core
-              .takeLibrary(now.id, offer.data, true)
-              .then((what) => taken(offer.data, what), fail);
+            offer.again(true).then((what) => taken(offer.again, what), fail);
           }}
           onClose={() => setOffer(undefined)}
         />
       )}
+      {pluginDesk}
     </main>
   );
 }

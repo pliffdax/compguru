@@ -1,0 +1,23 @@
+[package]
+name = "compguru-plugins"
+description = "Libraries with plugins: their files, and the sandbox where they calculate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+compguru-net.workspace = true
+compguru-project.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+wasmi = { version = "2.0.6", default-features = false, features = ["auto-dispatch", "stable", "std", "validate"] }
+zip.workspace = true
+
+[dev-dependencies]
+wat = "1"
+
+[lints]
+workspace = true

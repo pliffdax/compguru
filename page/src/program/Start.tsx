@@ -18,6 +18,7 @@ export function Start({
   onOpen,
   onEnter,
   onExample,
+  onPlugins,
 }: {
   shell: Shell;
   settings: Settings;
@@ -27,6 +28,7 @@ export function Start({
   onOpen: (path?: string) => void;
   onEnter: (project: number) => void;
   onExample: (key: string) => void;
+  onPlugins: () => void;
 }) {
   const { t } = useSpeech();
   const [examples, setExamples] = useState<{ key: string; name: string }[]>([]);
@@ -76,6 +78,11 @@ export function Start({
           <li>
             <button type="button" onClick={() => onOpen()}>
               {t(texts.open)}
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={onPlugins}>
+              {t(texts.pluginsWay)}
             </button>
           </li>
         </ul>

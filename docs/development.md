@@ -29,6 +29,7 @@ On Windows: `.\run.ps1`, `.\check.ps1`.
 | `crates/` | everything that calculates |
 | `page/` | the window |
 | `app/` | the desktop program around them |
+| `plugins/` | plugins that are written here, and what they are written with |
 | `examples/` | projects as folders; they are built into the program, and the tests run every one |
 | `brand/` | logo, icons, covers |
 

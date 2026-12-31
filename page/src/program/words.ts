@@ -20,6 +20,13 @@ export const texts = {
     "Відкрито автомат, а в ньому немає елементів",
   ],
   try: ["Click a or b", "Натисніть a або b"],
+  plugins: ["Plugins…", "Плагіни…"],
+  pluginsWay: ["Plugins", "Плагіни"],
+  pluginsFor: [
+    "They calculate and make circuits",
+    "Обчислюють і будують схеми",
+  ],
+  circuitAdded: ["The circuit is added", "Схему додано"],
   home: ["To all projects", "До всіх проєктів"],
   renameProject: ["Rename the project…", "Перейменувати проєкт…"],
   rename: ["Rename the circuit…", "Перейменувати схему…"],

@@ -491,3 +491,28 @@ fn a_version_is_three_numbers() {
     let of = |t: &str| t.parse::<compguru_project::Version>().unwrap();
     assert!(of("1.10.0") > of("1.9.9"));
 }
+
+/// Eight deep, and each names the next one six times: a million libraries to read.
+#[test]
+fn a_library_that_is_named_twice_is_refused_at_once() {
+    let mut files = vec![];
+    let mut at = String::new();
+    for i in 0..9 {
+        let next = format!("\"l{}\"", i + 1);
+        let libraries = if i < 8 {
+            [&*next; 6].join(",")
+        } else {
+            String::new()
+        };
+        let text = format!(
+            r#"{{"format":3,"kind":"project","id":"l{i}","name":"L","main":"c",
+            "circuits":[{{"id":"c","file":"circuits/c.json"}}],"libraries":[{libraries}]}}"#
+        );
+        files.push((format!("{at}compguru.json"), text));
+        files.push((format!("{at}circuits/c.json"), r#"{"name":"C"}"#.into()));
+        at += &format!("libraries/l{}/", i + 1);
+    }
+    let start = std::time::Instant::now();
+    assert_eq!(read_files(files).unwrap_err().code, "project_damaged");
+    assert!(start.elapsed().as_secs() < 1);
+}

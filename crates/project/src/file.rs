@@ -259,8 +259,11 @@ fn tree(files: &Files, at: &str, deep: usize) -> Result<Project> {
         None => None,
     };
     let mut libraries = vec![];
+    let mut ids = HashSet::new();
     for id in manifest.libraries {
-        if !identifier(&id) {
+        // Each mention is read with all that lies in it, so twice would be 2 to the
+        // power of the depth.
+        if !identifier(&id) || !ids.insert(id.clone()) {
             return Err(wrong(&id));
         }
         let library = tree(files, &format!("{at}{LIBRARIES}/{id}/"), deep + 1)?;
@@ -297,39 +300,72 @@ pub fn write(project: &Project) -> Result<Vec<u8>> {
     Ok(zip.finish().map_err(failed)?.into_inner())
 }
 
-pub fn read(bytes: &[u8]) -> Result<Project> {
-    if bytes.len() > MOST_PACKED {
-        return fail("project_size", "");
+/// Why a ZIP is not opened, and the file in it that this is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// It is no ZIP at all.
+    Foreign(String),
+    Damaged(String),
+    Large(String),
+}
+
+/// The files of a ZIP from anybody by their names. No folder above it, no links,
+/// no name twice. `left` is what may still come out of it, and out of those that
+/// lie in it.
+pub fn unpack(
+    bytes: &[u8],
+    packed: usize,
+    left: &mut u64,
+) -> std::result::Result<BTreeMap<String, Vec<u8>>, Refused> {
+    if bytes.len() > packed {
+        return Err(Refused::Large(String::new()));
     }
-    let damaged = |e: zip::result::ZipError| Diagnostic::new("project_foreign", e.to_string());
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(damaged)?;
+    let foreign = |e: zip::result::ZipError| Refused::Foreign(e.to_string());
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(foreign)?;
     if zip.len() > MOST_FILES {
-        return fail("project_size", "");
+        return Err(Refused::Large(String::new()));
     }
-    let mut files = Files::new();
-    let mut left = MOST_IN_ALL;
+    let mut files = BTreeMap::new();
     for i in 0..zip.len() {
-        let file = zip.by_index(i).map_err(damaged)?;
+        let file = zip.by_index(i).map_err(foreign)?;
         if file.is_dir() {
             continue;
         }
-        let name = file.name().map_err(damaged)?.into_owned();
+        let name = file.name().map_err(foreign)?.into_owned();
         let strange = file.is_symlink()
             || name.contains(['\\', ':', '\0'])
             || name.split('/').any(|part| matches!(part, "" | "." | ".."));
         if strange || files.contains_key(&name) {
-            return fail("project_damaged", name);
+            return Err(Refused::Damaged(name));
         }
         // What is there counts, not what the file says of itself.
-        let most = left.min(MOST_IN_ONE);
+        let most = (*left).min(MOST_IN_ONE);
         let mut bytes = vec![];
         file.take(most + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| Diagnostic::new("project_damaged", &name))?;
+            .map_err(|_| Refused::Damaged(name.clone()))?;
         if bytes.len() as u64 > most {
-            return fail("project_size", name);
+            return Err(Refused::Large(name));
         }
-        left -= bytes.len() as u64;
+        *left -= bytes.len() as u64;
+        files.insert(name, bytes);
+    }
+    Ok(files)
+}
+
+pub fn read(bytes: &[u8]) -> Result<Project> {
+    read_within(bytes, &mut MOST_IN_ALL.clone())
+}
+
+/// The same for a project that lies in another file. `left` is as in `unpack`.
+pub fn read_within(bytes: &[u8], left: &mut u64) -> Result<Project> {
+    let all = unpack(bytes, MOST_PACKED, left).map_err(|refused| match refused {
+        Refused::Foreign(why) => Diagnostic::new("project_foreign", why),
+        Refused::Damaged(name) => Diagnostic::new("project_damaged", name),
+        Refused::Large(name) => Diagnostic::new("project_size", name),
+    })?;
+    let mut files = Files::new();
+    for (name, bytes) in all {
         // A work of another program may have pictures inside.
         if let Ok(text) = String::from_utf8(bytes) {
             files.insert(name, text);

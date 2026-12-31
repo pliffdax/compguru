@@ -1064,8 +1064,11 @@ test("the circuit runs by itself with a generator", async ({ page }) => {
   await click(page, t.at[0] + 7, t.at[1] + 1);
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Пуск" }).click();
+  // It takes four seconds, and longer on a computer that is busy.
   await expect
-    .poll(async () => Number(await moment(page).inputValue()))
+    .poll(async () => Number(await moment(page).inputValue()), {
+      timeout: 20_000,
+    })
     .toBeGreaterThan(45);
   await page.getByRole("button", { name: "Стоп" }).click();
   const path = page.locator('.timing [data-row="y1"] .signal').first();

@@ -81,8 +81,9 @@ fn forget(window: WebviewWindow, asked: State<'_, Asked>, id: u32) {
 
 fn start(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>> {
     // A check must not touch the work of the person.
-    let copies = app.path().app_data_dir()?.join("unsaved");
-    let store = Arc::new(Store::new((!checking()).then_some(copies)));
+    let data = app.path().app_data_dir()?;
+    let store = Store::new((!checking()).then_some(data.join("unsaved")));
+    let store = Arc::new(store.with_libraries(data.join("libraries")));
     app.manage(store.clone());
     menu::build(app.handle(), "en")?;
     if checking() {

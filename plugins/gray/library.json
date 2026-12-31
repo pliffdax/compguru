@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "gray-code",
+  "version": "1.0.0",
+  "name": { "en": "Gray code", "uk": "Код Грея" },
+  "author": "Comp Guru",
+  "licence": "MIT"
+}

@@ -162,6 +162,57 @@ export const problems: Record<string, Words> = {
     "The library stays: its elements are in",
     "Бібліотека лишається, бо її елементи є у схемах:",
   ],
+  library_foreign: [
+    "This is not a library of Comp Guru. Its files end in .cglib.",
+    "Це не бібліотека Comp Guru. Її файли мають закінчення .cglib.",
+  ],
+  library_damaged: ["The library is damaged:", "Бібліотеку пошкоджено:"],
+  library_size: ["The library is too large.", "Бібліотека завелика."],
+  library_newer: [
+    "This library is for a newer Comp Guru. Update the program first.",
+    "Ця бібліотека для новішої версії Comp Guru. Спершу оновіть програму.",
+  ],
+  library_inside_itself: [
+    "The library has itself inside:",
+    "Бібліотека містить саму себе:",
+  ],
+  plugins_missing: [
+    "This library is not installed any more.",
+    "Цю бібліотеку вже видалено.",
+  ],
+  plugin_missing: [
+    "The plugin asks for another one that its library does not have:",
+    "Плагіну потрібен інший, якого немає в його бібліотеці:",
+  ],
+  plugin_reaches_out: [
+    "A plugin of this library wants more than to calculate, so it is not taken:",
+    "Плагін із цієї бібліотеки хоче більшого, ніж обчислювати, тому його не взято:",
+  ],
+  plugin_broken: [
+    "The plugin has a fault and gives no answer. Its author can help.",
+    "Плагін має помилку й не дає відповіді. Допомогти може його автор.",
+  ],
+  plugin_slow: [
+    "The plugin took too long and was stopped. Try a smaller task.",
+    "Плагін рахував задовго, тому його зупинено. Спробуйте меншу задачу.",
+  ],
+  plugin_answer: [
+    "The plugin has given an answer that cannot be shown. For its author:",
+    "Плагін дав відповідь, яку не можна показати. Для його автора:",
+  ],
+  plugin_question: ["The question is too long.", "Запитання задовге."],
+  plugin_field: [
+    "The plugin does not take this value:",
+    "Плагін не приймає цього значення:",
+  ],
+  plugin_circle: [
+    "The plugins ask each other without an end.",
+    "Плагіни без кінця запитують один одного.",
+  ],
+  plugin_circuit: [
+    "The circuit of the plugin does not do what the plugin says:",
+    "Схема від плагіна працює не так, як він каже:",
+  ],
   library_missing: [
     "The project does not have this library any more.",
     "Цієї бібліотеки в проєкті вже немає.",
@@ -209,6 +260,14 @@ const naming = new Set([
   "library_circle",
   "library_version",
   "library_used",
+  "library_damaged",
+  "library_inside_itself",
+  "plugin_missing",
+  "plugin_reaches_out",
+  "plugin_field",
+  "plugin_circuit",
+  "plugin_answer",
+  "library_empty",
   "version_old",
 ]);
 
@@ -218,5 +277,8 @@ export const explain = (
   t: (words: Words) => string,
 ): string => {
   const words = problems[code] ?? problems.fault;
-  return naming.has(code) ? `${t(words)} ${field}` : t(words);
+  if (!naming.has(code) || !field) return t(words);
+  // It may come out of a file, which is not to speak in the name of the program.
+  const short = field.length > 100 ? `${field.slice(0, 99)}…` : field;
+  return `${t(words)} ${short}`;
 };

@@ -2,3 +2,5 @@
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
+# The plugins of `plugins/` are built for it.
+targets = ["wasm32-unknown-unknown"]

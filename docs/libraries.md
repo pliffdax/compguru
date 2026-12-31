@@ -51,4 +51,4 @@ bring two versions of a third, and both work.
 
 ## Later
 
-- Elements with a behaviour of their own, as WebAssembly without files or network.
+- Elements with a behaviour of their own, in the same [sandbox](plugins.md) as plugins.

@@ -23,7 +23,10 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     time::Duration,
 };
-pub use store::{Element, Label, Listed, Overview, Shelf, Store, Taken, Unfolded, View};
+pub use store::{
+    Element, Label, List, Listed, Named, Overview, Placed, Reply, Seen, Shelf, Shown, Store, Taken,
+    Told, Tool, Unfolded, View,
+};
 
 pub type Result<T> = std::result::Result<T, Diagnostic>;
 
@@ -104,6 +107,8 @@ struct About {
     /// How the circuit looks as an element.
     face: Face,
     graph: Option<Graph>,
+    /// What a person has filled in for a plugin.
+    fields: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Default, Deserialize)]
@@ -179,6 +184,13 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
             } = &a.label;
             text(&files::text(&store.give(id, version, author, licence)?))
         }
+        "plugins" => text(&store.plugins()),
+        "plugins_look" => text(&store.look_at_plugins(&files::bytes(&a.data)?)?),
+        "plugins_add" => text(&store.add_plugins(&files::bytes(&a.data)?)?),
+        "plugins_drop" => text(&store.drop_plugins(&a.library)?),
+        // `name` is the ID of the plugin, or of the block.
+        "plugin" => text(&store.ask_plugin(&a.library, &a.name, &a.language, &a.fields, stop)?),
+        "block_take" => text(&store.take_block(id, &a.library, &a.name, a.force)?),
         "clip_put" => text(&store.copied(id, a.board.unwrap_or_default())?),
         "clip_get" => text(&store.pasted(id)?),
         "circuit" => text(&store.view(id, a.circuit()?)?),
