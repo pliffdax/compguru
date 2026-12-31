@@ -254,9 +254,14 @@ function Window({
       opened(come, words);
     },
     machine: (graph, name, like) => {
+      // It is drawn first, and tried after that.
+      setViews((v) => ({ ...v, tries: false }));
       if (now) opened(core.addGraph(now.id, name ?? free(texts.machine), graph, like)); // prettier-ignore
     },
-    come: (circuit, words) => opened(circuit, words),
+    come: (circuit, words) => {
+      setViews((v) => ({ ...v, tries: false }));
+      opened(circuit, words);
+    },
     remove: (id) => {
       const name = now?.circuits.find((c) => c.id === id)?.name;
       if (!now || !name) return;

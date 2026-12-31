@@ -47,6 +47,19 @@ export interface Step {
   /** The lines that it goes along, from the state to the next one. */
   way: Way;
 }
+/** The transition from one state to another with these values of the inputs. */
+export const stepOf = (
+  { steps }: Machine,
+  from: number,
+  to: number,
+  on: (input: number) => string,
+): Step | undefined =>
+  steps.find(
+    (s) =>
+      s.from === from &&
+      s.to === to &&
+      [...s.when].every((w, i) => w === "-" || w === on(i)),
+  );
 /** Lines one after another, each by the block and the exit that it leaves. */
 export type Way = [block: string, exit: Exit][];
 export interface Paths {

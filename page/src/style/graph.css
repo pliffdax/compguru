@@ -15,7 +15,7 @@
   font-size: 10px;
 }
 .graph .block .mark {
-  text-anchor: start;
+  text-anchor: end;
 }
 .graph .line {
   stroke-linejoin: round;
@@ -42,7 +42,8 @@
   stroke: var(--ink);
 }
 /* What the automaton has gone along in the last tact. */
-.graph [data-line][data-trail] .line {
+.graph [data-line][data-trail] .line,
+.graph .block[data-trail] .body {
   stroke: var(--ink);
 }
 .graph [data-line][data-way] .line {
@@ -156,16 +157,54 @@
     no-repeat;
   color: var(--graphite);
 }
-.graph-delays {
+/* What the person sets while the automaton is tried. */
+.graph-inputs {
+  padding: 4px 16px;
+
+  h2 {
+    padding-block: 4px;
+    color: var(--pale);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: 72px;
+    block-size: 32px;
+  }
+  b {
+    padding-inline: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--marker) 70%, var(--sheet));
+    color: var(--ink);
+    font: 14px/20px var(--digits);
+  }
+  button:hover b {
+    background: var(--marker);
+  }
+  small {
+    color: var(--pale);
+    font-size: 12.5px;
+  }
+}
+.graph-triggers {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  padding-inline: 8px;
+  align-items: center;
+  gap: 8px;
+  color: var(--pale);
+  font-size: 13.5px;
 }
 /* The panel stays as wide when its other side is shown. */
 .board-truth.graph-steps {
-  inline-size: 320px;
-  min-inline-size: 264px;
+  inline-size: 360px;
+  min-inline-size: 300px;
 }
 .graph-steps > header {
   padding-inline-start: 8px;
@@ -304,4 +343,32 @@
   button[aria-pressed="true"] {
     background-size: calc(100% - 10px) 2px;
   }
+}
+
+.walk {
+  td,
+  th {
+    text-align: center;
+  }
+  tbody th {
+    position: static;
+    border: 0;
+    color: var(--pale);
+    font: 13px/20px var(--digits);
+  }
+  [data-on] {
+    color: var(--ink);
+  }
+  .next button {
+    inline-size: 20px;
+    border-radius: 3px;
+    background: var(--marker);
+    text-align: center;
+  }
+  .next button:hover {
+    outline: 1px solid var(--ink);
+  }
+}
+.walk + .hint {
+  padding-block: 8px;
 }

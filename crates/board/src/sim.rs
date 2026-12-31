@@ -136,7 +136,12 @@ struct Automaton {
     next: u64,
     /// R leads to the first state. In AFDK it only holds the outputs.
     ours: bool,
+    /// Each clock that it has answered: when, from which state and to which.
+    went: Vec<Went>,
 }
+
+/// The moment of a clock, the state before it and the one after it.
+pub type Went = (f64, usize, usize);
 
 #[derive(Debug)]
 enum Kind {
@@ -557,6 +562,7 @@ impl Automaton {
             held,
             next: held,
             ours,
+            went: vec![],
         }
     }
 
@@ -589,14 +595,14 @@ impl Automaton {
     }
 
     /// The pins are X, Y, C and R. The outputs take their word at the clock and
-    /// keep it, whatever the inputs do after that. `early` is before the
+    /// keep it, whatever the inputs do after that. There is no `now` before the
     /// moment 0, when the inputs only get the values that they begin with.
     fn react(
         &mut self,
         is: &dyn Fn(usize) -> bool,
         seen: &dyn Fn(usize) -> Option<u64>,
         delays: &[f64],
-        early: bool,
+        now: Option<f64>,
         plans: &mut Vec<(usize, u64, f64)>,
     ) {
         let reset = self.ours && seen(3) == Some(1);
@@ -605,13 +611,12 @@ impl Automaton {
         }
         if is(2) {
             let clock = seen(2) == Some(1);
-            if clock
-                && !self.clock
-                && !reset
-                && !(self.ours && early)
-                && let Some(word) = self.step(seen(0).unwrap_or(0))
-            {
-                plans.push((0, word, delays[1]));
+            if clock && !self.clock && !reset && !(self.ours && now.is_none()) {
+                let from = self.state;
+                if let Some(word) = self.step(seen(0).unwrap_or(0)) {
+                    plans.push((0, word, delays[1]));
+                }
+                self.went.extend(now.map(|now| (now, from, self.state)));
             }
             self.clock = clock;
         }
@@ -928,6 +933,14 @@ impl Sim {
         }
     }
 
+    /// The clocks that an automaton on the sheet has answered.
+    pub fn went(&self, element: usize) -> Option<&[Went]> {
+        match &self.leaves[self.direct[element]?].kind {
+            Kind::Automaton(a) => Some(&a.went),
+            _ => None,
+        }
+    }
+
     pub fn next(&self) -> Option<f64> {
         self.queue.peek().map(|e| e.0.time)
     }
@@ -1238,7 +1251,8 @@ impl Sim {
             }
             Kind::Generator(_) => {}
             Kind::Automaton(a) => {
-                a.react(&is, &seen, &delays, !self.started, &mut plans);
+                let now = self.started.then_some(self.time);
+                a.react(&is, &seen, &delays, now, &mut plans);
                 // A word from before the reset comes too late.
                 if a.ours && is(3) && seen(3) == Some(1) {
                     leaf.valid[0] += 1;

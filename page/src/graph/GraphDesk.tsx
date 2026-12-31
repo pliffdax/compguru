@@ -79,7 +79,8 @@ export function GraphDesk({
   state,
   way,
   trail,
-  closed,
+  closed: kept,
+  tried,
   picked,
   bringing,
   writing,
@@ -100,6 +101,13 @@ export function GraphDesk({
   trail?: Step["way"];
   /** It is looked at and not changed. */
   closed: boolean;
+  /** It is tried: nothing is drawn, and the inputs stand in the conditions. */
+  tried?: {
+    values: Map<string, string>;
+    onPress: (input: string) => void;
+    /** The person wants to change a block all the same. */
+    onEdit: (block: string) => void;
+  };
   picked: Picked | null;
   /** The kind of block that has been taken from the list. */
   bringing: Kind | null;
@@ -111,6 +119,7 @@ export function GraphDesk({
   onChange: (graph: Graph) => void;
 }) {
   const { t } = useSpeech();
+  const closed = kept || tried !== undefined;
   const cells = useId();
   const arrow = useId();
   const lit = useId();
@@ -227,6 +236,7 @@ export function GraphDesk({
   const under = gone && !over ? blockUnder(drawn, held) : undefined;
   const onWay = new Set(way?.map(([block, exit]) => `${block} ${exit}`));
   const wasOn = new Set(trail?.map(([block, exit]) => `${block} ${exit}`));
+  const wasPassed = new Set(trail?.map(([block]) => block));
   const passed = new Set(way?.map(([block]) => block));
   // Lines may share a part, and there the one of the way lies on top, and the
   // one that is picked on top of it.
@@ -265,10 +275,11 @@ export function GraphDesk({
     return to ? `${line}: ${nameOf(to)}` : line;
   };
   const marks = new Map<string, string>();
-  machine.states.forEach((id, i) => {
-    const block = drawn.blocks.find((b) => b.id === id);
-    if (block) marks.set(id, `S${i}`);
-  });
+  if (closed)
+    machine.states.forEach((id, i) => {
+      const block = drawn.blocks.find((b) => b.id === id);
+      if (block) marks.set(id, `S${i}`);
+    });
   const fault = machine.faults.at(0);
   const about = graph.blocks.find((b) => b.id === fault?.block);
 
@@ -286,6 +297,16 @@ export function GraphDesk({
     if (document.activeElement instanceof HTMLInputElement)
       document.activeElement.blur();
     const on = e.target as Element;
+    if (tried) {
+      const input = on.closest<SVGElement>("[data-press]")?.dataset.press;
+      if (input && e.button === 0) {
+        tried.onPress(input);
+        return;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ as: "pan", from: [e.clientX, e.clientY], view });
+      return;
+    }
     const block = on.closest<SVGElement>("[data-block]")?.dataset.block;
     const exit = on.closest<SVGElement>("[data-exit]")?.dataset.exit as Exit | undefined; // prettier-ignore
     const line = on.closest<SVGElement>("[data-line]")?.dataset.line;
@@ -359,8 +380,12 @@ export function GraphDesk({
   };
   /** Two presses on a block: its text. */
   const twice = (e: React.MouseEvent) => {
+    // Two presses on a digit are two presses.
+    if ((e.target as Element).closest("[data-press]")) return;
     const block = blockAt(graph, at(e));
-    if (block && hasText(block) && !closed) setWriting(block.id);
+    if (!block || kept) return;
+    if (tried) tried.onEdit(block.id);
+    else if (hasText(block)) setWriting(block.id);
   };
   const isOver = (e: { clientX: number; clientY: number }) =>
     Boolean(box.current?.contains(document.elementFromPoint(e.clientX, e.clientY))); // prettier-ignore
@@ -625,6 +650,10 @@ export function GraphDesk({
             const [w, h] = size.map((n) => n * cell);
             const rows = block.text ? rowsOf(block.text) : [];
             const plain = block.is === "begin" || block.is === "end";
+            const input = block.is === "condition" ? (block.text ?? "") : "";
+            const value = input.length <= 7 ? tried?.values.get(input) : undefined; // prettier-ignore
+            /** The name and the digit stand in the middle together. */
+            const long = input.length * 6.8 + 17;
             return (
               <g
                 key={block.id}
@@ -638,12 +667,13 @@ export function GraphDesk({
                   data-aim={(aim ?? under)?.id === block.id || undefined}
                   data-held={held?.id === block.id || undefined}
                   data-way={passed.has(block.id) || undefined}
+                  data-trail={wasPassed.has(block.id) || undefined}
                   data-now={state === block.id || undefined}
                   data-faulty={faulty.has(block.id) || undefined}
-                  role="button"
-                  tabIndex={0}
+                  role={tried ? "img" : "button"}
+                  tabIndex={tried ? undefined : 0}
                   aria-label={nameOf(block)}
-                  aria-pressed={picked?.block === block.id && !picked.exit}
+                  aria-pressed={tried ? undefined : picked?.block === block.id && !picked.exit} // prettier-ignore
                   onFocus={(e) => {
                     if (e.currentTarget.matches(":focus-visible"))
                       onPick({ block: block.id });
@@ -670,17 +700,52 @@ export function GraphDesk({
                   ).map((row, i, all) => (
                     <text
                       key={i}
-                      x={w / 2}
+                      data-alone={value === undefined ? undefined : w / 2}
+                      x={value === undefined ? w / 2 : w / 2 - 8.5}
                       y={h / 2 + 4 + (i - (all.length - 1) / 2) * 13}
                     >
                       {row}
                     </text>
                   ))}
+                  {value !== undefined && (
+                    <g
+                      data-screen
+                      className="digit live"
+                      data-press={input}
+                      // The space bar is a tact again after a click.
+                      onClick={(e) => e.currentTarget.blur()}
+                      tabIndex={0}
+                      role="switch"
+                      aria-checked={value === "1"}
+                      aria-label={input}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        tried?.onPress(input);
+                      }}
+                    >
+                      <rect
+                        x={w / 2 + long / 2 - 13}
+                        y={h / 2 - 6.5}
+                        width={13}
+                        height={13}
+                        rx={2}
+                      />
+                      <text x={w / 2 + long / 2 - 6.5} y={h / 2 + 4.2}>
+                        {value}
+                      </text>
+                    </g>
+                  )}
                   {block.text && rows.join(" ") !== block.text && (
                     <title>{block.text}</title>
                   )}
                   {marks.has(block.id) && (
-                    <text className="mark" x={w / 2 + 6} y={-3}>
+                    <text
+                      className="mark"
+                      x={block.is === "condition" ? 4 : -5}
+                      y={11}
+                    >
                       {marks.get(block.id)}
                     </text>
                   )}
@@ -809,7 +874,8 @@ export function GraphDesk({
       <p className="hint" role="status">
         {pulled?.aim && aim
           ? t(texts.leads).replace("%", () => nameOf(aim))
-          : fault && t(faultOf(fault, nameOf(about)))}
+          : // The panel beside it says the same while the graph is tried.
+            !tried && fault && t(faultOf(fault, nameOf(about)))}
       </p>
       <div className="zoom">
         <button
