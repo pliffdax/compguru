@@ -721,8 +721,8 @@ pub fn bare(own: &mut Own) {
     }
 }
 
-/// Short, and safe in the name of a file.
-pub(crate) fn identifier(id: &str) -> bool {
+/// Small letters, digits and hyphens, 32 at most: safe in the name of a file.
+pub fn identifier(id: &str) -> bool {
     (1..=32).contains(&id.len())
         && id
             .bytes()

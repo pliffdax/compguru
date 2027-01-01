@@ -1,7 +1,8 @@
 # Security
 
 A circuit from a stranger must never read your files, reach the network, run code or freeze the
-computer.
+computer. A plugin does run code, but only where it has nothing: no files, no network, no clock, no
+projects, and an end to its time and memory. The program draws its answer and never runs it.
 
 The program itself reaches the network for one thing: when you press "look for a newer one", it asks
 GitHub for the list of releases. It sends nothing of yours.

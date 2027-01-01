@@ -7,3 +7,5 @@ node_modules/
 .env*
 /page/test-results/
 /page/playwright-report/
+/plugins/*/plugins/*/tool.wasm
+/page/tests/gray.cglib

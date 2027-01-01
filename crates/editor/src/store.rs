@@ -1,6 +1,7 @@
 //! Open projects. They live here and nowhere else: a window only shows them,
 //! and names the revision that it has seen when it changes something.
 mod libraries;
+mod plugins;
 
 use crate::Result;
 use compguru_board::{
@@ -13,6 +14,7 @@ use compguru_project::{
 };
 use libraries::Update;
 pub use libraries::{Element, Label, Shelf, Taken};
+pub use plugins::{List, Named, Placed, Reply, Seen, Shown, Told, Tool};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -84,6 +86,7 @@ pub struct Store {
     changed: Condvar,
     /// Where copies are kept for the day when the program ends by itself.
     copies: Option<PathBuf>,
+    plugins: plugins::Plugins,
 }
 
 /// A project for the list of a window.

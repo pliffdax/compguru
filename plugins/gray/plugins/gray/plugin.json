@@ -1,0 +1,33 @@
+{
+  "name": { "en": "Gray code", "uk": "Код Грея" },
+  "about": {
+    "en": "Converts a number, a binary word and a word of Gray code into each other.",
+    "uk": "Переводить число, двійкове слово і слово коду Грея одне в одне."
+  },
+  "fields": [
+    {
+      "id": "from",
+      "name": { "en": "What is given", "uk": "Що відомо" },
+      "is": {
+        "choice": {
+          "value": "number",
+          "options": [
+            { "value": "number", "name": { "en": "Number", "uk": "Число" } },
+            { "value": "binary", "name": { "en": "Binary word", "uk": "Двійкове слово" } },
+            { "value": "gray", "name": { "en": "Gray code", "uk": "Код Грея" } }
+          ]
+        }
+      }
+    },
+    {
+      "id": "value",
+      "name": { "en": "Value", "uk": "Значення" },
+      "is": { "text": { "value": "10" } }
+    },
+    {
+      "id": "digits",
+      "name": { "en": "Digits", "uk": "Розрядів" },
+      "is": { "number": { "value": 4, "min": 2, "max": 8 } }
+    }
+  ]
+}

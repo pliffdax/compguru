@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- Plugins: they calculate, and what comes out can become a circuit of the project. "Plugins" on the start screen and
+  in the menu of the project takes a library, a `.cglib` file with plugins and ready circuits. A plugin has no files and
+  no network, and is stopped when it takes too long. How to write one is in `docs/plugins.md`.
+- The first one is the Gray code, `plugins/gray`: the words, the steps, the table and the circuit.
+
 ## 0.0.8 (31 December 2026)
 
 - On Windows the program no longer hangs when it is started again while its first window still opens.

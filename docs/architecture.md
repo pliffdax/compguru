@@ -3,6 +3,7 @@
 ```
 page/              draws, takes clicks           React
 crates/editor      projects, undo, runs          Rust
+crates/plugins     libraries with plugins, and where they run
 crates/project     .cg files, libraries, limits
 crates/board       circuits, elements, simulator
 crates/afdk        files of AFDK
@@ -22,4 +23,6 @@ Each part knows only those below it. The page and `editor` speak JSON.
   the IDs of its legs, so a change of the legs never moves a line to another leg.
 - **Each run has its own thread**, a copy of the circuit, a stop and limits. The same circuit with
   the same inputs always gives the same signals.
+- **A plugin runs in a memory of its own** and can only answer. Each question begins it anew, with a budget of
+  time that the plugins it asks share.
 - **The page never calculates.** Laying wires is drawing, so that it does.

@@ -9,6 +9,7 @@ import "./style/base.css";
 import "./style/board.css";
 import "./style/graph.css";
 import "./style/app.css";
+import "./style/plugins.css";
 
 const shell = here() ? desktop : browser;
 connect(shell);

@@ -1,0 +1,237 @@
+/* The libraries of the program: a list, and beside it what was chosen. */
+.plugins[open] {
+  display: grid;
+  grid-template: "head head" auto "list pane" minmax(0, 1fr) / 200px minmax(
+      0,
+      1fr
+    );
+  inline-size: min(820px, calc(100vw - 32px));
+  block-size: min(640px, calc(100dvh - 32px));
+}
+.plugins {
+  > header {
+    grid-area: head;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 16px 12px 24px;
+  }
+  h1 {
+    font-size: 19px;
+  }
+  nav {
+    grid-area: list;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 12px 20px 16px;
+    overflow-y: auto;
+
+    h2 {
+      padding: 0 8px 4px;
+      color: var(--pale);
+      font-size: 13px;
+      font-weight: 400;
+    }
+    li button {
+      inline-size: 100%;
+      min-block-size: 32px;
+      padding: 5px 8px;
+      border-radius: 6px;
+    }
+    li button:hover {
+      background: var(--hover);
+    }
+    /* As every other choice: a line in ink. */
+    [aria-current] {
+      background: linear-gradient(var(--ink) 0 0) 8px 100% / calc(100% - 16px)
+        2px no-repeat;
+    }
+    .link {
+      padding-inline: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  }
+  .pane {
+    grid-area: list / list / pane / pane;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 24px 24px;
+    overflow-y: auto;
+
+    > * {
+      flex: none;
+    }
+    > h2 {
+      font-size: 17px;
+      font-weight: 600;
+    }
+    > h2 + p {
+      margin-block-start: -10px;
+      color: var(--pale);
+    }
+    h2 small {
+      color: var(--pale);
+      font-size: 14px;
+      font-weight: 400;
+    }
+  }
+  nav + .pane {
+    grid-area: pane;
+  }
+  .empty {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    max-inline-size: 460px;
+    padding-block-start: 8px;
+  }
+  label.button {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  :is(label.button, .link):focus-within {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .fields {
+    display: grid;
+    gap: 12px;
+  }
+  /* The names stand in one column, and the hint under its field. */
+  .field {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+
+    > small {
+      grid-column: 2;
+    }
+    > textarea {
+      font-family: var(--digits);
+    }
+    > input:not([type="checkbox"]) {
+      inline-size: 260px;
+    }
+    > input[type="number"] {
+      inline-size: 80px;
+    }
+    > :is(select, [type="checkbox"]) {
+      justify-self: start;
+    }
+    .types {
+      flex-wrap: wrap;
+      margin-inline-start: -8px;
+    }
+  }
+  .answer {
+    display: grid;
+    gap: 16px;
+  }
+  /* It belongs to another question than the one in the fields. */
+  .answer[data-old] {
+    opacity: 0.45;
+  }
+  .answer > p,
+  .told {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .lines {
+    font-family: var(--digits);
+    font-size: 14px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .table {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto;
+    align-items: start;
+    gap: 8px;
+  }
+  .rows {
+    position: relative;
+    max-block-size: 232px;
+    overflow: auto;
+    border-block: 1px solid var(--edge);
+  }
+  .rows table {
+    border-collapse: collapse;
+    font-family: var(--digits);
+    font-size: 13.5px;
+  }
+  .rows :is(th, td) {
+    padding: 3px 16px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .rows th {
+    position: sticky;
+    inset-block-start: 0;
+    background: var(--sheet);
+    color: var(--pale);
+    font: 13px/1.6 var(--text);
+  }
+  .rows [aria-current] {
+    background: var(--pick);
+    color: var(--ink);
+  }
+  .made {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--edge);
+
+    small {
+      display: block;
+      color: var(--pale);
+      font-size: 13px;
+    }
+  }
+  details {
+    margin-block-start: auto;
+    padding-block-start: 8px;
+    font-size: 14px;
+
+    > :not(summary) {
+      margin-block-start: 12px;
+    }
+  }
+  summary {
+    color: var(--pale);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  summary:hover {
+    color: var(--graphite);
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 2px;
+  }
+  dt {
+    color: var(--pale);
+  }
+}
+@media (width < 640px) {
+  .plugins[open] {
+    grid-template: "head" auto "list" auto "pane" minmax(0, 1fr) / minmax(
+        0,
+        1fr
+      );
+  }
+  .plugins .pane {
+    grid-area: list / pane / pane / pane;
+  }
+  .plugins nav {
+    max-block-size: 30dvh;
+  }
+}
