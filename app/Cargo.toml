@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# `compguru --trial`: a plugin that tries to break out of its frame. Not for release.
+trial = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -15,7 +19,7 @@ tauri-build = { version = "2", features = [] }
 base64.workspace = true
 compguru-editor.workspace = true
 compguru-net.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["macos-proxy"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 serde.workspace = true

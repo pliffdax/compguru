@@ -2,7 +2,7 @@
 //! stopped when it takes too long, too much, or when nobody waits any more.
 use crate::{
     Library, Plugin,
-    answer::{Answer, BYTES},
+    answer::{Answer, BYTES, BYTES_FOR_PAGE},
     fields,
 };
 use compguru_net::{Diagnostic, Result, fail};
@@ -81,6 +81,8 @@ pub(crate) fn check(code: &[u8]) -> Result<()> {
 struct Budget<'a> {
     end: Instant,
     asked: usize,
+    /// Bytes of one answer, and of one question.
+    most: usize,
     /// Bytes of answers that wait for the plugins that have asked for them.
     held: usize,
     stop: Stop<'a>,
@@ -174,7 +176,7 @@ impl Room {
 
     fn ask(&mut self, question: &str, budget: &Budget<'_>) -> Result<Answer> {
         let long = || Diagnostic::new("plugin_question", "");
-        if question.len() > BYTES {
+        if question.len() > budget.most {
             return Err(long());
         }
         let length = i32::try_from(question.len()).map_err(|_| long())?;
@@ -187,8 +189,8 @@ impl Room {
             .map_err(wrong)?;
         let packed: i64 = self.call("answer", (at, length), budget)?;
         let (at, length) = ((packed as u64 >> 32) as usize, packed as u32 as usize);
-        if length > BYTES {
-            return fail("plugin_answer", "2 MB");
+        if length > budget.most {
+            return fail("plugin_answer", format!("{} MB", budget.most >> 20));
         }
         let wrong = |why: &str| Diagnostic::new("plugin_answer", why);
         let bytes = memory.data(&self.store).get(at..at + length);
@@ -244,7 +246,7 @@ fn answered(
             };
             let answer = raw(&answered(library, plugin, inner, deep + 1, budget)?)?;
             budget.held += answer.get().len();
-            if budget.held > BYTES {
+            if budget.held > budget.most {
                 return fail("plugin_question", "");
             }
             question.answers.push(answer);
@@ -284,23 +286,68 @@ pub fn run_within(
         return fail("plugin_missing", plugin);
     };
     let body = raw(&fields::filled(fields, body)?)?;
+    let answer = asked(time, library, plugin, language, ("run", &body), BYTES, stop)?;
+    // `data` is for plugins. A person cannot read it.
+    match answer.data {
+        Some(_) => fail("plugin_answer", "data is for plugins and pages"),
+        None => Ok(answer),
+    }
+}
+
+/// What the plugin says to its own page: `data` or `trouble`.
+pub fn ask(
+    library: &Library,
+    plugin: &str,
+    language: &str,
+    command: &str,
+    body: Option<&RawValue>,
+    stop: Stop<'_>,
+) -> Result<Answer> {
+    let mut plugins = library.plugins.iter();
+    let Some(plugin) = plugins.find(|p| p.id == plugin && p.page.is_some()) else {
+        return fail("plugin_missing", plugin);
+    };
+    let empty = RawValue::from_string("{}".into()).expect("JSON");
+    let body = body.unwrap_or(&empty);
+    let asked = asked(
+        TIME,
+        library,
+        plugin,
+        language,
+        (command, body),
+        BYTES_FOR_PAGE,
+        stop,
+    );
+    let answer = asked?;
+    match answer.show {
+        Some(_) => fail("plugin_answer", "a page shows data"),
+        None => Ok(answer),
+    }
+}
+
+/// A question from outside, with its command and body.
+fn asked(
+    time: Duration,
+    library: &Library,
+    plugin: &Plugin,
+    language: &str,
+    (command, body): (&str, &RawValue),
+    most: usize,
+    stop: Stop<'_>,
+) -> Result<Answer> {
     let question = Question {
-        command: "run",
+        command,
         language: if language == "en" { "en" } else { "uk" },
-        body: Some(&body),
+        body: Some(body),
         answers: vec![],
         keep: None,
     };
     let mut budget = Budget {
         end: Instant::now() + time,
         asked: 0,
+        most,
         held: 0,
         stop,
     };
-    let answer = answered(library, plugin, question, 0, &mut budget)?;
-    // `data` is for plugins. A person cannot read it.
-    match answer.data {
-        Some(_) => fail("plugin_answer", "data is for plugins"),
-        None => Ok(answer),
-    }
+    answered(library, plugin, question, 0, &mut budget)
 }

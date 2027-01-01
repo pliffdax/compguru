@@ -156,6 +156,11 @@ pub async fn save(
     name: String,
     data: String,
 ) -> Result<bool> {
+    #[cfg(feature = "trial")]
+    if crate::trying() {
+        crate::trial::dialog(&name);
+        return Ok(false);
+    }
     let work = move || {
         let bytes = BASE64_STANDARD.decode(data).map_err(fault)?;
         let kind = name.rsplit('.').next().unwrap_or_default().to_owned();

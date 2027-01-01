@@ -11,7 +11,7 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     host: "127.0.0.1",
-    proxy: { "/api": core },
+    proxy: { "/api": core, "/plugin/": core },
   },
   // The program shows the page in WebKit on macOS and Linux and in WebView2 on Windows.
   build: { target: "safari17" },

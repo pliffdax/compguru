@@ -6,6 +6,9 @@
   in the menu of the project takes a library, a `.cglib` file with plugins and ready circuits. A plugin has no files and
   no network, and is stopped when it takes too long. How to write one is in `docs/plugins.md`.
 - The first one is the Gray code, `plugins/gray`: the words, the steps, the table and the circuit.
+- A plugin that draws more than that has a page of its own, in a window of its own. It can reach nothing but its own tool,
+  and gives circuits to the project that it was opened from. The code wheel in `plugins/gray` is one: it shows
+  what the sensors read on the border of two numbers, in Gray code and in binary.
 
 ## 0.0.8 (31 December 2026)
 

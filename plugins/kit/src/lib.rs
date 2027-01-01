@@ -15,14 +15,16 @@
 //! # fn main() {}
 //! ```
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Map;
+/// What `Answer::data` and `Answer::ask` take.
+pub use serde_json::{Value, json};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Question {
     /// `run` when a person has filled in the fields. Other ones are for plugins
-    /// that ask this one.
+    /// that ask this one, and for its own page.
     pub command: String,
     /// `en` or `uk`
     pub language: String,
@@ -108,7 +110,7 @@ impl Answer {
         self.part(circuit.part())
     }
 
-    /// For a plugin and not for a person.
+    /// For another plugin or for the page of this one, and not for a person.
     pub fn data(data: Value) -> Self {
         Self(json!({"data": data}))
     }
@@ -177,6 +179,14 @@ impl Circuit {
         self.node(op, "", from)
     }
 
+    /// 1 or 0 that never changes.
+    pub fn constant(&mut self, one: bool) -> Line {
+        let line = self.node("CONST", "", &[]);
+        let value = if one { "1" } else { "0" };
+        self.nodes.last_mut().expect("it was added")["value"] = value.into();
+        line
+    }
+
     pub fn output(&mut self, name: &str, from: &Line) {
         self.outputs.push(name.into());
         self.node("OUTPUT", name, &[from]);
@@ -195,13 +205,19 @@ impl Circuit {
             .collect();
     }
 
-    fn part(&self) -> Value {
+    /// For `data`: the page of a plugin gives it to `kit.add`.
+    pub fn value(&self) -> Value {
         json!({
-            "as": "circuit",
             "name": self.name,
             "network": {"nodes": self.nodes, "wires": self.wires},
             "table": {"inputs": self.inputs, "outputs": self.outputs, "rows": self.rows},
         })
+    }
+
+    fn part(&self) -> Value {
+        let mut part = self.value();
+        part["as"] = "circuit".into();
+        part
     }
 }
 

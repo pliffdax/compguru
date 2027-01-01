@@ -25,4 +25,6 @@ Each part knows only those below it. The page and `editor` speak JSON.
   the same inputs always gives the same signals.
 - **A plugin runs in a memory of its own** and can only answer. Each question begins it anew, with a budget of
   time that the plugins it asks share.
+- **A page of a plugin has a window of its own.** In it is our page, and in a frame of that the one of the plugin. They
+  speak through one port, and our page asks the core. Windows with projects never hold a frame.
 - **The page never calculates.** Laying wires is drawing, so that it does.

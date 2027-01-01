@@ -486,6 +486,7 @@ dependencies = [
  "base64 0.22.1",
  "compguru-afdk",
  "compguru-board",
+ "compguru-kit",
  "compguru-net",
  "compguru-plugins",
  "compguru-project",
@@ -514,10 +515,12 @@ dependencies = [
 name = "compguru-plugins"
 version = "0.0.8"
 dependencies = [
+ "base64 0.22.1",
  "compguru-net",
  "compguru-project",
  "serde",
  "serde_json",
+ "sha2",
  "wasmi",
  "wat",
  "zip",
@@ -883,6 +886,13 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "echo"
+version = "1.0.0"
+dependencies = [
+ "compguru-kit",
+]
 
 [[package]]
 name = "embed-resource"
@@ -1468,6 +1478,13 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hostile"
+version = "1.0.0"
+dependencies = [
+ "compguru-kit",
+]
 
 [[package]]
 name = "html5ever"
@@ -2668,6 +2685,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "restless"
+version = "1.0.0"
+dependencies = [
+ "compguru-kit",
+]
+
+[[package]]
 name = "rfd"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2692,6 +2716,13 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "runaway"
+version = "1.0.0"
+dependencies = [
+ "compguru-kit",
 ]
 
 [[package]]
@@ -4212,6 +4243,13 @@ dependencies = [
  "thiserror 2.0.24",
  "windows",
  "windows-core",
+]
+
+[[package]]
+name = "wheel"
+version = "1.0.0"
+dependencies = [
+ "compguru-kit",
 ]
 
 [[package]]

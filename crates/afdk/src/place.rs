@@ -15,6 +15,9 @@ const TURN: i32 = 12;
 const PULL: i64 = 1024;
 /// Comparisons spent on the order. Only huge circuits need more.
 const PATIENCE: usize = 60_000_000;
+/// Cells and lines looked at for the heights, and then for the turns: a second or two each.
+/// An ordinary circuit of 250 gates needs half of it.
+const LABOUR: [usize; 2] = [3_000_000, 250_000_000];
 
 /// A signal drawn as a line.
 #[derive(Clone, Debug)]
@@ -400,10 +403,14 @@ impl Placing<'_> {
             }
         }
         let parts: Vec<&Part> = self.parts.iter().filter(|p| p.from.0 != p.to.0).collect();
-        while [1, -1]
-            .into_iter()
-            .any(|way| shift(&mut tops, &parts, &limits, way))
-        {}
+        // Each step leaves heights that can be drawn, so it may end after any of them.
+        let round = tops.len() + parts.len() + limits.len();
+        for _ in 0..LABOUR[0] / round.max(1) {
+            let mut ways = [1, -1].into_iter();
+            if !ways.any(|way| shift(&mut tops, &parts, &limits, way)) {
+                break;
+            }
+        }
         straighten(&mut tops, &parts, &limits);
         while tighten(&mut tops, |c| self.height(c)) {}
         tops
@@ -527,9 +534,13 @@ fn straighten(tops: &mut [i32], parts: &[&Part], limits: &[(Cell, Cell, i32)]) {
         held[l.1].push(i);
     }
     let cost = |d: i32| if d == 0 { 0 } else { TURN + d.abs() };
+    let mut left = LABOUR[1];
     for _ in 0..8 {
         let mut moved = false;
         for p in parts {
+            if left == 0 {
+                return;
+            }
             for (cell, other) in [(p.from.0, p.to.0), (p.to.0, p.from.0)] {
                 let d = drop(tops, p);
                 if d == 0 {
@@ -541,6 +552,7 @@ fn straighten(tops: &mut [i32], parts: &[&Part], limits: &[(Cell, Cell, i32)]) {
                     let mut set = BTreeSet::from([cell]);
                     let mut queue = VecDeque::from([cell]);
                     while let Some(c) = queue.pop_front() {
+                        left = left.saturating_sub(held[c].len() + near[c].len());
                         // What is in the way moves too.
                         for &l in &held[c] {
                             let (a, b, step) = limits[l];

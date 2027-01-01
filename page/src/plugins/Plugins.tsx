@@ -46,6 +46,7 @@ export function Plugins({
   onDesk,
   onBlock,
   onCircuit,
+  onOpen,
   sure,
   news,
   onClose,
@@ -55,6 +56,8 @@ export function Plugins({
   /** Without a project there is no place for a block. */
   onBlock?: (library: string, block: string) => void;
   onCircuit: (name: string, board: Board) => void;
+  /** Opens the page of a plugin. */
+  onOpen: (library: string, plugin: string) => Promise<void>;
   /** Asks a question with two answers. */
   sure: (question: Words, yes: Words, no: Words) => Promise<boolean>;
   /** Another number when another window may have changed something. */
@@ -67,6 +70,7 @@ export function Plugins({
   const [list, setList] = useState<List | null>(null);
   const [offer, setOffer] = useState<{ seen: Seen; data: string } | null>(null);
   const [said, setSaid] = useState("");
+  const [opening, setOpening] = useState(false);
   const fail = useCallback(
     (e: unknown) => {
       const { code, field } = e instanceof Problem ? e : new Problem("fault");
@@ -210,23 +214,41 @@ export function Plugins({
               <>
                 <h2>{t(both(open.tool.name))}</h2>
                 <p>{t(both(open.tool.about))}</p>
-                <Tool
-                  key={open.key}
-                  library={open.library}
-                  tool={open.tool}
-                  values={desk.values[open.key] ?? {}}
-                  onValues={(values) => {
-                    setSaid("");
-                    onDesk({
-                      open: open.key,
-                      values: { ...desk.values, [open.key]: values },
-                    });
-                  }}
-                  onCircuit={(name, board) => {
-                    dialog.current?.close();
-                    onCircuit(name, board);
-                  }}
-                />
+                {open.tool.page ? (
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={opening}
+                      onClick={() => {
+                        setOpening(true);
+                        onOpen(open.library.id, open.tool.id)
+                          .then(() => dialog.current?.close(), fail)
+                          .finally(() => setOpening(false));
+                      }}
+                    >
+                      {t(texts.opens)}
+                    </button>
+                  </div>
+                ) : (
+                  <Tool
+                    key={open.key}
+                    library={open.library}
+                    tool={open.tool}
+                    values={desk.values[open.key] ?? {}}
+                    onValues={(values) => {
+                      setSaid("");
+                      onDesk({
+                        open: open.key,
+                        values: { ...desk.values, [open.key]: values },
+                      });
+                    }}
+                    onCircuit={(name, board) => {
+                      dialog.current?.close();
+                      onCircuit(name, board);
+                    }}
+                  />
+                )}
               </>
             ) : "only" in open ? (
               <>

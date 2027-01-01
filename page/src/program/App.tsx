@@ -1,9 +1,17 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { api, base64, explain, fileName, Icon, Item, Problem, program, Speaks, useNow, useSpeech, type Board, type Language, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { api, base64, explain, fileName, Icon, Item, Problem, program, Speaks, useNow, useSpeech, type Board, type Own, type Panel, type Views, type Words } from "../board"; // prettier-ignore
 import { byFolder } from "../lib/folders";
 import { circuitOf, core, type Label, type Overview, type Taken } from "./core";
 import { GiveDialog, NameDialog, UpdateDialog, type Offer } from "./Dialog";
-import { Plugins, type Desk } from "../plugins";
+import { Plugins, Screen, type Desk, type Look } from "../plugins";
 import { Looks } from "./Looks";
 import { Half, Shown as Circuit, type Tabs, type Ways } from "./Half";
 import { keep, kept } from "./kept";
@@ -12,10 +20,7 @@ import { Start } from "./Start";
 import { Version } from "./Version";
 import { texts } from "./words";
 
-export interface Settings {
-  language: Language;
-  theme: "system" | "light" | "dark";
-}
+export type Settings = Look;
 /** What this window shows. It stays when the window is loaded anew. */
 interface Shown {
   project: number | null;
@@ -46,23 +51,84 @@ function beginning(): Shown {
   return { ...blank, project: Number(project), halves: [half], rail: !circuit, panel }; // prettier-ignore
 }
 
+/** A window for the page of a plugin, and not for a project. */
+const asked = new URLSearchParams(location.search);
+const plugin = asked.get("plugin");
+
+/** Such a window has no storage, and the one that has opened it says how it looks. */
+function settled(): Settings {
+  const language = navigator.language.startsWith("uk") ? "uk" : "en";
+  if (!plugin) return kept("settings", { language, theme: "system" });
+  const theme = asked.get("theme");
+  return {
+    language: asked.get("language") === "uk" ? "uk" : "en",
+    theme: theme === "light" || theme === "dark" ? theme : "system",
+  };
+}
+
 export function App({ shell }: { shell: Shell }) {
-  const [settings, setSettings] = useState<Settings>(() =>
-    kept("settings", {
-      language: navigator.language.startsWith("uk") ? "uk" : "en",
-      theme: "system",
-    }),
-  );
+  const [settings, setSettings] = useState(settled);
   useEffect(() => {
-    keep("settings", settings);
+    if (!plugin) {
+      keep("settings", settings);
+      shell.look(settings);
+    }
     const root = document.documentElement;
     root.lang = settings.language;
     root.style.colorScheme = settings.theme === "system" ? "" : settings.theme;
-  }, [settings]);
+  }, [shell, settings]);
+  useEffect(() => {
+    if (!plugin) return;
+    return shell.looking(({ language, theme }) => {
+      setSettings({ language, theme });
+      // Loaded anew, the window reads it here.
+      asked.set("language", language);
+      asked.set("theme", theme);
+      history.replaceState(null, "", `?${asked}`);
+    });
+  }, [shell]);
   return (
     <Speaks language={settings.language}>
-      <Window shell={shell} settings={settings} onSettings={setSettings} />
+      {plugin ? (
+        <PluginWindow shell={shell} address={plugin} settings={settings} />
+      ) : (
+        <Window shell={shell} settings={settings} onSettings={setSettings} />
+      )}
     </Speaks>
+  );
+}
+
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const watch = (act: () => void) => {
+  dark.addEventListener("change", act);
+  return () => dark.removeEventListener("change", act);
+};
+
+function PluginWindow({
+  shell,
+  address,
+  settings: { language, theme },
+}: {
+  shell: Shell;
+  address: string;
+  settings: Settings;
+}) {
+  const night = useSyncExternalStore(watch, () => dark.matches);
+  const [news, setNews] = useState(0);
+  useEffect(() => shell.listen(() => setNews((n) => n + 1)), [shell]);
+  const show = useCallback(
+    (title: string) => void shell.show(null, title, language),
+    [shell, language],
+  );
+  return (
+    <Screen
+      address={address}
+      frame={shell.frame}
+      theme={theme === "system" ? (night ? "dark" : "light") : theme}
+      news={news}
+      show={show}
+      give={shell.give}
+    />
   );
 }
 
@@ -327,17 +393,37 @@ function Window({
     const take: Again = (sure) => core.takeBlock(now.id, library, block, sure);
     taken(take, await take(false));
   };
-  /** What a plugin has made. Without a project it begins one. */
+  /** The project that was begun for a circuit. The next one may come before the window
+   * shows it. */
+  const begun = useRef<number | null>(null);
+  useEffect(() => {
+    begun.current = null;
+  }, [project]);
+  /** What a plugin has made. Without a project it begins one. Gives its name. */
   const made = async (name: string, board: Board) => {
-    if (now) {
-      ways.add(board, name, texts.circuitAdded);
-      return;
+    const into = project ?? begun.current;
+    if (into !== null) {
+      const circuit = await core.add(into, name, board);
+      const o = await core.project(into);
+      setOverview(o);
+      setChecked(o);
+      ways.open(circuit);
+      setSaid(texts.circuitAdded);
+      return o.name;
     }
     const id = await core.create(t(texts.untitled), name);
-    const { main } = await core.project(id);
+    begun.current = id;
+    const { main, name: called } = await core.project(id);
     await core.change(id, main, 0, board, false);
     enter(id);
+    return called;
   };
+  const taking = useNow(made);
+  // The windows of plugins that were opened from this one.
+  useEffect(
+    () => shell.taking(({ name, board }) => taking.current(name, board)),
+    [shell, taking],
+  );
   /** Says what is wrong with the label, and leaves other faults to all. */
   const give = async (label: Label) => {
     if (!now) return null;
@@ -396,6 +482,7 @@ function Window({
       onDesk={setDesk}
       onBlock={now ? (l, b) => void takeBlock(l, b).catch(fail) : undefined}
       onCircuit={(name, board) => void made(name, board).catch(fail)}
+      onOpen={(library, plugin) => shell.plugin(library, plugin, settings)}
       sure={(question, yes, no) => shell.ask(t(question), t(yes), t(no))}
       news={news}
       onClose={() => setPlugins(false)}

@@ -16,9 +16,10 @@ compguru-plugins.workspace = true
 compguru-project.workspace = true
 base64.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
+compguru-kit.workspace = true
 wat = "1"
 
 [lints]
