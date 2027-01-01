@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin",
+  "description": "A window with the page of a stranger in a frame. The frame can ask nothing; this is what is left if it ever could",
+  "windows": ["plugin-*"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-ask",
+    "allow-forget",
+    "allow-give",
+    "allow-save",
+    "allow-showing"
+  ]
+}

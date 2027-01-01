@@ -2,6 +2,7 @@
 node_modules/
 /page/dist/
 /app/gen/
+/app/permissions/
 /out/
 .DS_Store
 .env*

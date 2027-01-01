@@ -1,0 +1,100 @@
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  block-size: 100dvh;
+  padding: 24px;
+}
+#wheel {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#wheel:focus-visible {
+  outline: none;
+}
+/* The rim, and not a frame around nothing. */
+#wheel:focus-visible .lines circle:last-child {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+#wheel:active {
+  cursor: grabbing;
+}
+#wheel svg {
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: calc(100dvh - 48px);
+}
+.dark {
+  fill: var(--graphite);
+}
+.lines {
+  fill: none;
+  stroke: var(--graphite);
+}
+.numbers {
+  fill: var(--pale);
+  font-family: var(--text);
+  text-anchor: middle;
+}
+.sensor {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+#side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+}
+legend {
+  padding: 0;
+  color: var(--pale);
+  font-size: 13px;
+}
+.field .choice {
+  margin-inline-start: -8px;
+}
+#reading {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  /* The longest of its texts, so that nothing under it moves. */
+  min-block-size: 210px;
+}
+#read {
+  color: var(--pale);
+}
+#word {
+  font-family: var(--digits);
+  font-size: 34px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+}
+#word em {
+  color: var(--red);
+  font-style: normal;
+}
+#acts {
+  display: grid;
+  gap: 8px;
+}
+#side > .hint:last-child {
+  margin-block-start: auto;
+}
+@media (width < 720px) {
+  main {
+    grid-template: minmax(200px, 1fr) auto / minmax(0, 1fr);
+    block-size: auto;
+    min-block-size: 100dvh;
+  }
+  #wheel svg {
+    max-block-size: 60dvh;
+  }
+}

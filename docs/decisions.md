@@ -24,3 +24,8 @@ languages, and a page of a stranger never runs in our window. Another program ca
 
 **8. A project never holds a plugin.** It opens everywhere, also where nothing is installed. What a plugin makes is
 an ordinary circuit.
+
+**9. A plugin that draws gets a window of its own.** Parts cannot show a wheel that is turned or a map that is
+filled in by hand. Of decision 7 stays: fields and parts come first, and a page of a stranger never runs in a window with a
+project. A frame alone is not enough: a script that hangs stops the window around it, and no rule for a frame closes
+every way to the network. So the window is another one, and it has no network at all.

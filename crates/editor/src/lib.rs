@@ -15,6 +15,7 @@ use compguru_board::{
     run::{self, Stopped},
 };
 use compguru_net::Diagnostic;
+pub use compguru_plugins::page::Page;
 use compguru_project::{Face, InputSet};
 pub use files::{Files, Import, files, import};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -109,6 +110,11 @@ struct About {
     graph: Option<Graph>,
     /// What a person has filled in for a plugin.
     fields: serde_json::Map<String, serde_json::Value>,
+    /// What the page of a plugin asks its tool, and with what.
+    command: String,
+    body: Option<Box<serde_json::value::RawValue>>,
+    /// Gates that the page of a plugin gives.
+    made: Option<serde_json::Value>,
 }
 
 #[derive(Default, Deserialize)]
@@ -190,6 +196,18 @@ fn answer(store: &Store, command: &str, body: &str, stop: &dyn Fn() -> bool) -> 
         "plugins_drop" => text(&store.drop_plugins(&a.library)?),
         // `name` is the ID of the plugin, or of the block.
         "plugin" => text(&store.ask_plugin(&a.library, &a.name, &a.language, &a.fields, stop)?),
+        "plugin_ask" => {
+            let body = a.body.as_deref();
+            text(&store.ask_for_page(&a.library, &a.name, &a.language, &a.command, body, stop)?)
+        }
+        "plugin_kept" => text(&store.kept_for_page(&a.library, &a.name)?),
+        "plugin_keep" => text(&store.keep_for_page(&a.library, &a.name, a.data)?),
+        "plugin_circuit" => {
+            // The page of the plugin hears what is wrong with it, and nobody else.
+            let wrong = |e: serde_json::Error| Diagnostic::new("plugin_made", e.to_string());
+            let made = serde_json::from_value(a.made.unwrap_or_default()).map_err(wrong)?;
+            text(&store.draw_gates(made, stop)?)
+        }
         "block_take" => text(&store.take_block(id, &a.library, &a.name, a.force)?),
         "clip_put" => text(&store.copied(id, a.board.unwrap_or_default())?),
         "clip_get" => text(&store.pasted(id)?),

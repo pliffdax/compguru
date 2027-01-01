@@ -1,10 +1,12 @@
 //! What a plugin gives back. The program draws it, so nothing in it is a page.
-use compguru_net::Network;
+use compguru_net::{Diagnostic, Network, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 /// Bytes of one answer, and of all that a plugin has asked for.
 pub(crate) const BYTES: usize = 2 << 20;
+/// The same for the page of a plugin, which draws what it likes of it.
+pub(crate) const BYTES_FOR_PAGE: usize = 8 << 20;
 /// More than this nobody reads, and the page would take long to draw it. Lines and
 /// cells are counted over all parts together.
 const PARTS: usize = 100;
@@ -16,6 +18,10 @@ const COLUMNS: usize = 64;
 /// for more of them takes longer than anybody waits.
 const CIRCUITS: usize = 4;
 const NODES: usize = 256;
+/// The one that the page of a plugin gives comes alone.
+const NODES_FOR_PAGE: usize = compguru_net::MAX_NODES;
+/// More lines than that are drawn for longer than anybody waits, and read by nobody.
+const WIRES: usize = 1024;
 /// Letters in one line or cell, and in one text.
 const LINE: usize = 1000;
 const TEXT: usize = 20_000;
@@ -132,7 +138,7 @@ impl Part {
                 demand(cells.all(line), "table: 1000 letters in a cell")?;
                 demand(mark.is_none_or(|i| i < rows.len()), "table: mark")
             }
-            Self::Circuit(c) => c.fits(),
+            Self::Circuit(c) => c.fits(NODES),
         }
     }
 
@@ -152,7 +158,13 @@ impl Part {
 }
 
 impl Circuit {
-    fn fits(&self) -> Fits {
+    /// Whether the program can draw it and try it out.
+    pub fn check(&self) -> Result<()> {
+        self.fits(NODES_FOR_PAGE)
+            .map_err(|rule| Diagnostic::new("plugin_answer", rule))
+    }
+
+    fn fits(&self, most: usize) -> Fits {
         let Table {
             inputs,
             outputs,
@@ -183,8 +195,12 @@ impl Circuit {
         )?;
         let nodes = self.network.nodes();
         demand(
-            nodes.len() <= NODES,
-            "circuit: 256 inputs, outputs and gates",
+            nodes.len() <= most,
+            &format!("circuit: {most} inputs, outputs and gates"),
+        )?;
+        demand(
+            self.network.wires().len() <= WIRES,
+            "circuit: 1024 lines from one of them to another",
         )?;
         demand(nodes.iter().all(|n| n.width == 1), "circuit: width 1")?;
         // The names in the table are those of the inputs and outputs, each once.

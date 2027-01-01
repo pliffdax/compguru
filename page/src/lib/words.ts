@@ -213,6 +213,30 @@ export const problems: Record<string, Words> = {
     "The circuit of the plugin does not do what the plugin says:",
     "Схема від плагіна працює не так, як він каже:",
   ],
+  plugin_press: [
+    "The plugin may do this only right after you press something in it.",
+    "Плагін може зробити це лише одразу після натискання в ньому.",
+  ],
+  plugin_busy: [
+    "Too fast. Wait a few seconds and press again.",
+    "Зашвидко. Зачекайте кілька секунд і натисніть ще раз.",
+  ],
+  plugin_many: [
+    "The plugin asks too much at once.",
+    "Плагін ставить забагато запитань одразу.",
+  ],
+  plugin_made: [
+    "The plugin has given a circuit that the program does not understand. Its author can help.",
+    "Плагін дав схему, якої програма не розуміє. Допомогти може його автор.",
+  ],
+  plugin_file: [
+    "A plugin may save only svg, png, txt, csv and json files, up to 32 MB and with an ordinary name.",
+    "Плагін може зберігати лише файли svg, png, txt, csv і json, до 32 МБ і зі звичайною назвою.",
+  ],
+  plugin_alone: [
+    "The window that this plugin was opened from is closed. Open the plugin from your project again.",
+    "Вікно, з якого відкрито цей плагін, закрито. Відкрийте плагін зі свого проєкту ще раз.",
+  ],
   library_missing: [
     "The project does not have this library any more.",
     "Цієї бібліотеки в проєкті вже немає.",

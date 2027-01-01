@@ -1,0 +1,7 @@
+{
+  "name": { "en": "Code wheel", "uk": "Кодовий диск" },
+  "about": {
+    "en": "A wheel that tells how far a shaft has turned. Shows why it is made in Gray code.",
+    "uk": "Диск, за яким видно, наскільки повернувся вал. Показує, навіщо його роблять у коді Грея."
+  }
+}

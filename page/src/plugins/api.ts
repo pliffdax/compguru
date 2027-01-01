@@ -23,6 +23,8 @@ export interface Tool {
   name: Named;
   about: Named;
   fields: Field[];
+  /** It has a page of its own. Another page has another mark. */
+  page: string | null;
 }
 export interface Library {
   id: string;
@@ -61,6 +63,13 @@ export type Part =
 export type Reply =
   { show: Part[] } | { trouble: { text: string; field?: string } };
 
+/** What a tool says to the page of its plugin. */
+export type Word = { data: unknown } | { trouble: { text: string; field?: string } }; // prettier-ignore
+export interface Made {
+  name: string;
+  board: Board;
+}
+
 const call = <T>(command: string, body: object = {}, signal?: AbortSignal) =>
   program().call<T>(command, body, signal);
 
@@ -76,4 +85,25 @@ export const plugins = {
     fields: Record<string, Value>,
     signal: AbortSignal,
   ) => call<Reply>("plugin", { library, name, language, fields }, signal),
+  word: (
+    library: string,
+    name: string,
+    language: Language,
+    command: string,
+    body: unknown,
+    signal: AbortSignal,
+  ) =>
+    call<Word>(
+      "plugin_ask",
+      { library, name, language, command, body },
+      signal,
+    ),
+  /** One text that the page of a plugin finds again the next time. */
+  kept: (library: string, name: string) =>
+    call<string | null>("plugin_kept", { library, name }),
+  keep: (library: string, name: string, data: string) =>
+    call<null>("plugin_keep", { library, name, data }),
+  /** Draws the gates of a plugin and tries them out. */
+  draw: (made: unknown, signal: AbortSignal) =>
+    call<Made>("plugin_circuit", { made }, signal),
 };

@@ -1,4 +1,5 @@
 import { base64, Problem } from "../board";
+import type { Look, Made } from "../plugins";
 import type { Shell } from "./shell";
 
 async function call<T>(
@@ -48,6 +49,17 @@ const choose = (accept: string) =>
     input.click();
   });
 
+/** What other windows call this one. Loaded anew it is another one. */
+const self = Math.random().toString(36).slice(2);
+/** Between the window of a plugin and the one that it was opened from. */
+type Letter =
+  | { made: Made }
+  | { got: true }
+  | { to: string }
+  | { code: string; field: string };
+const channel = (name: string) => new BroadcastChannel(`compguru.${name}`);
+const looks = channel("look");
+
 /** The page in a browser. `./run browser` starts the core beside it. */
 export const browser: Shell = {
   call,
@@ -68,6 +80,46 @@ export const browser: Shell = {
     const more = panel ? `&panel=${panel.is}&time=${panel.time}` : "";
     open(`?project=${project}&circuit=${circuit}${more}`, "_blank");
     return Promise.resolve();
+  },
+  plugin(library, plugin, { language, theme }) {
+    const more = `&language=${language}&theme=${theme}&from=${self}`;
+    open(`?plugin=${library}/${plugin}${more}`, "_blank");
+    return Promise.resolve();
+  },
+  frame: (library, plugin) => `/plugin/${library}/${plugin}/`,
+  give(made) {
+    const line = channel(
+      new URLSearchParams(location.search).get("from") ?? "",
+    );
+    const done = new Promise<string | null>((done, fail) => {
+      const nobody = setTimeout(() => done(null), 1500);
+      line.onmessage = ({ data }: MessageEvent<Letter>) => {
+        clearTimeout(nobody);
+        if ("to" in data) done(data.to);
+        else if ("code" in data) fail(new Problem(data.code, data.field));
+      };
+    });
+    line.postMessage({ made } satisfies Letter);
+    return done.finally(() => line.close());
+  },
+  taking(take) {
+    const line = channel(self);
+    const say = (letter: Letter) => line.postMessage(letter);
+    line.onmessage = ({ data }: MessageEvent<Letter>) => {
+      if (!("made" in data)) return;
+      say({ got: true });
+      take(data.made).then(
+        (to) => say({ to }),
+        ({ code, field }: Problem) => say({ code, field }),
+      );
+    };
+    return () => line.close();
+  },
+  look: (look) => looks.postMessage(look),
+  looking(act) {
+    const hear = ({ data }: MessageEvent<Look>) => act(data);
+    looks.addEventListener("message", hear);
+    return () => looks.removeEventListener("message", hear);
   },
   listen(news) {
     const stop = new AbortController();

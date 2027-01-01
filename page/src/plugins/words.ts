@@ -25,8 +25,8 @@ export const texts = {
   blocks: ["Circuits", "Схеми"],
   inside: ["Libraries inside", "Бібліотеки всередині"],
   safe: [
-    "A plugin cannot reach your files, your projects or the network. It knows only what you type into its fields.",
-    "Плагін не має доступу до ваших файлів, проєктів і мережі. Він знає лише те, що ви введете в його поля.",
+    "A plugin cannot reach your files, your projects or the network. It knows only what you enter in it.",
+    "Плагін не має доступу до ваших файлів, проєктів і мережі. Він знає лише те, що ви в ньому введете.",
   ],
   more: ["About the library", "Про бібліотеку"],
   drop: ["Remove", "Видалити"],
@@ -52,5 +52,23 @@ export const texts = {
     "This library has nothing to open. Its plugins are for other plugins.",
     "У цій бібліотеці нема чого відкрити. Її плагіни потрібні іншим плагінам.",
   ],
+  opens: ["Open", "Відкрити"],
+  silent: [
+    "The plugin does not start. It may be made for another version of the program.",
+    "Плагін не запускається. Можливо, він зроблений для іншої версії програми.",
+  ],
+  wrong: [
+    "Something went wrong in the plugin. It may not work as it should.",
+    "У плагіні сталася помилка. Він може працювати не так, як слід.",
+  ],
+  gone: [
+    "This plugin is not in the program any more.",
+    "Цього плагіна вже немає в програмі.",
+  ],
+  addedTo: [
+    "The circuit “%” is added to “#”.",
+    "Схему «%» додано до проєкту «#».",
+  ],
+  hide: ["Hide", "Сховати"],
   noProject: ["Open a project first.", "Спершу відкрийте проєкт."],
 } as const satisfies Record<string, Words>;

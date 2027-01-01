@@ -54,7 +54,9 @@ fn plugins(folder: &Path) {
         let made = target
             .join("wasm32-unknown-unknown/release")
             .join(format!("{}.wasm", name.replace('-', "_")));
-        let code = std::fs::read(made).expect("the plugin");
+        let code = std::fs::read(made).unwrap_or_else(|_| {
+            panic!("the package in {} must be called {name}", plugin.display())
+        });
         for path in [&home, &root, &registry] {
             let path = path.to_string_lossy();
             let found = code.windows(path.len()).any(|w| w == path.as_bytes());

@@ -1,10 +1,19 @@
 //! Libraries of the program, by the commands that the page gives.
 use compguru_editor::{Store, ask};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 #[path = "../../plugins/examples/pack.rs"]
 mod packed;
+
+/// The library of this repository. It is built in its folder, so only once.
+static GRAY: LazyLock<Vec<u8>> = LazyLock::new(|| packed::build(&source()));
+fn source() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/gray")
+}
 
 struct Folder(PathBuf);
 impl Drop for Folder {
@@ -19,21 +28,95 @@ fn call(store: &Store, command: &str, body: Value) -> Result<Value, String> {
     Ok(serde_json::from_str(&done).unwrap())
 }
 
+/// The wheel: its page asks, keeps something and gives a circuit.
+#[test]
+fn a_page_asks_keeps_and_gives() {
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+    let folder = Folder(std::env::temp_dir().join(format!("compguru-page-{}", std::process::id())));
+    let data = BASE64_STANDARD.encode(&*GRAY);
+    let begin = || Store::default().with_libraries(folder.0.clone());
+    let store = begin();
+    call(&store, "plugins_add", json!({"data": data})).unwrap();
+    let list = call(&store, "plugins", json!({})).unwrap();
+    let all = list["libraries"][0]["plugins"].as_array().unwrap();
+    assert_eq!(
+        (&all[0]["page"], &all[1]["id"]),
+        (&json!(null), &json!("wheel"))
+    );
+    assert!(all[1]["page"].is_string());
+
+    let own = |more: Value| {
+        let mut body = json!({"library": "gray-code", "name": "wheel", "language": "uk"});
+        let more = more.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(more);
+        body
+    };
+    let asked = |command: &str, digits: i64| {
+        let body = own(json!({"command": command, "body": {"digits": digits}}));
+        call(&store, "plugin_ask", body).unwrap()
+    };
+    assert_eq!(
+        asked("words", 2)["data"]["gray"],
+        json!(["00", "01", "11", "10"])
+    );
+    assert_eq!(asked("words", 9)["trouble"]["field"], "digits");
+    let mut made = asked("circuit", 3)["data"].clone();
+    let drawn = call(&store, "plugin_circuit", json!({"made": made})).unwrap();
+    assert_eq!(
+        drawn["board"]["table"],
+        json!(["G2", "G1", "G0", "B2", "B1", "B0"])
+    );
+    // What the page says is not believed.
+    made["table"]["rows"][3] = json!("111");
+    let wrong = call(&store, "plugin_circuit", json!({"made": made}));
+    assert_eq!(wrong, Err("plugin_circuit".into()));
+    made["table"]["rows"] = json!([]);
+    let wrong = call(&store, "plugin_circuit", json!({"made": made}));
+    assert_eq!(wrong, Err("plugin_answer".into()));
+    let none = call(&store, "plugin_circuit", json!({}));
+    assert_eq!(none, Err("plugin_made".into()));
+
+    let kept = |store: &Store| call(store, "plugin_kept", own(json!({}))).unwrap();
+    assert_eq!(kept(&store), json!(null));
+    call(&store, "plugin_keep", own(json!({"data": "{\"at\":1}"}))).unwrap();
+    assert_eq!(kept(&store), "{\"at\":1}");
+    assert_eq!(kept(&begin()), json!(null));
+    store.copy();
+    assert_eq!(kept(&begin()), "{\"at\":1}");
+    let long = own(json!({"data": "x".repeat((1 << 20) + 1)}));
+    assert_eq!(
+        call(&store, "plugin_keep", long),
+        Err("plugin_question".into())
+    );
+    for name in ["gray", "../wheel", ""] {
+        let body = json!({"library": "gray-code", "name": name, "data": "x"});
+        let done = call(&store, "plugin_keep", body);
+        assert_eq!(done, Err("plugins_missing".into()));
+    }
+    call(&store, "plugins_drop", json!({"library": "gray-code"})).unwrap();
+    call(&store, "plugins_add", json!({"data": data})).unwrap();
+    assert_eq!(kept(&store), json!(null));
+    assert_eq!(kept(&begin()), json!(null));
+}
+
 /// The library of this repository with a block in it.
 fn library(at: &Path) -> String {
     use base64::prelude::{BASE64_STANDARD, Engine as _};
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/gray");
-    packed::build(&source);
+    LazyLock::force(&GRAY);
     for name in [
         "library.json",
         "README.md",
         "README.uk.md",
         "plugins/gray/plugin.json",
         "plugins/gray/tool.wasm",
+        "plugins/wheel/plugin.json",
+        "plugins/wheel/page.js",
+        "plugins/wheel/page.css",
+        "plugins/wheel/tool.wasm",
     ] {
         let to = at.join(name);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::copy(source.join(name), to).unwrap();
+        std::fs::copy(source().join(name), to).unwrap();
     }
     let author = Store::default();
     let id = author.create("Half adder", "Half").unwrap();
@@ -72,7 +155,7 @@ fn a_library_is_seen_added_asked_and_dropped() {
     let seen = call(&store, "plugins_look", json!({"data": data})).unwrap();
     assert_eq!(
         (&seen["now"], &seen["same"]),
-        (&json!("1.0.0"), &json!(true))
+        (&json!("1.1.0"), &json!(true))
     );
 
     // It is there after the next start, and what is broken is named.
@@ -306,6 +389,23 @@ fn the_folder_may_change_meanwhile() {
     store.add_plugins(&bytes).unwrap();
     let store = Store::default().with_libraries(kept.clone());
     assert_eq!(store.plugins().libraries.len(), 1);
+}
+
+/// It has no names to read and no gates, and still it is a circuit.
+#[test]
+fn a_circuit_may_be_a_constant() {
+    use compguru_kit::Circuit;
+    for one in [false, true] {
+        let mut c = Circuit::new("C");
+        c.input("a");
+        let line = c.constant(one);
+        c.output("y", &line);
+        c.table(|_| vec![Some(one)]);
+        let store = Store::default();
+        let made = json!({"made": c.value()});
+        let drawn = call(&store, "plugin_circuit", made).unwrap();
+        assert_eq!(drawn["name"], "C");
+    }
 }
 
 /// The limits let through only what is drawn in a time that a person waits.

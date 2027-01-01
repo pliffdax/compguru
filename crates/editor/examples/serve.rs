@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 
 const MOST: usize = 64 << 20;
 
-/// A command and its body.
+/// The path and the body.
 fn read(stream: &TcpStream) -> std::io::Result<(String, String)> {
     let mut reader = BufReader::new(stream);
     let mut first = String::new();
@@ -27,9 +27,8 @@ fn read(stream: &TcpStream) -> std::io::Result<(String, String)> {
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    let command = first.split_whitespace().nth(1).unwrap_or_default();
-    let command = command.rsplit('/').next().unwrap_or_default();
-    Ok((command.into(), String::from_utf8_lossy(&body).into_owned()))
+    let path = first.split_whitespace().nth(1).unwrap_or_default();
+    Ok((path.into(), String::from_utf8_lossy(&body).into_owned()))
 }
 
 /// The page has closed the connection: it does not want the answer any more.
@@ -50,9 +49,38 @@ fn answer(store: &Store, stream: &TcpStream, command: &str, body: &str) -> Resul
     done
 }
 
+/// `/plugin/LIBRARY/PLUGIN/`: the page of a plugin, as the program would send it.
+fn page(store: &Store, path: &str, stream: &mut TcpStream) -> std::io::Result<()> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let found = match parts[..] {
+        [library, plugin, ""] => store.page(library, plugin, |page| {
+            let mut head = String::new();
+            for (name, value) in page.headers() {
+                head += &format!("{name}: {value}\r\n");
+            }
+            (head, page.document().to_vec())
+        }),
+        _ => None,
+    };
+    let (status, (head, body)) = match found {
+        Some(found) => ("200 OK", found),
+        None => ("404 Not Found", Default::default()),
+    };
+    let length = body.len();
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\n{head}Content-Length: {length}\r\nConnection: close\r\n\r\n"
+    )?;
+    stream.write_all(&body)
+}
+
 fn serve(store: &Store, mut stream: TcpStream) -> std::io::Result<()> {
-    let (command, body) = read(&stream)?;
-    let (status, text) = match answer(store, &stream, &command, &body) {
+    let (path, body) = read(&stream)?;
+    if let Some(path) = path.strip_prefix("/plugin/") {
+        return page(store, path, &mut stream);
+    }
+    let command = path.rsplit('/').next().unwrap_or_default();
+    let (status, text) = match answer(store, &stream, command, &body) {
         Ok(text) => ("200 OK", text),
         Err(refusal) => (
             "422 Unprocessable Content",

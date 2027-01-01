@@ -1,14 +1,17 @@
 //! Windows. Each is a full editor and owns nothing.
-use crate::{Result, checking, fault, files, lock, menu};
+use crate::{Result, checking, fault, files, lock, menu, plugin, trying};
 use compguru_editor::Store;
 use std::{
     collections::HashMap,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
-    WindowEvent, async_runtime::spawn_blocking,
+    WindowEvent, Wry, async_runtime::spawn_blocking,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
@@ -20,30 +23,47 @@ pub type Showing = Mutex<HashMap<String, u32>>;
 pub struct Beginning(Mutex<()>);
 
 /// `address` is what stands after the name of the page: `?project=1`.
-fn create(app: &AppHandle, address: &str) -> tauri::Result<WebviewWindow> {
+pub(crate) fn create(app: &AppHandle, address: &str) -> tauri::Result<WebviewWindow> {
     sized(app, address, [1280.0, 820.0])
 }
 
 fn sized(app: &AppHandle, address: &str, size: [f64; 2]) -> tauri::Result<WebviewWindow> {
-    let free = |n: &u32| app.get_webview_window(&format!("window-{n}")).is_none();
-    let n = (1..).find(free).expect("numbers do not end");
+    builder(app, &label("window"), address, size).build()
+}
+
+/// A label that no window has had, of any kind. By its beginning `capabilities` know what it may do.
+pub(crate) fn label(kind: &str) -> String {
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    format!("{kind}-{}", LAST.fetch_add(1, Ordering::Relaxed) + 1)
+}
+
+pub(crate) fn builder<'a>(
+    app: &'a AppHandle,
+    label: &str,
+    address: &str,
+    size: [f64; 2],
+) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     let url = WebviewUrl::App(format!("index.html{address}").into());
-    let step = f64::from((n - 1) % 8) * 28.0;
-    let builder = WebviewWindowBuilder::new(app, format!("window-{n}"), url)
+    let n = app.webview_windows().len();
+    let step = (n.saturating_sub(1) % 8) as f64 * 28.0;
+    let builder = WebviewWindowBuilder::new(app, label, url)
         .title("Comp Guru")
         .inner_size(size[0], size[1])
         .min_inner_size(size[0].min(720.0) / 2.0, 240.0)
+        // A trial leaves nothing behind in the folder of the program.
+        .incognito(trying())
         .visible(!checking());
-    let builder = match n {
-        1 => builder.center(),
+    match n {
+        0 => builder.center(),
         _ => builder.position(80.0 + step, 60.0 + step),
-    };
-    builder.build()
+    }
 }
 
-/// The window to show to a person who starts the program again.
-fn front(app: &AppHandle) -> Option<WebviewWindow> {
-    let windows = app.webview_windows();
+/// The window to show to a person who starts the program again. That of a plugin leads
+/// to no project.
+pub(crate) fn front(app: &AppHandle) -> Option<WebviewWindow> {
+    let mut windows = app.webview_windows();
+    windows.retain(|label, _| label.starts_with("window-"));
     let focused = windows.values().find(|w| w.is_focused().unwrap_or(false));
     focused.or_else(|| windows.values().next()).cloned()
 }
@@ -89,7 +109,7 @@ fn open(app: &AppHandle, paths: &[String]) {
             // The page has the words for what is wrong with the file.
             Err(e) => create(app, &format!("?refused={}", e.code)).map(|_| ()),
         };
-        if done.is_err() && app.webview_windows().is_empty() {
+        if done.is_err() && front(app).is_none() {
             app.exit(1);
         }
     }
@@ -175,6 +195,8 @@ pub fn event(window: &Window, event: &WindowEvent) {
         }
         WindowEvent::Destroyed => {
             let app = window.app_handle();
+            plugin::closed(app, window.label());
+            crate::closed(app, window.label());
             let gone = lock(&app.state::<Showing>()).remove(window.label());
             if let Some(id) = gone {
                 left(app, id);

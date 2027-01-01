@@ -9,10 +9,12 @@ use compguru_board::{
 };
 use compguru_net::{Diagnostic, Network, Node, fail};
 use compguru_plugins::{
-    Circuit, EXTENSION, Field, Library, Part, TIME, Table, Trouble, Words, read, run_within,
+    Circuit, EXTENSION, Field, Library, Part, TIME, Table, Trouble, Words, ask,
+    page::{self, Page},
+    read, run_within,
 };
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, value::RawValue};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::ErrorKind,
@@ -23,6 +25,8 @@ use std::{
 
 /// More than anybody finds something in.
 const MOST: usize = 200;
+/// Bytes that one plugin may keep for the next time.
+const KEPT: usize = 1 << 20;
 
 #[derive(Debug, Default)]
 pub(super) struct Plugins {
@@ -30,6 +34,8 @@ pub(super) struct Plugins {
     folder: Option<PathBuf>,
     /// Nothing until somebody asks for them.
     held: Mutex<Option<Held>>,
+    /// What plugins have kept, by the name of the file, and whether it is written.
+    notes: Mutex<HashMap<String, (String, bool)>>,
 }
 
 #[derive(Debug, Default)]
@@ -58,6 +64,49 @@ impl Plugins {
         found
             .cloned()
             .ok_or_else(|| Diagnostic::new("plugins_missing", id))
+    }
+}
+
+/// The file of what a plugin keeps. Both IDs have no dots.
+fn note(library: &str, plugin: &str) -> String {
+    format!("{library}.{plugin}.json")
+}
+
+impl Plugins {
+    fn notes(&self) -> MutexGuard<'_, HashMap<String, (String, bool)>> {
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn place(&self) -> Option<PathBuf> {
+        Some(self.folder.as_ref()?.join("kept"))
+    }
+
+    /// Writes what was kept since the last time.
+    pub(super) fn write(&self) {
+        let Some(folder) = self.place() else { return };
+        let mut notes = self.notes();
+        for (name, (text, written)) in notes.iter_mut().filter(|n| !n.1.1) {
+            // It is only a convenience, and is tried again the next time.
+            *written = std::fs::create_dir_all(&folder).is_ok()
+                && replace(&folder.join(name), text.as_bytes()).is_ok();
+        }
+    }
+
+    /// Everything that the plugins of a library have kept.
+    fn forget(&self, library: &str) {
+        let own = |name: &str| {
+            name.strip_prefix(library)
+                .is_some_and(|n| n.starts_with('.'))
+        };
+        self.notes().retain(|name, _| !own(name));
+        let files = self
+            .place()
+            .and_then(|folder| std::fs::read_dir(folder).ok());
+        for file in files.into_iter().flatten().flatten() {
+            if own(&file.file_name().to_string_lossy()) {
+                let _ = std::fs::remove_file(file.path());
+            }
+        }
     }
 }
 
@@ -120,6 +169,8 @@ pub struct Tool {
     pub name: Words,
     pub about: Words,
     pub fields: Vec<Field>,
+    /// It has a page of its own in place of them. Another one has another mark.
+    pub page: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -138,6 +189,14 @@ pub struct Seen {
     pub older: bool,
     /// It is there already, just as it is in the file.
     pub same: bool,
+}
+
+/// What a plugin has said to its page.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Said {
+    Data(Box<RawValue>),
+    Trouble(Trouble),
 }
 
 /// What a plugin has said, ready to be drawn.
@@ -178,11 +237,14 @@ fn told(library: &Library) -> Told {
         name: b.name.clone(),
     });
     let tools = library.plugins.iter().filter_map(|p| {
-        Some(Tool {
+        let page = p.page_mark().map(str::to_owned);
+        // The others are for plugins only.
+        (page.is_some() || p.fields.is_some()).then(|| Tool {
             id: p.id.clone(),
             name: p.name.clone(),
             about: p.about.clone(),
-            fields: p.fields.clone()?,
+            fields: p.fields.clone().unwrap_or_default(),
+            page,
         })
     });
     Told {
@@ -359,6 +421,7 @@ impl Store {
         }
         held.get_or_insert_default().libraries.remove(id);
         drop(held);
+        self.plugins.forget(id);
         self.act(|_| Ok(()))
     }
 
@@ -387,6 +450,72 @@ impl Store {
         });
         let shown = shown.collect::<Result<_>>().map(Reply::Show);
         shown.map_err(|e| match e.code {
+            "stopped" if !stop() => Diagnostic::new("plugin_slow", ""),
+            _ => e,
+        })
+    }
+
+    /// The page of a plugin with the headers that it has to be sent with.
+    pub fn page<T>(&self, library: &str, plugin: &str, send: impl FnOnce(&Page) -> T) -> Option<T> {
+        let kept = self.plugins.get(library).ok()?;
+        page::of(&kept, plugin).map(send)
+    }
+
+    /// What the page of a plugin wants to know from its tool.
+    pub fn ask_for_page(
+        &self,
+        library: &str,
+        plugin: &str,
+        language: &str,
+        command: &str,
+        body: Option<&RawValue>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Said> {
+        let kept = self.plugins.get(library)?;
+        let answer = ask(&kept, plugin, language, command, body, stop)?;
+        match (answer.data, answer.trouble) {
+            (Some(data), _) => Ok(Said::Data(data)),
+            (_, Some(trouble)) => Ok(Said::Trouble(trouble)),
+            _ => fail("plugin_answer", "data or trouble"),
+        }
+    }
+
+    /// Keeps one text for the page of a plugin.
+    pub fn keep_for_page(&self, library: &str, plugin: &str, text: String) -> Result<()> {
+        self.has_page(library, plugin)?;
+        if text.len() > KEPT {
+            return fail("plugin_question", "");
+        }
+        self.plugins
+            .notes()
+            .insert(note(library, plugin), (text, false));
+        Ok(())
+    }
+
+    pub fn kept_for_page(&self, library: &str, plugin: &str) -> Result<Option<String>> {
+        self.has_page(library, plugin)?;
+        let name = note(library, plugin);
+        if let Some((text, _)) = self.plugins.notes().get(&name) {
+            return Ok(Some(text.clone()));
+        }
+        let path = self.plugins.place().map(|folder| folder.join(name));
+        let bytes = path.and_then(|path| std::fs::read(path).ok());
+        let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
+        Ok(text.filter(|text| text.len() <= KEPT))
+    }
+
+    fn has_page(&self, library: &str, plugin: &str) -> Result<()> {
+        match self.page(library, plugin, |_| ()) {
+            Some(()) => Ok(()),
+            None => fail("plugins_missing", plugin),
+        }
+    }
+
+    /// The circuit that the page of a plugin gives, drawn and tried out.
+    pub fn draw_gates(&self, circuit: Circuit, stop: &dyn Fn() -> bool) -> Result<Placed> {
+        circuit.check()?;
+        let end = Instant::now() + TIME;
+        placed(circuit, &|| stop() || Instant::now() >= end).map_err(|e| match e.code {
             "stopped" if !stop() => Diagnostic::new("plugin_slow", ""),
             _ => e,
         })

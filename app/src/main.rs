@@ -4,6 +4,9 @@
 
 mod files;
 mod menu;
+mod plugin;
+#[cfg(feature = "trial")]
+mod trial;
 mod windows;
 
 use compguru_editor::Store;
@@ -41,7 +44,12 @@ pub(crate) fn fault<T>(_: T) -> Diagnostic {
 /// `compguru --check` shows nothing and ends well once the page has started and
 /// got its first answer. So a build can be tried without a person.
 pub(crate) fn checking() -> bool {
-    std::env::args().any(|a| a == "--check")
+    std::env::args().any(|a| a == "--check") || trying()
+}
+
+/// `compguru --trial FILE` shows nothing either.
+pub(crate) fn trying() -> bool {
+    cfg!(feature = "trial") && std::env::args().any(|a| a == "--trial")
 }
 
 /// Every question has a thread of its own, so a long run holds nobody up.
@@ -55,6 +63,9 @@ async fn ask(
     command: String,
     body: String,
 ) -> Result<String> {
+    #[cfg(feature = "trial")]
+    trial::asked(window.label(), &command, &body);
+    plugin::may(&app, window.label(), &command, &body)?;
     let key = (window.label().to_owned(), id);
     let stop = Arc::new(AtomicBool::new(false));
     lock(&asked).insert(key.clone(), stop.clone());
@@ -64,7 +75,7 @@ async fn ask(
     let done = spawn_blocking(work).await;
     lock(&asked).remove(&key);
     let done = done.unwrap_or_else(|e| Err(fault(e)));
-    if checking() {
+    if checking() && !trying() {
         println!("the page asked, and the core answered: {}", done.is_ok());
         app.exit(done.is_err().into());
     }
@@ -79,13 +90,32 @@ fn forget(window: WebviewWindow, asked: State<'_, Asked>, id: u32) {
     }
 }
 
+/// Nobody waits any more for what a window has asked.
+pub(crate) fn closed(app: &AppHandle, label: &str) {
+    lock(&app.state::<Asked>()).retain(|(window, _), stop| {
+        let gone = window == label;
+        if gone {
+            stop.store(true, Ordering::Relaxed);
+        }
+        !gone
+    });
+}
+
 fn start(app: &mut App) -> std::result::Result<(), Box<dyn std::error::Error>> {
     // A check must not touch the work of the person.
     let data = app.path().app_data_dir()?;
     let store = Store::new((!checking()).then_some(data.join("unsaved")));
-    let store = Arc::new(store.with_libraries(data.join("libraries")));
+    let store = Arc::new(match trying() {
+        true => store,
+        false => store.with_libraries(data.join("libraries")),
+    });
     app.manage(store.clone());
     menu::build(app.handle(), "en")?;
+    #[cfg(feature = "trial")]
+    if trying() {
+        trial::begin(app.handle().clone());
+        return Ok(());
+    }
     if checking() {
         std::thread::spawn(|| {
             std::thread::sleep(PATIENCE);
@@ -132,6 +162,10 @@ fn main() {
         .manage(Asked::default())
         .manage(windows::Showing::default())
         .manage(windows::Beginning::default())
+        .manage(plugin::Open::default())
+        .manage(plugin::Opening::default())
+        .manage(plugin::Given::default())
+        .register_asynchronous_uri_scheme_protocol(plugin::SCHEME, plugin::answer)
         .invoke_handler(tauri::generate_handler![
             ask,
             forget,
@@ -141,6 +175,10 @@ fn main() {
             files::save_project,
             files::recent,
             windows::open_window,
+            plugin::open_plugin,
+            plugin::give,
+            plugin::taken,
+            plugin::look,
             windows::showing,
             windows::leave,
             windows::question,

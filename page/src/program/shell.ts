@@ -1,4 +1,5 @@
 import type { Host, Language, Panel } from "../board";
+import type { Look, Made } from "../plugins";
 
 export interface Recent {
   name: string;
@@ -25,6 +26,18 @@ export interface Shell extends Host {
     /** Only this of it, up to a moment. */
     panel?: { is: Panel; time: number },
   ): Promise<void>;
+  /** Opens the page of a plugin in a window of its own. */
+  plugin(library: string, plugin: string, look: Look): Promise<void>;
+  /** Where the frame of that window finds the page. */
+  frame(library: string, plugin: string): string;
+  /** From there: gives what the plugin has made to the window that it was opened from,
+   * and the name of the project that has it now. Null if that window is closed. */
+  give(made: Made): Promise<string | null>;
+  /** Here: takes it, and gives the name of the project. Gives the way to stop it. */
+  taking(take: (made: Made) => Promise<string>): () => void;
+  /** Tells the windows of plugins about another look, and there calls back at it. */
+  look(look: Look): void;
+  looking(act: (look: Look) => void): () => void;
   /** Calls back at every change in the core. Gives the way to stop it. */
   listen(news: () => void): () => void;
   /** What the menu of the system asks for: `new`, `open`, `save` … */

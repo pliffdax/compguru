@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "hostile",
+  "version": "1.0.0",
+  "name": { "en": "Hostile", "uk": "Ворожа" },
+  "author": "Comp Guru",
+  "licence": "MIT"
+}

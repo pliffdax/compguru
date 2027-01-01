@@ -1,5 +1,6 @@
 //! The file of a library.
 use crate::fields::{self, Field};
+use crate::page::Page;
 use crate::sandbox;
 use compguru_net::{Diagnostic, Result, fail};
 use compguru_project::{Refused, Version, identifier, read_within, unpack};
@@ -20,6 +21,8 @@ const FORMAT: u32 = 1;
 const MOST_PACKED: usize = 32 << 20;
 const MOST_IN_ALL: u64 = 64 << 20;
 const MOST_TEXT: usize = 1 << 20;
+/// `page.js` of a plugin with a page of its own.
+const MOST_SCRIPT: usize = 8 << 20;
 /// Libraries inside of libraries.
 const DEEP: usize = 8;
 /// Blocks, plugins or libraries that one library has.
@@ -69,7 +72,7 @@ struct Told {
     name: Words,
     /// What it does, in a sentence.
     about: Words,
-    /// Without fields only other plugins ask it.
+    /// Without fields and without a page only other plugins ask it.
     #[serde(default)]
     fields: Option<Vec<Field>>,
 }
@@ -104,6 +107,8 @@ pub struct Plugin {
     pub name: Words,
     pub about: Words,
     pub fields: Option<Vec<Field>>,
+    /// It is shown in place of fields and answers.
+    pub(crate) page: Option<Page>,
     pub(crate) code: Vec<u8>,
 }
 
@@ -215,11 +220,16 @@ fn library(files: &Files, at: &str, above: &mut Vec<String>, left: &mut u64) -> 
             .get(&format!("{at}{field}"))
             .ok_or_else(|| wrong(&field))?;
         sandbox::check(code).map_err(|e| Diagnostic::new(e.code, format!("{at}{field}")))?;
+        let page = page(files, &format!("{at}plugins/{id}/"), code)?;
+        if page.is_some() && told.fields.is_some() {
+            return Err(wrong(&format!("plugins/{id}/plugin.json: fields")));
+        }
         plugins.push(Plugin {
             id,
             name: told.name,
             about: told.about,
             fields: told.fields,
+            page,
             code: code.clone(),
         });
     }
@@ -261,6 +271,26 @@ fn library(files: &Files, at: &str, above: &mut Vec<String>, left: &mut u64) -> 
     })
 }
 
+/// The page of the plugin in the folder `at`, if it has one.
+fn page(files: &Files, at: &str, code: &[u8]) -> Result<Option<Page>> {
+    let read = |name: &str, most: usize| -> Result<Option<&str>> {
+        let Some(bytes) = files.get(&format!("{at}{name}")) else {
+            return Ok(None);
+        };
+        if bytes.len() > most {
+            return fail("library_size", format!("{at}{name}"));
+        }
+        let text = std::str::from_utf8(bytes);
+        text.map(Some)
+            .map_err(|_| Diagnostic::new("library_damaged", format!("{at}{name}")))
+    };
+    match (read("page.js", MOST_SCRIPT)?, read("page.css", MOST_TEXT)?) {
+        (Some(script), style) => Ok(Some(Page::new(script, style.unwrap_or_default(), code))),
+        (None, Some(_)) => fail("library_damaged", format!("{at}page.js")),
+        (None, None) => Ok(None),
+    }
+}
+
 /// The file out of a folder with the same things in it. What belongs to the
 /// source of a plugin stays outside. The same folder always gives the same bytes.
 pub fn pack(folder: &Path) -> Result<Vec<u8>> {
@@ -289,7 +319,11 @@ pub fn pack(folder: &Path) -> Result<Vec<u8>> {
                 own,
                 [MANIFEST | "README.md" | "README.uk.md" | "LICENCES.txt"]
                     | ["blocks", _]
-                    | ["plugins", _, "plugin.json" | "tool.wasm"]
+                    | [
+                        "plugins",
+                        _,
+                        "plugin.json" | "tool.wasm" | "page.js" | "page.css"
+                    ]
             ) {
                 files.push(name);
             }

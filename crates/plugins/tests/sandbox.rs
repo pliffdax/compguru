@@ -1,5 +1,5 @@
 //! Plugins that mean no good, and files that are not what they say.
-use compguru_plugins::{Library, read, run, run_within};
+use compguru_plugins::{Library, ask, page, read, run, run_within};
 use serde_json::{Map, Value, json};
 use std::{
     io::{Cursor, Write},
@@ -510,4 +510,112 @@ fn one_language_is_better_than_none() {
             .about;
         assert_eq!((&*about.en, &*about.uk), (text, text));
     }
+}
+
+/// The same plugin with a page in place of fields.
+fn paged(code: &str, more: &[(&str, &[u8])]) -> Files {
+    let mut files = plugin("plugins/p", code);
+    let told = json!({"name": {"en": "P", "uk": "П"}, "about": {"en": "It is.", "uk": "Є."}});
+    files[0].1 = told.to_string().into();
+    for (name, bytes) in more {
+        files.push((format!("plugins/p/{name}"), bytes.to_vec()));
+    }
+    files
+}
+
+#[test]
+fn a_page_gets_data_or_trouble() {
+    let said = |text: &str| {
+        let files = paged(&says([text, ""]), &[("page.js", b"1")]);
+        let library = read(&library(files)).unwrap();
+        // It is not for the fields that it does not have.
+        assert_eq!(answered(&library, &Map::new()), Err("plugin_missing"));
+        let done = ask(&library, "p", "uk", "anything", None, &|| false);
+        done.map(|a| json!(a)).map_err(|e| e.code)
+    };
+    let data = r#"{"data":{"n":[1,2]}}"#;
+    assert_eq!(said(data).unwrap()["data"]["n"][1], 2);
+    // `{"data":"xxx…"}`, which is longer than a module may be.
+    let long = |n: usize| {
+        let length = (n << 20) + 11;
+        let code = format!(
+            r#"(module (memory (export "memory") 160) (data (i32.const 0) "{{\"data\":\"")
+            (func (export "room") (param i32) (result i32) (i32.const 10000000))
+            (func (export "answer") (param i32 i32) (result i64)
+              (memory.fill (i32.const 9) (i32.const 120) (i32.const {}))
+              (i32.store16 (i32.const {}) (i32.const 0x7d22))
+              (i64.const {length})))"#,
+            n << 20,
+            length - 2
+        );
+        let library = read(&library(paged(&code, &[("page.js", b"1")]))).unwrap();
+        ask(&library, "p", "uk", "anything", None, &|| false).map_err(|e| e.code)
+    };
+    assert!(long(7).is_ok());
+    assert_eq!(long(8).unwrap_err(), "plugin_answer");
+    assert!(said(r#"{"trouble":{"text":"no"}}"#).unwrap()["trouble"].is_object());
+    assert_eq!(said(SHOWN), Err("plugin_answer"));
+    // Without a page nobody asks it in this way.
+    let library = read(&library(plugin("plugins/p", &says([data, ""])))).unwrap();
+    let done = ask(&library, "p", "uk", "anything", None, &|| false);
+    assert_eq!(done.unwrap_err().code, "plugin_missing");
+}
+
+#[test]
+fn a_page_is_text_of_a_known_size_and_has_no_fields() {
+    let code = says([SHOWN, ""]);
+    let with = |more: &[(&str, &[u8])]| read(&library(paged(&code, more)));
+    assert!(with(&[("page.js", b"1"), ("page.css", b"p {}")]).is_ok());
+    assert_eq!(
+        with(&[("page.css", b"")]).unwrap_err().code,
+        "library_damaged"
+    );
+    assert_eq!(
+        with(&[("page.js", b"\xff")]).unwrap_err().code,
+        "library_damaged"
+    );
+    let long = vec![b' '; (8 << 20) + 1];
+    assert_eq!(
+        with(&[("page.js", &long)]).unwrap_err().code,
+        "library_size"
+    );
+    let mut both = plugin("plugins/p", &code);
+    both.push(("plugins/p/page.js".into(), b"1".to_vec()));
+    assert_eq!(refused(both), "library_damaged");
+}
+
+#[test]
+fn a_page_is_one_document_that_can_load_nothing() {
+    let code = says([SHOWN, ""]);
+    let script = r#"let a = "</script><script>alert(1)</script><!--";"#;
+    let more: [(&str, &[u8]); 2] = [
+        ("page.js", script.as_bytes()),
+        ("page.css", b"p::after { content: '</style>' }"),
+    ];
+    let library = read(&library(paged(&code, &more))).unwrap();
+    assert!(page::of(&library, "q").is_none());
+    let page = page::of(&library, "p").unwrap();
+    let text = std::str::from_utf8(page.document()).unwrap();
+    // What the plugin brings ends nothing and begins nothing.
+    assert_eq!(text.matches("<script").count(), 2);
+    assert_eq!(text.matches("</script>").count(), 2);
+    assert!(!text.contains("<!--") && !text.contains("</style"));
+    let headers = page.headers();
+    let policy = headers.iter().find(|h| h.0 == "Content-Security-Policy");
+    let policy = policy.unwrap().1;
+    assert!(policy.starts_with("sandbox allow-scripts allow-forms; default-src 'none'; "));
+    assert!(!policy.contains("same-origin"));
+    // No address at all, and two scripts by what is in them.
+    assert!(!policy.contains(':') || !policy.contains("//"));
+    assert_eq!(policy.matches("'sha256-").count(), 2);
+
+    let mark = |script: &[u8]| {
+        let files = paged(&code, &[("page.js", script)]);
+        let mut all = vec![("library.json".into(), manifest("one").to_string().into())];
+        all.extend(files);
+        let library = read(&zip(&all)).unwrap();
+        library.plugins[0].page_mark().unwrap().to_owned()
+    };
+    assert_eq!(mark(b"1"), mark(b"1"));
+    assert_ne!(mark(b"1"), mark(b"2"));
 }

@@ -2,6 +2,22 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
   "description": "What the page may ask of the system: nothing but our own commands",
-  "windows": ["*"],
-  "permissions": ["core:default"]
+  "windows": ["window-*"],
+  "permissions": [
+    "core:default",
+    "allow-ask",
+    "allow-forget",
+    "allow-save",
+    "allow-downloads",
+    "allow-open-project",
+    "allow-save-project",
+    "allow-recent",
+    "allow-open-window",
+    "allow-open-plugin",
+    "allow-taken",
+    "allow-look",
+    "allow-showing",
+    "allow-leave",
+    "allow-question"
+  ]
 }

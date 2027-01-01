@@ -39,5 +39,13 @@ as small as it can be.
 Tests with files of AFDK are skipped, because the files are not ours to give. Who has AFDK runs
 them with `COMPGURU_AFDK_LIBRARY=…/StandardEng.AFL cargo test -- --include-ignored`.
 
+After an update of Tauri, and after a change of `app/src/plugin.rs` or `crates/plugins/src/page.rs`, the hostile plugin is
+run on each of the three systems. Nothing is shown, and the last line says `TRIAL PASSED`:
+
+```sh
+cargo run --release -p compguru-plugins --example pack -- plugins/hostile out/hostile.cglib
+cargo run --release -p compguru --features trial -- --trial out/hostile.cglib
+```
+
 **Maintainer:** a build runs code. Read a stranger's change first, `Cargo.lock`,
 `package-lock.json` and `build.rs` above all, and build it in a container.

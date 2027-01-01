@@ -1,5 +1,5 @@
 //! The plugin of this repository as a person gets it.
-use compguru_plugins::{Part, read, run};
+use compguru_plugins::{Part, ask, read, run};
 use serde_json::json;
 use std::{path::Path, time::Instant};
 
@@ -33,6 +33,10 @@ fn the_gray_code_is_built_packed_and_asked() {
     assert_eq!(lines[0], "Число = 170");
     assert_eq!((rows.len(), *mark), (256, Some(170)));
     assert_eq!(circuit.network.nodes().len(), 8 + 8 + 7);
+    // The other one has a page, which asks it for more than parts to show.
+    let body = serde_json::value::to_raw_value(&json!({"digits": 6})).unwrap();
+    let words = ask(&library, "wheel", "uk", "words", Some(&body), &|| false).unwrap();
+    assert!(words.data.unwrap().get().contains(r#""100000""#));
     let wrong = json!({"value": "16"});
     let answer = run(&library, "gray", "en", wrong.as_object().unwrap(), &|| {
         false

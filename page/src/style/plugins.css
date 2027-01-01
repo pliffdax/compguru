@@ -235,3 +235,33 @@
     max-block-size: 30dvh;
   }
 }
+
+/* A window with the page of a plugin: nothing but that, and a line when there is
+   something to say. */
+.screen {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  block-size: 100dvh;
+
+  iframe {
+    inline-size: 100%;
+    block-size: 100%;
+    border: 0;
+  }
+  [data-waits] {
+    visibility: hidden;
+  }
+  .gone {
+    place-self: center;
+    color: var(--pale);
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 12px 8px 20px;
+    border-block-start: 1px solid var(--edge);
+    background: var(--sheet);
+  }
+}

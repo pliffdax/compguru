@@ -600,6 +600,7 @@ impl Store {
     /// Writes a copy of every project that has changed since the last one. The
     /// program does it every few seconds.
     pub fn copy(&self) {
+        self.plugins.write();
         let Some(folder) = &self.copies else { return };
         let all: Vec<_> = {
             let mut state = self.lock();

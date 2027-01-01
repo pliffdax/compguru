@@ -1,4 +1,5 @@
 //! The menu of the system. What is chosen there goes to the window in front.
+use crate::windows;
 use tauri::{
     AppHandle, Emitter, Manager,
     menu::{Menu, MenuEvent, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -68,7 +69,17 @@ pub fn chosen(app: &AppHandle, event: MenuEvent) {
     }
     let windows = app.webview_windows();
     let front = windows.values().find(|w| w.is_focused().unwrap_or(false));
-    if let Some(window) = front {
+    let Some(window) = front else { return };
+    if !window.label().starts_with("plugin-") {
         let _ = window.emit_to(window.label(), "menu", id);
+    } else if matches!(id, "new" | "open") {
+        // A project is begun in another window than that of a plugin.
+        match windows::front(app) {
+            Some(window) => {
+                let _ = window.set_focus();
+                let _ = window.emit_to(window.label(), "menu", id);
+            }
+            None => windows::begin(app, vec![]),
+        }
     }
 }
