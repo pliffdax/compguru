@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.0.9 (2 January 2027)
 
 - Plugins: they calculate, and what comes out can become a circuit of the project. "Plugins" on the start screen and
   in the menu of the project takes a library, a `.cglib` file with plugins and ready circuits. A plugin has no files and
@@ -9,6 +9,7 @@
 - A plugin that draws more than that has a page of its own, in a window of its own. It can reach nothing but its own tool,
   and gives circuits to the project that it was opened from. The code wheel in `plugins/gray` is one: it shows
   what the sensors read on the border of two numbers, in Gray code and in binary.
+- On Linux the libraries that talk to the desktop, zbus and zvariant, are without their known faults.
 
 ## 0.0.8 (31 December 2026)
 
