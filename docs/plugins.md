@@ -21,7 +21,8 @@ cargo test -p gray
 cargo run --release -p compguru-plugins --example pack -- plugins/gray gray.cglib
 ```
 
-`pack` builds the plugins, puts the file together and reads it as the program would. Rust gets the target
+`pack` builds the plugins, puts the file together and reads it as the program would. The folder may also lie in a
+repository of your own: give its path, and `compguru-kit` as a dependency from git. Rust gets the target
 `wasm32-unknown-unknown` by `rustup target add`, if it says that it is missing.
 
 To try it: `./run browser`, Plugins, Add a file. After a change pack it again and add the file again; a window
