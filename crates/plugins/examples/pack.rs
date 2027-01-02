@@ -25,7 +25,7 @@ fn plugins(folder: &Path) {
     inside("libraries").for_each(|library| plugins(&library));
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = root.canonicalize().expect("the repository");
+    let root = plain(&root).expect("the repository");
     let target = env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
     let target = target.join("plugins");
     let home = env::home_dir().expect("a home");
@@ -68,6 +68,13 @@ fn plugins(folder: &Path) {
     }
 }
 
+/// The whole path as the compiler writes it: Windows puts `\\?\` before the one it gives.
+fn plain(path: &Path) -> Option<PathBuf> {
+    let whole = path.canonicalize().ok()?;
+    let text = whole.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
+    Some(text.map_or_else(|| whole.clone(), PathBuf::from))
+}
+
 /// The repository of a plugin, which may be another one than this.
 fn workspace(cargo: &OsStr, manifest: &Path) -> PathBuf {
     let told = Command::new(cargo)
@@ -77,8 +84,8 @@ fn workspace(cargo: &OsStr, manifest: &Path) -> PathBuf {
         .output()
         .expect("cargo");
     let text = String::from_utf8(told.stdout).expect("a path");
-    let whole = Path::new(text.trim()).canonicalize();
-    let whole = whole.unwrap_or_else(|_| panic!("{} belongs to no project", manifest.display()));
+    let whole = plain(Path::new(text.trim()));
+    let whole = whole.unwrap_or_else(|| panic!("{} belongs to no project", manifest.display()));
     whole.parent().expect("its folder").into()
 }
 

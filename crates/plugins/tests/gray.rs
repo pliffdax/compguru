@@ -76,7 +76,7 @@ fn a_library_may_lie_in_another_repository() {
         }
         #[unsafe(no_mangle)]
         pub extern "C" fn answer(_: u32, _: u32) -> u64 {
-            let whole = std::panic::Location::caller().file();
+            let whole = std::panic::Location::caller().file().replace('\\', "/");
             let text = format!("{{\"show\":[{{\"as\":\"text\",\"text\":\"{whole}\"}}]}}");
             unsafe {
                 SAID = text;
